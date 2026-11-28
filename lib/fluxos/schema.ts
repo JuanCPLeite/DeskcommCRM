@@ -1,0 +1,176 @@
+/**
+ * O FORMATO do fluxo, em JSON (spec `docs/specs/fluxos.md` §3). É um GRAFO: gatilhos e nós, ligados por
+ * portas. Fluxo é só dado: dá para importar, exportar, duplicar e versionar sem tocar em código.
+ *
+ * Este arquivo confere a FORMA (tipos, limites, campos desconhecidos). O que depende do grafo inteiro —
+ * ligação para nó que não existe, porta que o nó não tem, nó que ninguém alcança — é do `validar.ts` e só
+ * é cobrado na publicação: um rascunho pela metade precisa poder ser salvo.
+ */
+import { z } from "zod";
+
+export const VERSAO_DO_FORMATO = 1;
+
+/** De onde veio o evento. É a variável `origem` que as condições e os textos enxergam. */
+export const ORIGENS = [
+  "comentario_post",
+  "comentario_reel",
+  "comentario_live",
+  "comentario_anuncio",
+  "resposta_story",
+  "dm",
+] as const;
+export type Origem = (typeof ORIGENS)[number];
+
+/** Os tipos de gatilho da fatia A (Instagram), cada um casando um grupo de origens. */
+export const TIPOS_DE_GATILHO = ["comentario", "dm", "resposta_story", "live"] as const;
+export type TipoDeGatilho = (typeof TIPOS_DE_GATILHO)[number];
+
+/**
+ * Id de nó, gatilho, botão e ramo. Entra no `payload` do botão da Meta ("fluxo:<execução>:<botão>"), então
+ * não pode ter `:` nem espaço nem acento.
+ */
+const idCurto = z
+  .string()
+  .regex(/^[a-z0-9_-]{1,40}$/i, "use só letras, números, - e _ (até 40)");
+
+const palavra = z.string().trim().min(1).max(60);
+
+export const gatilhoSchema = z
+  .strictObject({
+    id: idCurto,
+    tipo: z.enum(TIPOS_DE_GATILHO),
+    palavras: z.array(palavra).max(30).default([]),
+    /** `contem`: a palavra aparece INTEIRA no texto. `exata`: o texto todo é a palavra. `qualquer`: toda mensagem. */
+    modo: z.enum(["contem", "exata", "qualquer"]).default("contem"),
+    /** Só neste post, Reel, Story ou Live (o id da mídia). Vazio = em todos. */
+    midia: z.string().trim().max(60).nullish(),
+    /** Só nesta conta conectada (`social_account_id`). Vazio = em todas as contas da organização. */
+    conta: z.string().trim().max(60).nullish(),
+  });
+
+export const condicaoSchema = z.strictObject({
+  campo: z.enum(["origem", "palavra", "primeira_vez", "tem_etiqueta", "hora"]),
+  op: z.enum(["igual", "diferente", "contem", "entre"]),
+  valor: z.union([z.string().max(80), z.boolean(), z.array(z.string().max(40)).max(2)]),
+});
+export type Condicao = z.infer<typeof condicaoSchema>;
+
+const textoLongo = z.string().trim().min(1).max(1000);
+
+/** A Meta limita o template com botões a 3, e o título do botão a 20 caracteres. */
+const botaoSchema = z.discriminatedUnion("acao", [
+  z.strictObject({ id: idCurto, titulo: z.string().trim().min(1).max(20), acao: z.literal("postback") }),
+  z.strictObject({
+    id: idCurto,
+    titulo: z.string().trim().min(1).max(20),
+    acao: z.literal("url"),
+    // O botão abre fora do CRM: só endereço https.
+    url: z.string().url().startsWith("https://").max(500),
+  }),
+]);
+export type Botao = z.infer<typeof botaoSchema>;
+
+const conteudoSchema = z.strictObject({
+  tipo: z.literal("texto"),
+  texto: textoLongo,
+  botoes: z.array(botaoSchema).max(3).default([]),
+});
+export type ConteudoDeMensagem = z.infer<typeof conteudoSchema>;
+
+const ramoSchema = z.strictObject({
+  id: idCurto,
+  nome: z.string().trim().min(1).max(40),
+  percentual: z.number().int().min(0).max(100),
+});
+
+const esperaSchema = z.discriminatedUnion("tipo", [
+  /** Até 365 dias: o cron acorda a execução na hora. */
+  z.strictObject({ tipo: z.literal("tempo"), segundos: z.number().int().min(1).max(365 * 24 * 3600) }),
+  /** Até a pessoa responder ou clicar; vencido o prazo, sai por `tempo_esgotado`. `null` = sem prazo (não recomendado). */
+  z.strictObject({ tipo: z.literal("resposta"), limite_segundos: z.number().int().min(1).max(365 * 24 * 3600).nullable() }),
+]);
+
+export const noSchema = z.discriminatedUnion("tipo", [
+  z.strictObject({
+    id: idCurto,
+    tipo: z.literal("mensagem"),
+    /** `dentro_da_janela`: DM comum (até 24 h da última mensagem da pessoa). `resposta_privada`: a única resposta por comentário. */
+    envio: z.enum(["dentro_da_janela", "resposta_privada"]).default("dentro_da_janela"),
+    conteudos: z.array(conteudoSchema).min(1).max(5),
+  }),
+  z.strictObject({ id: idCurto, tipo: z.literal("responder_comentario"), textos: z.array(textoLongo.max(300)).min(1).max(10) }),
+  z.strictObject({
+    id: idCurto,
+    tipo: z.literal("condicao"),
+    condicoes: z.array(condicaoSchema).min(1).max(10),
+    combinar: z.enum(["e", "ou"]).default("e"),
+  }),
+  z.strictObject({ id: idCurto, tipo: z.literal("esperar"), espera: esperaSchema }),
+  z.strictObject({
+    id: idCurto,
+    tipo: z.literal("etiquetar"),
+    etiqueta: z.string().trim().min(1).max(40),
+    acao: z.enum(["adicionar", "remover"]).default("adicionar"),
+  }),
+  z.strictObject({
+    id: idCurto,
+    tipo: z.literal("randomizador"),
+    ramos: z
+      .array(ramoSchema)
+      .min(2)
+      .max(5)
+      .refine((r) => r.reduce((s, x) => s + x.percentual, 0) === 100, "os percentuais dos ramos precisam somar 100"),
+  }),
+]);
+export type NoDoFluxo = z.infer<typeof noSchema>;
+export type TipoDeNo = NoDoFluxo["tipo"];
+export type Gatilho = z.infer<typeof gatilhoSchema>;
+
+/** `para: null` = o fluxo termina por aqui. */
+export const ligacaoSchema = z.strictObject({
+  de: idCurto,
+  porta: z.string().min(1).max(60),
+  para: idCurto.nullable(),
+});
+export type Ligacao = z.infer<typeof ligacaoSchema>;
+
+export const fluxoSchema = z.strictObject({
+  versao: z.literal(VERSAO_DO_FORMATO).default(VERSAO_DO_FORMATO),
+  nome: z.string().trim().min(1).max(80),
+  gatilhos: z.array(gatilhoSchema).min(1).max(10),
+  nos: z.array(noSchema).max(200).default([]),
+  ligacoes: z.array(ligacaoSchema).max(600).default([]),
+  /** Onde cada nó e gatilho aparece no canvas. Só apresentação: o motor ignora. */
+  layout: z.record(z.string(), z.strictObject({ x: z.number(), y: z.number() })).optional(),
+});
+export type Fluxo = z.infer<typeof fluxoSchema>;
+
+/** As portas de saída que o nó tem (o gatilho só tem `saida`). Fonte única: o canvas, a validação e o executor leem daqui. */
+export function portasDoNo(no: NoDoFluxo | Gatilho): string[] {
+  if (!("tipo" in no) || (TIPOS_DE_GATILHO as readonly string[]).includes(no.tipo)) return ["saida"];
+  const n = no as NoDoFluxo;
+  switch (n.tipo) {
+    case "mensagem":
+      return [
+        "saida",
+        "erro",
+        ...n.conteudos.flatMap((c) => c.botoes.filter((b) => b.acao === "postback").map((b) => `botao:${b.id}`)),
+      ];
+    case "responder_comentario":
+    case "etiquetar":
+      return ["saida", "erro"];
+    case "condicao":
+      return ["sim", "nao"];
+    case "esperar":
+      return n.espera.tipo === "resposta" ? ["saida", "tempo_esgotado"] : ["saida"];
+    case "randomizador":
+      return n.ramos.map((r) => `ramo:${r.id}`);
+  }
+}
+
+/** Valida um JSON importado. Devolve o fluxo, ou os problemas em frases para a tela mostrar. */
+export function lerFluxo(bruto: unknown): { ok: true; fluxo: Fluxo } | { ok: false; problemas: string[] } {
+  const r = fluxoSchema.safeParse(bruto);
+  if (r.success) return { ok: true, fluxo: r.data };
+  return { ok: false, problemas: r.error.issues.map((i) => `${i.path.join(".") || "fluxo"}: ${i.message}`).slice(0, 10) };
+}
