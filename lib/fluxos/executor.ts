@@ -1,0 +1,171 @@
+/**
+ * O EXECUTOR do fluxo em grafo: dado o estado da execução, anda de nó em nó até TERMINAR, FALHAR ou PARAR
+ * (esperando um tempo, uma resposta ou um clique). Os efeitos (responder, enviar DM, etiquetar) são PORTAS
+ * injetadas: o executor não sabe o que é a Meta nem o banco, e por isso o teste prova o desenho sem rede.
+ *
+ * Retomar é pedir ao executor para SAIR do nó parado por uma porta (`entrada`): o cron acorda uma espera por
+ * `saida`, uma espera vencida sai por `tempo_esgotado`, o clique no botão sai por `botao:<id>`.
+ *
+ * Falha de um nó segue a porta `erro`; sem ligação nela a execução TERMINA falhada com o motivo e o resto do
+ * fluxo não roda (mandar a DM depois de a resposta pública falhar sem a pessoa decidir isso é pior que parar).
+ * Nenhuma execução roda para sempre: o teto é de 200 passos por chamada.
+ */
+import { portasDoNo, type Fluxo, type NoDoFluxo } from "./schema";
+import { condicaoVale, preencher, type ContextoDoFluxo } from "./variaveis";
+
+export const TETO_DE_PASSOS = 200;
+
+export interface PassoDoHistorico {
+  no: string;
+  tipo: NoDoFluxo["tipo"];
+  estado: "feito" | "falhou" | "esperando";
+  detalhe?: string;
+  em: string;
+}
+
+export interface EstadoDaExecucao {
+  /** O nó a rodar (execução nova) ou o nó em que a execução está PARADA (retomada, com `entrada`). */
+  noAtual: string | null;
+  contexto: ContextoDoFluxo;
+  historico: PassoDoHistorico[];
+  passos: number;
+}
+
+export type Parada =
+  | { tipo: "esperar_tempo"; acordarEm: Date }
+  | { tipo: "esperar_resposta"; ate: Date | null }
+  | { tipo: "esperar_clique"; ate: Date | null };
+
+export interface MensagemParaEnviar {
+  envio: "dentro_da_janela" | "resposta_privada";
+  conteudos: { texto: string; botoes: { id: string; titulo: string; acao: "postback" | "url"; url?: string }[] }[];
+}
+
+export interface PortasDoFluxo {
+  responderComentario(texto: string): Promise<void>;
+  enviarMensagem(mensagem: MensagemParaEnviar): Promise<{ mensagemId: string }>;
+  etiquetar(etiqueta: string, acao: "adicionar" | "remover"): Promise<void>;
+  /** Número em [0, 1): injetado para o teste ser determinístico (sorteio de texto e de ramo). */
+  aleatorio(): number;
+  agora(): Date;
+}
+
+export type ResultadoDaExecucao =
+  | { fim: "concluida"; estado: EstadoDaExecucao; parada?: undefined; motivo?: undefined }
+  | { fim: "falhou"; estado: EstadoDaExecucao; motivo: string; parada?: undefined }
+  | { fim: "parada"; estado: EstadoDaExecucao; parada: Parada; motivo?: undefined };
+
+/** O primeiro nó depois do gatilho, ou `null` se o gatilho não leva a nada. */
+export function primeiroNo(fluxo: Fluxo, gatilhoId: string): string | null {
+  return fluxo.ligacoes.find((l) => l.de === gatilhoId && l.porta === "saida")?.para ?? null;
+}
+
+type Saida = { porta: string } | { parada: Parada };
+
+async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDoFluxo): Promise<Saida> {
+  const ctx = estado.contexto;
+  switch (no.tipo) {
+    case "responder_comentario": {
+      const texto = no.textos[Math.min(no.textos.length - 1, Math.floor(portas.aleatorio() * no.textos.length))]!;
+      await portas.responderComentario(preencher(texto, ctx));
+      return { porta: "saida" };
+    }
+    case "mensagem": {
+      await portas.enviarMensagem({
+        envio: no.envio,
+        conteudos: no.conteudos.map((c) => ({
+          texto: preencher(c.texto, ctx),
+          botoes: c.botoes.map((b) => (b.acao === "url" ? { id: b.id, titulo: b.titulo, acao: b.acao, url: b.url } : { id: b.id, titulo: b.titulo, acao: b.acao })),
+        })),
+      });
+      // Com botão postback a conversa passa a depender do que a pessoa fizer: clicar (porta do botão) ou
+      // responder com texto (porta `saida`). Sem botão, o fluxo segue na hora.
+      const temPostback = no.conteudos.some((c) => c.botoes.some((b) => b.acao === "postback"));
+      return temPostback ? { parada: { tipo: "esperar_clique", ate: null } } : { porta: "saida" };
+    }
+    case "condicao": {
+      const resultados = no.condicoes.map((c) => condicaoVale(c, ctx));
+      const vale = no.combinar === "ou" ? resultados.some(Boolean) : resultados.every(Boolean);
+      return { porta: vale ? "sim" : "nao" };
+    }
+    case "etiquetar": {
+      await portas.etiquetar(no.etiqueta, no.acao);
+      ctx.etiquetas = new Set(no.acao === "remover" ? [...ctx.etiquetas].filter((e) => e !== no.etiqueta) : [...ctx.etiquetas, no.etiqueta]);
+      return { porta: "saida" };
+    }
+    case "esperar": {
+      const agora = portas.agora();
+      if (no.espera.tipo === "tempo") {
+        return { parada: { tipo: "esperar_tempo", acordarEm: new Date(agora.getTime() + no.espera.segundos * 1000) } };
+      }
+      const limite = no.espera.limite_segundos;
+      return { parada: { tipo: "esperar_resposta", ate: limite === null ? null : new Date(agora.getTime() + limite * 1000) } };
+    }
+    case "randomizador": {
+      let sobra = portas.aleatorio() * 100;
+      for (const ramo of no.ramos) {
+        if (sobra < ramo.percentual) return { porta: `ramo:${ramo.id}` };
+        sobra -= ramo.percentual;
+      }
+      return { porta: `ramo:${no.ramos[no.ramos.length - 1]!.id}` };
+    }
+  }
+}
+
+function destino(fluxo: Fluxo, de: string, porta: string): string | null | undefined {
+  return fluxo.ligacoes.find((l) => l.de === de && l.porta === porta)?.para;
+}
+
+export async function executar(
+  fluxo: Fluxo,
+  inicial: EstadoDaExecucao,
+  portas: PortasDoFluxo,
+  entrada?: { porta: string },
+): Promise<ResultadoDaExecucao> {
+  const nos = new Map(fluxo.nos.map((n) => [n.id, n]));
+  const estado: EstadoDaExecucao = { ...inicial, historico: [...inicial.historico], contexto: { ...inicial.contexto } };
+
+  let atual: string | null = estado.noAtual;
+  if (entrada && atual) atual = destino(fluxo, atual, entrada.porta) ?? null;
+
+  let passosDestaChamada = 0;
+  while (atual !== null) {
+    const no = nos.get(atual);
+    if (!no) {
+      estado.noAtual = atual;
+      return { fim: "falhou", estado, motivo: `o nó "${atual}" não existe mais neste fluxo` };
+    }
+    if (passosDestaChamada >= TETO_DE_PASSOS) {
+      estado.noAtual = atual;
+      return { fim: "falhou", estado, motivo: "laco" };
+    }
+    passosDestaChamada += 1;
+    estado.passos += 1;
+
+    let saida: Saida;
+    try {
+      saida = await rodarNo(no, estado, portas);
+    } catch (err) {
+      const detalhe = (err instanceof Error ? err.message : String(err)).slice(0, 200);
+      estado.historico.push({ no: no.id, tipo: no.tipo, estado: "falhou", detalhe, em: portas.agora().toISOString() });
+      const desvio = portasDoNo(no).includes("erro") ? destino(fluxo, no.id, "erro") : undefined;
+      if (desvio === undefined || desvio === null) {
+        estado.noAtual = no.id;
+        return { fim: "falhou", estado, motivo: detalhe };
+      }
+      atual = desvio;
+      continue;
+    }
+
+    if ("parada" in saida) {
+      estado.historico.push({ no: no.id, tipo: no.tipo, estado: "esperando", em: portas.agora().toISOString() });
+      estado.noAtual = no.id;
+      return { fim: "parada", estado, parada: saida.parada };
+    }
+    estado.historico.push({ no: no.id, tipo: no.tipo, estado: "feito", detalhe: no.tipo === "condicao" ? saida.porta : undefined, em: portas.agora().toISOString() });
+    atual = destino(fluxo, no.id, saida.porta) ?? null;
+  }
+
+  estado.noAtual = null;
+  return { fim: "concluida", estado };
+}
