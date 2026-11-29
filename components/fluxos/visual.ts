@@ -6,7 +6,7 @@
 import type { ComponentType } from "react";
 
 import type { TipoDeNo } from "@/lib/fluxos/schema";
-import { Clock, ChatCircle, Funnel, GitBranch, InstagramLogo, Lightning, Tag } from "@/lib/ui/icons";
+import { Clock, ChatCircle, Funnel, GitBranch, InstagramLogo, Lightning, PencilSimple, Tag, WebhooksLogo } from "@/lib/ui/icons";
 
 export type TipoVisual = "gatilho" | TipoDeNo;
 
@@ -25,6 +25,8 @@ export const VISUAL: Record<TipoVisual, Visual> = {
   condicao: { rotulo: "Condição", descricao: "Segue por um caminho ou por outro.", Icone: Funnel, chip: "bg-warning-bg text-warning-fg" },
   esperar: { rotulo: "Esperar", descricao: "Um tempo, ou até a pessoa responder.", Icone: Clock, chip: "bg-surface-elevated text-text-muted" },
   etiquetar: { rotulo: "Etiqueta", descricao: "Marca (ou desmarca) o contato.", Icone: Tag, chip: "bg-accent-soft text-accent" },
+  definir_campo: { rotulo: "Definir campo", descricao: "Grava um dado no cadastro do contato.", Icone: PencilSimple, chip: "bg-accent-soft text-accent" },
+  http: { rotulo: "Chamar uma URL", descricao: "Envia dados a outro sistema e usa a resposta.", Icone: WebhooksLogo, chip: "bg-surface-elevated text-text-muted" },
   randomizador: { rotulo: "Sorteio", descricao: "Divide as pessoas entre os caminhos.", Icone: GitBranch, chip: "bg-info-bg text-info-fg" },
 };
 
@@ -32,7 +34,7 @@ export const VISUAL: Record<TipoVisual, Visual> = {
 export const GRUPOS_DE_PASSOS: { titulo: string; tipos: TipoDeNo[] }[] = [
   { titulo: "Conteúdo", tipos: ["mensagem"] },
   { titulo: "Lógica", tipos: ["condicao", "esperar", "randomizador"] },
-  { titulo: "Ações", tipos: ["etiquetar"] },
+  { titulo: "Ações", tipos: ["etiquetar", "definir_campo", "http"] },
 ];
 
 export const ROTULO_DA_ORIGEM: Record<string, string> = {

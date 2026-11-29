@@ -10,6 +10,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { dispararFluxos, retomarExecucao, type ContatoDoDisparo, type DepsDoDisparo, type EventoDeEntrada, type ResultadoDoDisparo } from "@/lib/fluxos/disparar";
 import type { ExecucaoParada } from "@/lib/fluxos/store";
+import { portasDoCrm } from "@/lib/fluxos/portas-do-crm";
 import { registrarAtividadeDoContato } from "@/lib/leads/atividade-do-contato";
 import { logger } from "@/lib/logger";
 
@@ -115,8 +116,8 @@ export async function depsDoDisparoMeta(db: SupabaseClient, organizationId: stri
       }
     },
 
-    portas: (args) =>
-      criarPortasMeta({
+    portas: (args) => ({
+      ...criarPortasMeta({
         conta,
         participanteId: args.participanteId,
         comentarioId: args.comentarioId,
@@ -124,6 +125,9 @@ export async function depsDoDisparoMeta(db: SupabaseClient, organizationId: stri
         execucaoId: args.execucaoId,
         etiquetar: (etiqueta, acao) => etiquetarContato(db, organizationId, args.contactId, etiqueta, acao),
       }),
+      // HTTP e campo do contato não dependem do canal.
+      ...portasDoCrm(db, organizationId, args.contactId),
+    }),
   };
 }
 

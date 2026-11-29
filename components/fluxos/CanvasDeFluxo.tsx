@@ -45,7 +45,7 @@ import {
   removerNo,
 } from "@/lib/fluxos/ui/editar";
 import { fluxoParaCanvas, type NoDoCanvas } from "@/lib/fluxos/ui/grafo-para-canvas";
-import { ArrowLeft, DownloadSimple, Plus, Trash, TreeStructure } from "@/lib/ui/icons";
+import { ArrowLeft, DownloadSimple, Play, Plus, Trash, TreeStructure } from "@/lib/ui/icons";
 
 import { TODOS_OS_GATILHOS } from "@/lib/fluxos/relatorio";
 
@@ -55,6 +55,7 @@ import { NoDoFluxo } from "./NoDoFluxo";
 import { VISUAL } from "./visual";
 import { PainelDoNo } from "./PainelDoNo";
 import { RelatorioDoNo } from "./RelatorioDoNo";
+import { SimuladorDeFluxo } from "./SimuladorDeFluxo";
 
 const nodeTypes = { fluxo: NoDoFluxo };
 
@@ -143,6 +144,7 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
   const [selecionado, setSelecionado] = useState<string | null>(null);
   const [problemas, setProblemas] = useState<string[] | null>(null);
   const [verExecucoes, setVerExecucoes] = useState(false);
+  const [testando, setTestando] = useState(false);
   const salvar = useSalvarRascunho(id);
   const publicarM = usePublicarFluxo(id);
   const ativarM = useAtivarFluxo();
@@ -322,6 +324,10 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
                 <span>{t("Adicionar")}</span>
               </Button>
             </EscolhaDoPasso>
+            <Button variant="outline" size="sm" onClick={() => setTestando(true)} data-testid="testar-fluxo">
+              <Play size={14} aria-hidden />
+              <span>{t("Testar")}</span>
+            </Button>
             <Button variant="outline" size="sm" asChild>
               <a href={`/api/v1/fluxos/${id}/exportar`}>
                 <DownloadSimple size={14} aria-hidden />
@@ -432,6 +438,7 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
           ) : null}
         </div>
       </div>
+      {testando && <SimuladorDeFluxo fluxo={f} aberto={testando} onFechar={() => setTestando(false)} />}
       {arestaMenu && (
         <div className="fixed inset-0 z-50" onClick={() => setArestaMenu(null)} role="presentation">
           <div

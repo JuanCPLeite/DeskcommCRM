@@ -546,6 +546,65 @@ function PainelDaEtiqueta({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "etiq
   );
 }
 
+function PainelDoCampo({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "definir_campo" }>; onChange(m: (n: NoDoFluxo) => NoDoFluxo): void }) {
+  const t = useT();
+  return (
+    <div className="space-y-3">
+      <Rotulo texto={t("Campo do contato")}>
+        <Input value={n.campo} maxLength={60} aria-label={t("Campo do contato")} onChange={(e) => onChange((x) => (x.tipo === "definir_campo" ? { ...x, campo: e.target.value } : x))} />
+      </Rotulo>
+      <Rotulo texto={t("Valor")}>
+        <Input value={n.valor} maxLength={300} aria-label={t("Valor")} onChange={(e) => onChange((x) => (x.tipo === "definir_campo" ? { ...x, valor: e.target.value } : x))} />
+      </Rotulo>
+      <p className="text-xs text-muted-foreground">{t("Use {{nome}}, {{usuario}} ou o dado de uma chamada anterior, como {{n3.campo}}.")}</p>
+    </div>
+  );
+}
+
+function PainelDoHttp({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "http" }>; onChange(m: (n: NoDoFluxo) => NoDoFluxo): void }) {
+  const t = useT();
+  const mudar = (fn: (x: Extract<NoDoFluxo, { tipo: "http" }>) => Extract<NoDoFluxo, { tipo: "http" }>) => onChange((x) => (x.tipo === "http" ? fn(x) : x));
+  return (
+    <div className="space-y-3">
+      <Frase>
+        <select className={selectClasse} value={n.metodo} aria-label={t("Método")} onChange={(e) => mudar((x) => ({ ...x, metodo: e.target.value as typeof n.metodo }))}>
+          {["GET", "POST", "PUT", "PATCH", "DELETE"].map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+        <span>{t("para a URL")}</span>
+      </Frase>
+      <Input value={n.url} maxLength={500} placeholder="https://" aria-label="URL" autoComplete="off" onChange={(e) => mudar((x) => ({ ...x, url: e.target.value }))} />
+      <Rotulo texto={t("Corpo (JSON)")}>
+        <Textarea rows={5} maxLength={4000} value={n.corpo} className="font-mono text-xs" onChange={(e) => mudar((x) => ({ ...x, corpo: e.target.value }))} />
+      </Rotulo>
+      <div className="space-y-2">
+        <p className="text-xs font-medium text-muted-foreground">{t("Cabeçalhos")}</p>
+        {n.cabecalhos.map((c, i) => (
+          <div key={i} className="flex gap-2">
+            <Input value={c.nome} maxLength={40} placeholder="Authorization" aria-label={t("Nome do cabeçalho")} onChange={(e) => mudar((x) => ({ ...x, cabecalhos: x.cabecalhos.map((h, j) => (j === i ? { ...h, nome: e.target.value } : h)) }))} />
+            <Input value={c.valor} maxLength={500} aria-label={t("Valor do cabeçalho")} onChange={(e) => mudar((x) => ({ ...x, cabecalhos: x.cabecalhos.map((h, j) => (j === i ? { ...h, valor: e.target.value } : h)) }))} />
+            <Button type="button" variant="ghost" size="sm" aria-label={t("Tirar o cabeçalho")} onClick={() => mudar((x) => ({ ...x, cabecalhos: x.cabecalhos.filter((_, j) => j !== i) }))}>
+              <X size={14} aria-hidden />
+            </Button>
+          </div>
+        ))}
+        {n.cabecalhos.length < 5 && (
+          <Button type="button" variant="outline" size="sm" onClick={() => mudar((x) => ({ ...x, cabecalhos: [...x.cabecalhos, { nome: "", valor: "" }] }))}>
+            <Plus size={14} aria-hidden />
+            <span>{t("Adicionar cabeçalho")}</span>
+          </Button>
+        )}
+      </div>
+      <p className="rounded-md bg-info-bg px-2 py-1 text-xs text-info-fg">
+        {t("A resposta fica disponível nos passos seguintes como")} <code>{`{{${n.id}.campo}}`}</code>. {t("Se a URL responder com erro, o fluxo segue por \"Se der erro\".")}
+      </p>
+    </div>
+  );
+}
+
 function PainelDoSorteio({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "randomizador" }>; onChange(m: (n: NoDoFluxo) => NoDoFluxo): void }) {
   const t = useT();
   const soma = n.ramos.reduce((s, r) => s + r.percentual, 0);
@@ -657,6 +716,8 @@ export function PainelDoNo({ alvo, onNo, onGatilho, onAdicionarGatilho, onRemove
         {alvo.tipo === "no" && alvo.n.tipo === "esperar" && <PainelDaEspera n={alvo.n} onChange={mudarNo} />}
         {alvo.tipo === "no" && alvo.n.tipo === "etiquetar" && <PainelDaEtiqueta n={alvo.n} onChange={mudarNo} />}
         {alvo.tipo === "no" && alvo.n.tipo === "randomizador" && <PainelDoSorteio n={alvo.n} onChange={mudarNo} />}
+        {alvo.tipo === "no" && alvo.n.tipo === "definir_campo" && <PainelDoCampo n={alvo.n} onChange={mudarNo} />}
+        {alvo.tipo === "no" && alvo.n.tipo === "http" && <PainelDoHttp n={alvo.n} onChange={mudarNo} />}
       </div>
       {podeRemover && alvo.tipo === "no" && (
         <footer className="border-t border-border p-3">

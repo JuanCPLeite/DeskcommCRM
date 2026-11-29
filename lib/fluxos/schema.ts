@@ -134,6 +134,30 @@ export const noSchema = z.discriminatedUnion("tipo", [
   }),
   z.strictObject({
     id: idCurto,
+    tipo: z.literal("definir_campo"),
+    /** A chave do campo personalizado do contato. */
+    campo: z.string().trim().regex(/^[a-z0-9_]{1,60}$/i, "use só letras, números e _ (até 60)"),
+    /** O valor, com variáveis ({{nome}}, {{n3.campo}}). */
+    valor: z.string().max(300),
+  }),
+  z.strictObject({
+    id: idCurto,
+    tipo: z.literal("http"),
+    metodo: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).default("POST"),
+    url: z
+      .string()
+      .trim()
+      .max(500)
+      .regex(/^https?:\/\/\S+$/i, "a URL precisa começar com http:// ou https://"),
+    /** O corpo (JSON), com variáveis. Vazio = sem corpo. */
+    corpo: z.string().max(4000).default(""),
+    cabecalhos: z
+      .array(z.strictObject({ nome: z.string().trim().regex(/^[A-Za-z0-9-]{1,40}$/, "nome de cabeçalho inválido"), valor: z.string().max(500) }))
+      .max(5)
+      .default([]),
+  }),
+  z.strictObject({
+    id: idCurto,
     tipo: z.literal("randomizador"),
     ramos: z
       .array(ramoSchema)
@@ -193,6 +217,8 @@ export function portasDoNo(no: NoDoFluxo | Gatilho): string[] {
       ];
     case "responder_comentario":
     case "etiquetar":
+    case "definir_campo":
+    case "http":
       return ["saida", "erro"];
     case "condicao":
       return ["sim", "nao"];

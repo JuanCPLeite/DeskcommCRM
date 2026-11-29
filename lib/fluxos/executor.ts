@@ -11,7 +11,7 @@
  * Nenhuma execução roda para sempre: o teto é de 200 passos por chamada.
  */
 import { destinoDoGatilho, portasDoNo, type Fluxo, type NoDoFluxo } from "./schema";
-import { condicaoVale, preencher, type ContextoDoFluxo } from "./variaveis";
+import { condicaoVale, preencher, preencherCorpo, type ContextoDoFluxo } from "./variaveis";
 
 export const TETO_DE_PASSOS = 200;
 
@@ -45,6 +45,10 @@ export interface PortasDoFluxo {
   responderComentario(texto: string): Promise<void>;
   enviarMensagem(mensagem: MensagemParaEnviar): Promise<{ mensagemId: string }>;
   etiquetar(etiqueta: string, acao: "adicionar" | "remover"): Promise<void>;
+  /** Chama uma URL de fora (bloco HTTP). Ausente = o canal não oferece: o nó falha com motivo, nunca em silêncio. */
+  chamarHttp?(req: { metodo: string; url: string; corpo: string; cabecalhos: { nome: string; valor: string }[] }): Promise<{ status: number; corpo: unknown }>;
+  /** Grava o campo personalizado do contato do fluxo. */
+  definirCampo?(campo: string, valor: string): Promise<void>;
   /** Número em [0, 1): injetado para o teste ser determinístico (sorteio de texto e de ramo). */
   aleatorio(): number;
   agora(): Date;
@@ -60,7 +64,7 @@ export function primeiroNo(fluxo: Fluxo, gatilhoId: string): string | null {
   return destinoDoGatilho(fluxo, gatilhoId);
 }
 
-type Saida = { porta: string } | { parada: Parada };
+type Saida = { porta: string; detalhe?: string } | { parada: Parada };
 
 async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDoFluxo): Promise<Saida> {
   const ctx = estado.contexto;
@@ -92,6 +96,24 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
       await portas.etiquetar(no.etiqueta, no.acao);
       ctx.etiquetas = new Set(no.acao === "remover" ? [...ctx.etiquetas].filter((e) => e !== no.etiqueta) : [...ctx.etiquetas, no.etiqueta]);
       return { porta: "saida" };
+    }
+    case "definir_campo": {
+      if (!portas.definirCampo) throw new Error("este canal não sabe definir campo");
+      await portas.definirCampo(no.campo, preencher(no.valor, ctx));
+      return { porta: "saida" };
+    }
+    case "http": {
+      if (!portas.chamarHttp) throw new Error("este canal não sabe chamar uma URL");
+      const r = await portas.chamarHttp({
+        metodo: no.metodo,
+        url: no.url,
+        corpo: preencherCorpo(no.corpo, ctx),
+        cabecalhos: no.cabecalhos.map((c) => ({ nome: c.nome, valor: preencher(c.valor, ctx) })),
+      });
+      if (r.status < 200 || r.status >= 300) throw new Error(`a URL respondeu ${r.status}`);
+      // A resposta fica à disposição dos passos seguintes: {{<id do bloco>.campo}}.
+      ctx.vars = { ...(ctx.vars ?? {}), [no.id]: r.corpo };
+      return { porta: "saida", detalhe: `HTTP ${r.status}` };
     }
     case "esperar": {
       const agora = portas.agora();
@@ -180,7 +202,7 @@ export async function executar(
       estado.noAtual = no.id;
       return { fim: "parada", estado, parada: saida.parada };
     }
-    estado.historico.push({ no: no.id, tipo: no.tipo, estado: "feito", detalhe: no.tipo === "condicao" ? saida.porta : undefined, em: portas.agora().toISOString() });
+    estado.historico.push({ no: no.id, tipo: no.tipo, estado: "feito", detalhe: no.tipo === "condicao" ? saida.porta : saida.detalhe, em: portas.agora().toISOString() });
     atual = destino(fluxo, no.id, saida.porta) ?? null;
   }
 

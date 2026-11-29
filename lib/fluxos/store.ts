@@ -165,7 +165,7 @@ export async function listarAtivosDaConta(db: SupabaseClient, org: string, conta
  * (`contatoPorId`), o que ainda dá o nome e as etiquetas de AGORA, não os do dia em que o fluxo começou.
  */
 export function contextoParaJson(c: ContextoDoFluxo): Record<string, unknown> {
-  return { origem: c.origem, palavra: c.palavra, primeiraVez: c.primeiraVez, hora: c.hora };
+  return { origem: c.origem, palavra: c.palavra, primeiraVez: c.primeiraVez, hora: c.hora, vars: c.vars ?? {} };
 }
 
 export function contextoDoJson(j: unknown): ContextoDoFluxo {
@@ -178,6 +178,7 @@ export function contextoDoJson(j: unknown): ContextoDoFluxo {
     nome: null,
     usuario: null,
     hora: Number(o.hora ?? 0),
+    vars: o.vars && typeof o.vars === "object" ? (o.vars as Record<string, unknown>) : {},
   };
 }
 

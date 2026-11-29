@@ -14,18 +14,48 @@ export interface ContextoDoFluxo {
   usuario: string | null;
   /** Hora local do atendimento (0 a 23). */
   hora: number;
+  /** O que os passos anteriores guardaram: a resposta de cada bloco HTTP, pelo id dele (`{{n3.campo}}`). */
+  vars?: Record<string, unknown>;
+}
+
+/** `dados.cliente.nome` ou `itens.0.id` dentro do que o bloco guardou; o que não existe vira `undefined`. */
+export function lerCaminho(raiz: unknown, caminho: string): unknown {
+  let atual: unknown = raiz;
+  for (const parte of caminho.split(".")) {
+    if (atual === null || typeof atual !== "object") return undefined;
+    atual = (atual as Record<string, unknown>)[parte];
+  }
+  return atual;
+}
+
+function comoTexto(v: unknown): string {
+  if (v === undefined || v === null) return "";
+  return typeof v === "object" ? JSON.stringify(v) : String(v);
+}
+
+/**
+ * As variáveis num CORPO JSON: cada valor entra ESCAPADO (aspas, quebras de linha), para um nome com aspas não
+ * quebrar o JSON nem injetar campo. Não mexe nos espaços do corpo.
+ */
+export function preencherCorpo(texto: string, ctx: ContextoDoFluxo): string {
+  return texto.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, chave: string) => JSON.stringify(valorDaVariavel(chave, ctx)).slice(1, -1));
 }
 
 /** `{{nome}}`, `{{usuario}}`, `{{palavra}}`, `{{origem}}`: o que não existe vira vazio, nunca o texto `undefined`. */
-export function preencher(texto: string, ctx: ContextoDoFluxo): string {
+function valorDaVariavel(chave: string, ctx: ContextoDoFluxo): string {
   const valores: Record<string, string> = {
     nome: (ctx.nome ?? "").trim().split(" ")[0] ?? "",
     usuario: ctx.usuario ? `@${ctx.usuario.replace(/^@/, "")}` : "",
     palavra: ctx.palavra ?? "",
     origem: ctx.origem,
   };
+  if (chave in valores) return valores[chave]!;
+  return chave.includes(".") ? comoTexto(lerCaminho(ctx.vars, chave)) : "";
+}
+
+export function preencher(texto: string, ctx: ContextoDoFluxo): string {
   return texto
-    .replace(/\{\{\s*(\w+)\s*\}\}/g, (_, chave: string) => valores[chave] ?? "")
+    .replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, chave: string) => valorDaVariavel(chave, ctx))
     .replace(/[ \t]+\n/g, "\n")
     .replace(/ {2,}/g, " ")
     .trim();

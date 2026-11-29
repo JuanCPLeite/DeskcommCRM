@@ -86,6 +86,18 @@ function Resumo({ no, contas, gatilhos }: { no: Gatilho | NoDoFluxo; contas: Rec
       return <p>{n.espera.tipo === "tempo" ? `${t("Esperar")} ${unidadeDeTempo(n.espera.segundos)}` : n.espera.limite_segundos === null ? t("Esperar a resposta, sem prazo") : `${t("Esperar a resposta por até")} ${unidadeDeTempo(n.espera.limite_segundos)}`}</p>;
     case "etiquetar":
       return <p>{n.acao === "remover" ? t("Tirar a etiqueta") : t("Colocar a etiqueta")}: <strong>{n.etiqueta}</strong></p>;
+    case "definir_campo":
+      return (
+        <p className="break-words">
+          <strong>{n.campo}</strong> = {n.valor || "—"}
+        </p>
+      );
+    case "http":
+      return (
+        <p className="break-all">
+          <strong>{n.metodo}</strong> {n.url}
+        </p>
+      );
     case "randomizador":
       return <p>{n.ramos.map((r) => `${r.nome} ${r.percentual}%`).join(" · ")}</p>;
   }
