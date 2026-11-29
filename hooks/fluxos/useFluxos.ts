@@ -28,12 +28,29 @@ export interface FluxoAberto {
   publicado_em: string | null;
 }
 
+export interface PassoDoCaminho {
+  no: string;
+  tipo: string;
+  estado: "feito" | "falhou" | "esperando";
+  detalhe?: string;
+  em: string;
+}
+
+export interface ContadorDoNo {
+  passaram: number;
+  esperando: number;
+  falhas: number;
+}
+
 export interface ExecucaoDoFluxo {
   id: string;
   estado: "rodando" | "esperando" | "concluida" | "falhou" | "cancelada";
   no_atual: string | null;
   motivo: string | null;
   contact_id: string;
+  contato_nome: string | null;
+  /** O caminho: cada passo que a pessoa percorreu, na ordem, com o resultado dele. */
+  historico: PassoDoCaminho[];
   iniciada_em: string | null;
   atualizada_em: string | null;
 }
@@ -132,5 +149,24 @@ export function useContasDoFluxo() {
     queryKey: ["fluxos", "contas"],
     queryFn: async () => (await apiClient.get<{ data: { contas: ContaDoFluxo[] } }>("/api/v1/fluxos/contas")).data.contas,
     staleTime: 60_000,
+  });
+}
+
+/** O contador de cada node (quem passou, quem está parado ali, quem falhou), atualizado enquanto a tela está aberta. */
+export function useContadores(id: string) {
+  return useQuery({
+    queryKey: ["fluxo", id, "contadores"],
+    queryFn: async () => (await apiClient.get<{ data: { contadores: Record<string, ContadorDoNo> } }>(`/api/v1/fluxos/${id}/contadores`)).data.contadores,
+    refetchInterval: 5000,
+  });
+}
+
+/** Tenta de novo uma execução que falhou, depois do ajuste no fluxo. */
+export function useReiniciarExecucao(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (execucaoId: string) => apiClient.post(`/api/v1/fluxos/${id}/execucoes/${execucaoId}/reiniciar`, {}),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["fluxo", id] }),
+    onError: showApiError,
   });
 }

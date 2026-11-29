@@ -107,6 +107,19 @@ export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
       <div className="px-3 py-2 text-sm">
         <Resumo no={data.ref} contas={ctx.contas} gatilhos={ctx.gatilhos} />
       </div>
+      {ctx.contadores[id] && ctx.contadores[id]!.passaram + ctx.contadores[id]!.esperando + ctx.contadores[id]!.falhas > 0 && (
+        <button
+          type="button"
+          onClick={() => ctx.verLog(id)}
+          className="nodrag mx-3 mb-2 flex w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-3 rounded-md bg-surface-elevated px-2 py-1 text-left text-xs hover:bg-accent-soft"
+          aria-label={t("Ver quem passou por este passo")}
+          data-testid={`contador-${id}`}
+        >
+          <span>{`${ctx.contadores[id]!.passaram} ${t("passaram")}`}</span>
+          {ctx.contadores[id]!.esperando > 0 && <span className="text-info-fg">{`${ctx.contadores[id]!.esperando} ${t("esperando")}`}</span>}
+          {ctx.contadores[id]!.falhas > 0 && <span className="text-error-fg">{`${ctx.contadores[id]!.falhas} ${t("com erro")}`}</span>}
+        </button>
+      )}
       {avisos.length > 0 && (
         <div className="mx-3 mb-2 flex gap-1.5 rounded-md bg-warning-bg px-2 py-1.5 text-xs text-warning-fg" role="status">
           <Warning size={14} className="mt-0.5 shrink-0" aria-hidden />

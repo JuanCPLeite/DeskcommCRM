@@ -2,6 +2,7 @@
 
 import { createContext } from "react";
 
+import type { ContadorDoNo } from "@/hooks/fluxos/useFluxos";
 import type { Gatilho, Ligacao, TipoDeNo } from "@/lib/fluxos/schema";
 
 /** O que o cartão do canvas precisa saber do canvas, sem prop-drilling pelo React Flow. */
@@ -12,6 +13,10 @@ export interface ContextoDoCanvas {
   contas: Record<string, string>;
   /** Todos os gatilhos do fluxo: o node de gatilho lista cada um. */
   gatilhos: Gatilho[];
+  /** O contador de cada node, pelo id. */
+  contadores: Record<string, ContadorDoNo>;
+  /** Abre o log de quem passou por este node. */
+  verLog(no: string): void;
   /** Cria um passo ligado à porta (`de`, `porta`). */
   adicionar(de: string, porta: string, tipo: TipoDeNo): void;
 }

@@ -362,28 +362,39 @@ export interface LinhaDeExecucao {
   noAtual: string | null;
   motivo: string | null;
   contactId: string;
+  contatoNome: string | null;
   eventoChave: string;
+  historico: PassoDoHistorico[];
   createdAt: string | null;
   updatedAt: string | null;
 }
 
-/** As últimas execuções de um fluxo (a tela mostra quem passou e onde parou). */
+/** As últimas execuções de um fluxo: quem passou, por onde foi (o histórico) e onde parou ou falhou. */
 export async function listarExecucoes(db: SupabaseClient, org: string, fluxoId: string, limite = 50): Promise<LinhaDeExecucao[]> {
   const { data, error } = await db
     .from("fluxo_execucoes")
-    .select("id, estado, no_atual, motivo, contact_id, evento_chave, created_at, updated_at")
+    .select("id, estado, no_atual, motivo, contact_id, evento_chave, historico, created_at, updated_at")
     .eq("organization_id", org)
     .eq("fluxo_id", fluxoId)
     .order("created_at", { ascending: false })
     .limit(limite);
   if (error) throw falha("Não foi possível listar as execuções", error);
-  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+  const linhas = (data ?? []) as Record<string, unknown>[];
+  const ids = [...new Set(linhas.map((r) => r.contact_id as string))];
+  const nomes = new Map<string, string>();
+  if (ids.length > 0) {
+    const { data: contatos } = await db.from("contacts").select("id, name, display_name").eq("organization_id", org).in("id", ids);
+    for (const c of (contatos ?? []) as { id: string; name?: string | null; display_name?: string | null }[]) nomes.set(c.id, c.name ?? c.display_name ?? "");
+  }
+  return linhas.map((r) => ({
     id: r.id as string,
     estado: r.estado as string,
     noAtual: (r.no_atual as string | null) ?? null,
     motivo: (r.motivo as string | null) ?? null,
     contactId: r.contact_id as string,
+    contatoNome: nomes.get(r.contact_id as string) || null,
     eventoChave: r.evento_chave as string,
+    historico: Array.isArray(r.historico) ? (r.historico as PassoDoHistorico[]) : [],
     createdAt: (r.created_at as string | null) ?? null,
     updatedAt: (r.updated_at as string | null) ?? null,
   }));
@@ -404,4 +415,65 @@ export async function encerrarTravadas(db: SupabaseClient, agora: Date, minutos:
     .select("id");
   if (error) throw falha("Não foi possível encerrar as execuções travadas", error);
   return ((data as unknown[] | null) ?? []).length;
+}
+
+export interface ContadorDoNo {
+  passaram: number;
+  esperando: number;
+  falhas: number;
+}
+
+/**
+ * Os contadores de cada node a partir das execuções: quantas passaram por ele (passo `feito` no histórico),
+ * quantas falharam ali e quantas estão PARADAS nele agora. Puro: o que lê o banco é `contadoresDoFluxo`.
+ */
+export function contarPorNo(execucoes: { estado: string; noAtual: string | null; historico: PassoDoHistorico[] }[]): Record<string, ContadorDoNo> {
+  const saida: Record<string, ContadorDoNo> = {};
+  const de = (no: string) => (saida[no] ??= { passaram: 0, esperando: 0, falhas: 0 });
+  for (const e of execucoes) {
+    if (!Array.isArray(e.historico)) continue;
+    for (const p of e.historico) {
+      if (p.estado === "feito") de(p.no).passaram += 1;
+      else if (p.estado === "falhou") de(p.no).falhas += 1;
+    }
+    if (e.estado === "esperando" && e.noAtual) de(e.noAtual).esperando += 1;
+  }
+  return saida;
+}
+
+/** Os contadores de um fluxo, sobre as 500 execuções mais recentes. */
+export async function contadoresDoFluxo(db: SupabaseClient, org: string, fluxoId: string): Promise<Record<string, ContadorDoNo>> {
+  const { data, error } = await db
+    .from("fluxo_execucoes")
+    .select("estado, no_atual, historico")
+    .eq("organization_id", org)
+    .eq("fluxo_id", fluxoId)
+    .order("created_at", { ascending: false })
+    .limit(500);
+  if (error) throw falha("Não foi possível contar as execuções", error);
+  return contarPorNo(
+    ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+      estado: r.estado as string,
+      noAtual: (r.no_atual as string | null) ?? null,
+      historico: r.historico as PassoDoHistorico[],
+    })),
+  );
+}
+
+/**
+ * Tentar de novo: a execução FALHADA deste fluxo e desta organização volta a `esperando`, para o disparo repetir o
+ * nó em que ela parou (depois do ajuste no fluxo). Devolve a execução, ou `null` se não era uma falhada daqui.
+ */
+export async function reabrirParaRepetir(db: SupabaseClient, org: string, fluxoId: string, id: string): Promise<ExecucaoParada | null> {
+  const { data, error } = await db
+    .from("fluxo_execucoes")
+    .update({ estado: "esperando", motivo: null, acordar_em: null, espera_por: null })
+    .eq("organization_id", org)
+    .eq("fluxo_id", fluxoId)
+    .eq("id", id)
+    .eq("estado", "falhou")
+    .select(COLUNAS_EXEC);
+  if (error) throw falha("Não foi possível reabrir a execução", error);
+  const linha = ((data as Record<string, unknown>[] | null) ?? [])[0];
+  return linha ? paraExecucao(linha) : null;
 }

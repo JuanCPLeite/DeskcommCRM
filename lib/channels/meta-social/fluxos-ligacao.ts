@@ -128,7 +128,7 @@ export async function dispararDoWebhook(db: SupabaseClient, organizationId: stri
 }
 
 /** Chamado pelo cron: acorda uma execução parada (tempo que passou ou prazo que venceu). Nunca lança. */
-export async function acordarExecucao(db: SupabaseClient, exec: ExecucaoParada, porta: "saida" | "tempo_esgotado"): Promise<ResultadoDoDisparo | null> {
+export async function acordarExecucao(db: SupabaseClient, exec: ExecucaoParada, porta: "saida" | "tempo_esgotado" | "repetir"): Promise<ResultadoDoDisparo | null> {
   try {
     const deps = await depsDoDisparoMeta(db, exec.organizationId, exec.contaId);
     if (!deps) return null;

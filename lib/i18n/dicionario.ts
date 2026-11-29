@@ -13193,6 +13193,16 @@ export const DICIONARIO: Traducoes = {
   // ─── Fluxos: gatilhos num node só ───
   "Qualquer um destes gatilhos inicia o mesmo caminho.": { es: "Cualquiera de estos disparadores inicia el mismo camino." },
   "Adicionar gatilho": { es: "Agregar disparador" },
+  // ─── Fluxos: resultados, log e tentar de novo ───
+  "passaram": { es: "pasaron" },
+  "esperando": { es: "esperando" },
+  "Ver quem passou por este passo": { es: "Ver quién pasó por este paso" },
+  "Quem passou por": { es: "Quién pasó por" },
+  "Ver todas": { es: "Ver todas" },
+  "Por onde foi": { es: "Por dónde fue" },
+  "Ainda sem passos.": { es: "Todavía sin pasos." },
+  "Excluir conexão": { es: "Eliminar conexión" },
+  "Só dá para tentar de novo uma execução que falhou.": { es: "Solo se puede intentar de nuevo una ejecución que falló." },
   // ─── A aba Instagram em Conexões (conexão direta com a Meta) ───
   "Instagram pela Meta": { es: "Instagram con Meta" },
   "Conecte contas do Instagram direto pelo app Meta da instalação. As conversas chegam na Caixa de Entrada.": { es: "Conecta cuentas de Instagram directamente con la app de Meta de la instalación. Las conversaciones llegan a la Bandeja de entrada." },

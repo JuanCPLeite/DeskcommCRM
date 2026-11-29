@@ -5,6 +5,9 @@ import {
   abrirExecucao,
   arquivar,
   assumirExecucao,
+  contarPorNo,
+  reabrirParaRepetir,
+  listarExecucoes,
   encerrarTravadas,
   contextoDoJson,
   contextoParaJson,
@@ -277,5 +280,46 @@ describe("encerrarTravadas (a execução que caiu no meio não fica 'rodando' pa
     expect(linhas.find((l) => l.id === velha.id)).toMatchObject({ estado: "falhou", motivo: "interrompida" });
     expect(linhas.find((l) => l.id === nova.id)!.estado).toBe("rodando");
     expect(linhas.find((l) => l.id === espera.id)!.estado).toBe("esperando");
+  });
+});
+
+describe("contarPorNo (o contador de cada node)", () => {
+  const h = (no: string, estado: "feito" | "falhou" | "esperando") => ({ no, tipo: "etiquetar" as const, estado, em: "x" });
+  it("conta quem passou (feito), quem falhou e quem está parado ali agora", () => {
+    const c = contarPorNo([
+      { estado: "concluida", noAtual: null, historico: [h("n1", "feito"), h("n2", "feito")] },
+      { estado: "falhou", noAtual: "n2", historico: [h("n1", "feito"), h("n2", "falhou")] },
+      { estado: "esperando", noAtual: "n3", historico: [h("n1", "feito"), h("n3", "esperando")] },
+    ]);
+    expect(c.n1).toEqual({ passaram: 3, esperando: 0, falhas: 0 });
+    expect(c.n2).toEqual({ passaram: 1, esperando: 0, falhas: 1 });
+    expect(c.n3).toEqual({ passaram: 0, esperando: 1, falhas: 0 });
+  });
+  it("histórico que não é lista (linha antiga) não quebra", () => {
+    expect(contarPorNo([{ estado: "concluida", noAtual: null, historico: null as never }])).toEqual({});
+  });
+});
+
+describe("reabrirParaRepetir (tentar de novo depois do ajuste)", () => {
+  it("só uma execução FALHADA do fluxo e da organização reabre; vira esperando e devolve o nó em que parou", async () => {
+    const b = bancoFalso();
+    const a = await abrirExecucao(b.db, ORG, EXEC);
+    await gravarEstado(b.db, ORG, a.id!, { estado: "falhou", noAtual: "n2", esperaPor: null, acordarEm: null, historico: [], contexto: EXEC.contexto, motivo: "fora_da_janela" });
+    expect(await reabrirParaRepetir(b.db, OUTRA, "f1", a.id!)).toBeNull();
+    expect(await reabrirParaRepetir(b.db, ORG, "outro-fluxo", a.id!)).toBeNull();
+    const r = await reabrirParaRepetir(b.db, ORG, "f1", a.id!);
+    expect(r).toMatchObject({ id: a.id, noAtual: "n2" });
+    expect(b.tabelas.fluxo_execucoes![0]).toMatchObject({ estado: "esperando", motivo: null });
+    expect(await reabrirParaRepetir(b.db, ORG, "f1", a.id!)).toBeNull();
+  });
+});
+
+describe("listarExecucoes traz o caminho e o nome da pessoa", () => {
+  it("devolve o histórico e o nome do contato, só da organização", async () => {
+    const b = bancoFalso({ contacts: [{ id: "c1", organization_id: ORG, name: "Maria", display_name: "@maria" }, { id: "c1", organization_id: OUTRA, name: "Intrusa", display_name: null }] });
+    const a = await abrirExecucao(b.db, ORG, EXEC);
+    await gravarEstado(b.db, ORG, a.id!, { estado: "concluida", noAtual: null, esperaPor: null, acordarEm: null, historico: [{ no: "n1", tipo: "etiquetar", estado: "feito", em: "x" }], contexto: EXEC.contexto });
+    const l = await listarExecucoes(b.db, ORG, "f1", 10);
+    expect(l[0]).toMatchObject({ contatoNome: "Maria", historico: [expect.objectContaining({ no: "n1" })] });
   });
 });

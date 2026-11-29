@@ -1755,6 +1755,7 @@ export const AUDIT_ACTIONS = [
   "fluxo.deactivated",
   "fluxo.imported",
   "fluxo.archived",
+  "fluxo.execucao_reiniciada",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

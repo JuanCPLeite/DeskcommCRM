@@ -189,7 +189,8 @@ export async function retomarExecucao(
   const vivo = await deps.contatoPorId(exec.contactId);
   const contexto = { ...contextoDoJson(exec.contexto), nome: vivo.nome, usuario: vivo.usuario, etiquetas: new Set(vivo.etiquetas) };
   const estado: EstadoDaExecucao = { noAtual: exec.noAtual, contexto, historico: exec.historico, passos: 0 };
-  const r = await rodarEGravar(deps, atual.fluxo, exec.id, exec.contactId, estado, extras, entrada);
+  // `repetir` roda o PRÓPRIO nó em que a execução parou (a que falhou, depois do ajuste); as outras portas saem dele.
+  const r = await rodarEGravar(deps, atual.fluxo, exec.id, exec.contactId, estado, extras, entrada.porta === "repetir" ? undefined : entrada);
   return { acao: "retomada", execucao: exec.id, ...r };
 }
 

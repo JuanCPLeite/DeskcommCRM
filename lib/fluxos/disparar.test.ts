@@ -363,3 +363,22 @@ describe("resposta pública configurada no gatilho de comentário", () => {
     expect(c.chamadas).toEqual(["dm:resposta_privada:Oi!:exec=ok"]);
   });
 });
+
+describe("tentar de novo (repetir o nó que falhou)", () => {
+  it("repetir roda o PRÓPRIO nó em que a execução parou, não o seguinte", async () => {
+    const c = cenario();
+    await c.preparar({
+      ...FLUXO_MOLDE,
+      nos: [{ id: "n1", tipo: "etiquetar", etiqueta: "primeiro" }, { id: "n2", tipo: "etiquetar", etiqueta: "segundo" }],
+      ligacoes: [{ de: "g1", porta: "saida", para: "n1" }, { de: "n1", porta: "saida", para: "n2" }],
+    });
+    const idFluxo = c.b.tabelas.fluxos![0]!.id as string;
+    await dispararFluxos(c.deps, comentario());
+    c.chamadas.length = 0;
+    const linha = c.b.tabelas.fluxo_execucoes![0]!;
+    Object.assign(linha, { estado: "esperando", no_atual: "n2" });
+    const exec = { id: linha.id as string, organizationId: ORG, fluxoId: idFluxo, fluxoVersao: 1, contactId: linha.contact_id as string, contaId: "ig-1", noAtual: "n2", esperaPor: null, contexto: linha.contexto, historico: [] };
+    await retomarExecucao(c.deps, exec, { porta: "repetir" });
+    expect(c.chamadas).toEqual(["etiqueta:adicionar:segundo"]);
+  });
+});

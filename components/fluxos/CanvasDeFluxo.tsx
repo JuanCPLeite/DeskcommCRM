@@ -26,7 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { useAtivarFluxo, useContasDoFluxo, useExecucoes, usePublicarFluxo, useSalvarRascunho } from "@/hooks/fluxos/useFluxos";
+import { useAtivarFluxo, useContadores, useContasDoFluxo, useExecucoes, usePublicarFluxo, useReiniciarExecucao, useSalvarRascunho } from "@/hooks/fluxos/useFluxos";
 import { useT } from "@/hooks/i18n/useT";
 import { ApiError } from "@/lib/api/types";
 import { lerFluxo, type Fluxo, type TipoDeNo } from "@/lib/fluxos/schema";
@@ -48,6 +48,7 @@ import { ArrowLeft, DownloadSimple, Plus, TreeStructure } from "@/lib/ui/icons";
 import { ContextoDoCanvasCtx } from "./contexto";
 import { ListaDePassos } from "./EscolhaDoPasso";
 import { NoDoFluxo } from "./NoDoFluxo";
+import { VISUAL } from "./visual";
 import { PainelDoNo } from "./PainelDoNo";
 
 const nodeTypes = { fluxo: NoDoFluxo };
@@ -75,23 +76,61 @@ const ROTULO_DO_ESTADO: Record<string, string> = {
   cancelada: "Cancelada",
 };
 
-function Execucoes({ id }: { id: string }) {
+function Execucoes({ id, filtroNo, nomesDosNos, onLimparFiltro }: { id: string; filtroNo: string | null; nomesDosNos: Record<string, string>; onLimparFiltro(): void }) {
   const t = useT();
   const q = useExecucoes(id);
-  const lista = q.data ?? [];
+  const reiniciar = useReiniciarExecucao(id);
+  const [aberta, setAberta] = useState<string | null>(null);
+  const todas = q.data ?? [];
+  // Filtrar por node: as pessoas que passaram por ele, falharam ali ou estão paradas nele.
+  const lista = filtroNo ? todas.filter((e) => e.no_atual === filtroNo || e.historico.some((p) => p.no === filtroNo)) : todas;
+  const nome = (no: string) => nomesDosNos[no] ?? no;
   return (
     <div className="flex h-full flex-col border-l border-border bg-surface" data-testid="painel-de-execucoes">
-      <p className="border-b border-border px-4 py-3 text-sm font-semibold">{t("Execuções recentes")}</p>
+      <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <p className="text-sm font-semibold">{filtroNo ? `${t("Quem passou por")}: ${nome(filtroNo)}` : t("Execuções recentes")}</p>
+        {filtroNo && (
+          <Button size="sm" variant="ghost" onClick={onLimparFiltro}>
+            {t("Ver todas")}
+          </Button>
+        )}
+      </div>
       <ul className="flex-1 space-y-2 overflow-y-auto p-3">
         {lista.length === 0 && <li className="text-sm text-muted-foreground">{t("Ninguém passou por este fluxo ainda.")}</li>}
         {lista.map((e) => (
-          <li key={e.id} className="rounded-md border border-border p-2 text-sm">
-            <div className="flex items-center justify-between gap-2">
+          <li key={e.id} className="rounded-md border border-border text-sm">
+            <button type="button" className="flex w-full items-center justify-between gap-2 p-2 text-left" onClick={() => setAberta(aberta === e.id ? null : e.id)} aria-expanded={aberta === e.id}>
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{e.contato_nome ?? t("Contato")}</span>
+                <span className="block text-xs text-muted-foreground">{e.iniciada_em ? new Date(e.iniciada_em).toLocaleString() : ""}</span>
+              </span>
               <Badge variant={e.estado === "falhou" ? "error" : e.estado === "concluida" ? "success" : e.estado === "esperando" ? "info" : "neutral"}>{t(ROTULO_DO_ESTADO[e.estado] ?? e.estado)}</Badge>
-              <span className="text-xs text-muted-foreground">{e.iniciada_em ? new Date(e.iniciada_em).toLocaleString() : ""}</span>
-            </div>
-            {e.motivo && <p className="mt-1 break-words text-xs text-error-fg">{e.motivo}</p>}
-            {e.no_atual && e.estado === "esperando" && <p className="mt-1 text-xs text-muted-foreground">{`${t("Parado em")} ${e.no_atual}`}</p>}
+            </button>
+            {e.motivo && <p className="break-words px-2 pb-2 text-xs text-error-fg">{e.motivo}</p>}
+            {aberta === e.id && (
+              <div className="space-y-2 border-t border-border p-2" data-testid="caminho-da-execucao">
+                <p className="text-xs font-medium text-muted-foreground">{t("Por onde foi")}</p>
+                <ol className="space-y-1">
+                  {e.historico.length === 0 && <li className="text-xs text-muted-foreground">{t("Ainda sem passos.")}</li>}
+                  {e.historico.map((p, i) => (
+                    <li key={i} className="flex items-start gap-2 text-xs">
+                      <span className={p.estado === "falhou" ? "text-error-fg" : p.estado === "esperando" ? "text-info-fg" : "text-success-fg"}>
+                        {p.estado === "falhou" ? "✕" : p.estado === "esperando" ? "…" : "✓"}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="font-medium">{nome(p.no)}</span>
+                        {p.detalhe && <span className="block break-words text-muted-foreground">{p.detalhe}</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                {e.estado === "falhou" && (
+                  <Button size="sm" variant="outline" onClick={() => reiniciar.mutate(e.id)} disabled={reiniciar.isPending}>
+                    {t("Tentar de novo")}
+                  </Button>
+                )}
+              </div>
+            )}
           </li>
         ))}
       </ul>
@@ -110,6 +149,10 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
   const publicarM = usePublicarFluxo(id);
   const ativarM = useAtivarFluxo();
   const contasQ = useContasDoFluxo();
+  const contadoresQ = useContadores(id);
+  const [filtroNo, setFiltroNo] = useState<string | null>(null);
+  // O menu da linha clicada: excluir a conexão entre dois nodes.
+  const [arestaMenu, setArestaMenu] = useState<{ de: string; porta: string; x: number; y: number } | null>(null);
   const contasDaOrg = useMemo(() => contasQ.data ?? [], [contasQ.data]);
   const mapaDeContas = useMemo(() => Object.fromEntries(contasDaOrg.map((c) => [c.ig_id, c.username])), [contasDaOrg]);
   const { fitView } = useReactFlow();
@@ -155,7 +198,16 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
     },
     [f],
   );
-  const contexto = useMemo(() => ({ ligacoes: f.ligacoes, avisos, adicionar, contas: mapaDeContas, gatilhos: f.gatilhos }), [f.ligacoes, avisos, adicionar, mapaDeContas, f.gatilhos]);
+  const verLog = useCallback((no: string) => {
+    setFiltroNo(no);
+    setVerExecucoes(true);
+    setSelecionado(null);
+  }, []);
+  const contexto = useMemo(
+    () => ({ ligacoes: f.ligacoes, avisos, adicionar, contas: mapaDeContas, gatilhos: f.gatilhos, contadores: contadoresQ.data ?? {}, verLog }),
+    [f.ligacoes, avisos, adicionar, mapaDeContas, f.gatilhos, contadoresQ.data, verLog],
+  );
+  const nomesDosNos = useMemo(() => Object.fromEntries(f.nos.map((n) => [n.id, t(VISUAL[n.tipo].rotulo)])), [f.nos, t]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange<NoDoCanvas>[]) => {
@@ -258,7 +310,7 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
                 <span>{t("Exportar")}</span>
               </a>
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setVerExecucoes((v) => !v)} aria-pressed={verExecucoes}>
+            <Button variant="outline" size="sm" onClick={() => { setFiltroNo(null); setVerExecucoes((v) => !v); }} aria-pressed={verExecucoes}>
               {t("Execuções")}
             </Button>
             <label className="flex items-center gap-2 text-sm">
@@ -266,7 +318,7 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
               <span>{ativo ? t("No ar") : publicado ? t("Desligado") : t("Rascunho")}</span>
             </label>
             <Button size="sm" onClick={() => void publicar()} disabled={publicarM.isPending || salvar.isPending}>
-              {publicado ? `${t("Publicar")} (v${versao + 1})` : t("Publicar")}
+              {t("Publicar")}
             </Button>
           </div>
         </header>
@@ -304,7 +356,11 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
                 setVerExecucoes(false);
               }}
               onNodeDragStop={(_e, n) => mudar((fl) => moverNo(fl, n.id, n.position.x, n.position.y))}
-              onPaneClick={() => setSelecionado(null)}
+              onPaneClick={() => {
+                setSelecionado(null);
+                setArestaMenu(null);
+              }}
+              onEdgeClick={(e, aresta) => aresta.sourceHandle && setArestaMenu({ de: aresta.source, porta: aresta.sourceHandle, x: e.clientX, y: e.clientY })}
               fitView
               fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
               minZoom={0.25}
@@ -318,10 +374,10 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
           </div>
           {verExecucoes ? (
             <div className="w-[340px] shrink-0">
-              <Execucoes id={id} />
+              <Execucoes id={id} filtroNo={filtroNo} nomesDosNos={nomesDosNos} onLimparFiltro={() => setFiltroNo(null)} />
             </div>
           ) : painelAberto ? (
-            <div className="w-[400px] shrink-0">
+            <div className={gatilhoAberto ? "order-first w-[400px] shrink-0" : "w-[400px] shrink-0"}>
               <PainelDoNo
                 alvo={gatilhoAberto ? { tipo: "gatilho", gatilhos: gatilhoAberto } : { tipo: "no", n: noAberto! }}
                 onNo={(nid, m) => mudar((fl) => atualizarNo(fl, nid, m))}
@@ -340,6 +396,27 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
           ) : null}
         </div>
       </div>
+      {arestaMenu && (
+        <div className="fixed inset-0 z-50" onClick={() => setArestaMenu(null)} role="presentation">
+          <div
+            className="absolute rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+            style={{ left: Math.min(arestaMenu.x, window.innerWidth - 200), top: Math.min(arestaMenu.y, window.innerHeight - 80) }}
+            onClick={(e) => e.stopPropagation()}
+            data-testid="menu-da-conexao"
+          >
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-sm text-error-fg hover:bg-surface-elevated"
+              onClick={() => {
+                mudar((fl) => desligar(fl, arestaMenu.de, arestaMenu.porta));
+                setArestaMenu(null);
+              }}
+            >
+              {t("Excluir conexão")}
+            </button>
+          </div>
+        </div>
+      )}
       {soltou && (
         <div className="fixed inset-0 z-50" onClick={() => setSoltou(null)} onKeyDown={(e) => e.key === "Escape" && setSoltou(null)} role="presentation">
           <div

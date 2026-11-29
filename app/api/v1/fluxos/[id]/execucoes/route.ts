@@ -37,6 +37,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
           no_atual: e.noAtual,
           motivo: e.motivo,
           contact_id: e.contactId,
+          contato_nome: e.contatoNome,
+          historico: e.historico,
           iniciada_em: e.createdAt,
           atualizada_em: e.updatedAt,
         })),
