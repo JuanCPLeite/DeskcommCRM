@@ -131,7 +131,11 @@ function FaixaDeNumeros({ no }: { no: string }) {
         <button
           key={x.aba}
           type="button"
-          onClick={() => ctx.verLog(no, x.aba)}
+          onClick={(e) => {
+            // Sem isto o clique sobe ao node, que abriria o painel de edição por cima do relatório.
+            e.stopPropagation();
+            ctx.verLog(no, x.aba);
+          }}
           className={cn("nodrag px-1 py-1 hover:bg-surface-elevated", x.classe)}
           aria-label={`${x.rotulo}: ${x.n}`}
         >
