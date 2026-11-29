@@ -1,6 +1,6 @@
 # Fluxos — automação em grafo (Instagram primeiro)
 
-> Estado: desenho aprovado em conversa (28/11/2026). Entrega por fatias; a fatia A põe o Instagram para funcionar de ponta a ponta.
+> Estado (28/11/2026): fatia A implementada e no ar para teste: formato do grafo, executor com espera e clique, tabelas, disparo no webhook da Meta, cron das esperas, API, lista e canvas. Falta da fatia A: nada conhecido; falta da B e da C: ver §7. Mensagem com botão postback PARA e espera o clique (ver §3, Portas).
 > Plano de execução: [`docs/superpowers/plans/2026-11-28-fluxos.md`](../superpowers/plans/2026-11-28-fluxos.md).
 > Destino (doutrina de extensões): **núcleo**. Automatizar a resposta a quem escreve é parte do atendimento; sem Fluxos a operação comum continua, mas o canal Instagram nativo perde o que o diferencia.
 
