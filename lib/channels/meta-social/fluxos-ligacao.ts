@@ -64,6 +64,39 @@ async function etiquetarContato(db: SupabaseClient, org: string, contactId: stri
   if (error) throw new Error(`não foi possível ${acao === "adicionar" ? "etiquetar" : "tirar a etiqueta d"}o contato: ${error.code ?? error.message}`);
 }
 
+/**
+ * Devolve a vez ao agente de IA: acorda o agente para a ÚLTIMA DM da pessoa, se ela chegou há instantes (é a que o fluxo
+ * tomou e que, por isso, não acordou o agente na ingestão). Mensagem mais antiga não é despachada: já foi atendida ou
+ * passou da hora, e o agente responde à próxima. O evento é o mesmo da ingestão. Nunca lança.
+ */
+export async function despacharUltimaDm(db: SupabaseClient, organizationId: string, contactId: string): Promise<void> {
+  try {
+    const desde = new Date(Date.now() - 2 * 60_000).toISOString();
+    const { data } = await db
+      .from("messages")
+      .select("id, conversation_id, channel_session_id")
+      .eq("organization_id", organizationId)
+      .eq("contact_id", contactId)
+      .eq("direction", "inbound")
+      .gte("created_at", desde)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const m = data as { id: string; conversation_id: string; channel_session_id: string } | null;
+    if (!m) return;
+    await db.rpc("emit_event", {
+      p_event_type: "ai_agent.dispatch_requested",
+      p_entity_kind: "message",
+      p_entity_id: m.id,
+      p_payload: { organization_id: organizationId, conversation_id: m.conversation_id, contact_id: contactId, channel_session_id: m.channel_session_id, inbound_message_id: m.id },
+      p_metadata: { source: "fluxos" },
+      p_organization_id: organizationId,
+    });
+  } catch (err) {
+    logger.warn("[fluxos] não deu para passar a DM ao agente", { erro: err instanceof Error ? err.message : String(err) });
+  }
+}
+
 /** O contato vivo: nome, @ e etiquetas de agora. Contato que sumiu devolve vazio (o fluxo segue sem {{nome}}). */
 async function lerContato(db: SupabaseClient, org: string, contactId: string): Promise<Omit<ContatoDoDisparo, "contactId">> {
   const { data } = await db.from("contacts").select("name, display_name, tags").eq("organization_id", org).eq("id", contactId).maybeSingle();
@@ -128,6 +161,7 @@ export async function depsDoDisparoMeta(db: SupabaseClient, organizationId: stri
       }),
       // HTTP e campo do contato não dependem do canal.
       ...portasDoCrm(db, organizationId, args.contactId),
+      passarAoAgente: () => despacharUltimaDm(db, organizationId, args.contactId),
     }),
   };
 }

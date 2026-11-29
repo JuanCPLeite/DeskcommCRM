@@ -47,6 +47,11 @@ export interface PortasDoFluxo {
   etiquetar(etiqueta: string, acao: "adicionar" | "remover"): Promise<void>;
   /** Chama uma URL de fora (bloco HTTP). Ausente = o canal não oferece: o nó falha com motivo, nunca em silêncio. */
   chamarHttp?(req: { metodo: string; url: string; corpo: string; cabecalhos: { nome: string; valor: string }[] }): Promise<{ status: number; corpo: unknown }>;
+  /**
+   * A passagem ao agente: o fluxo tomou a última DM da pessoa (o agente não acordou por ela) e agora devolve a vez, então o
+   * agente responde a essa mensagem. Falhar aqui NUNCA falha o fluxo: o agente responde à próxima.
+   */
+  passarAoAgente?(): Promise<void>;
   /** Grava o campo personalizado do contato do fluxo. */
   definirCampo?(campo: string, valor: string): Promise<void>;
   /** Número em [0, 1): injetado para o teste ser determinístico (sorteio de texto e de ramo). */
@@ -98,6 +103,11 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
       return { porta: "saida" };
     }
     case "agente_ia":
+      try {
+        await portas.passarAoAgente?.();
+      } catch {
+        // O agente atende a próxima mensagem; a passagem em si já está registrada.
+      }
       return { encerrar: true, detalhe: "Passou ao agente de IA" };
     case "definir_campo": {
       if (!portas.definirCampo) throw new Error("este canal não sabe definir campo");
