@@ -33,6 +33,8 @@ export interface MetaSocialEvento {
   aoVivo?: boolean;
   /** O post/Reel/Live comentado. */
   midiaId?: string | null;
+  /** O tipo da mídia comentada, como a Meta manda (`FEED`, `REELS`, `AD`...). */
+  produto?: string | null;
 }
 
 type Obj = Record<string, unknown>;
@@ -137,6 +139,7 @@ function doItemDeMudanca(contaId: string, entradaTime: unknown, item: unknown): 
       enviadoEm: instante(entradaTime),
       aoVivo: campo === "live_comments",
       midiaId: id(obj(valor?.media)?.id),
+      produto: texto(obj(valor?.media)?.media_product_type),
     };
   }
   // A DM entregue como MUDANÇA (`field: "messages"`): o `value` tem o mesmo desenho de um item de

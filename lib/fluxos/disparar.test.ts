@@ -1,0 +1,297 @@
+import { describe, expect, it } from "vitest";
+
+import { bancoFalso, type BancoFalso } from "./banco-falso.test-util";
+import { dispararFluxos, retomarExecucao, type DepsDoDisparo, type EventoDeEntrada } from "./disparar";
+import type { PortasDoFluxo } from "./executor";
+import { criarFluxo, definirAtivo, execucaoEsperando, publicar } from "./store";
+
+const ORG = "org-A";
+const AGORA = new Date("2026-11-28T15:00:00.000Z");
+
+/** O fluxo do spec: comentou "molde" → resposta pública → DM com botão → (clique) → etiqueta. */
+const FLUXO_MOLDE = {
+  versao: 1,
+  nome: "Molde",
+  gatilhos: [{ id: "g1", tipo: "comentario", palavras: ["molde"], modo: "contem" }],
+  nos: [
+    { id: "n1", tipo: "responder_comentario", textos: ["Te mandei no privado, {{nome}}!"] },
+    {
+      id: "n2",
+      tipo: "mensagem",
+      envio: "resposta_privada",
+      conteudos: [{ tipo: "texto", texto: "Qual?", botoes: [{ id: "b1", titulo: "Quero", acao: "postback" }] }],
+    },
+    { id: "n3", tipo: "etiquetar", etiqueta: "quer-molde" },
+    { id: "n4", tipo: "etiquetar", etiqueta: "respondeu-texto" },
+  ],
+  ligacoes: [
+    { de: "g1", porta: "saida", para: "n1" },
+    { de: "n1", porta: "saida", para: "n2" },
+    { de: "n2", porta: "botao:b1", para: "n3" },
+    { de: "n2", porta: "saida", para: "n4" },
+  ],
+};
+
+function cenario(rascunho: unknown = FLUXO_MOLDE) {
+  const b: BancoFalso = bancoFalso();
+  const chamadas: string[] = [];
+  const falhas = { responder: false };
+  const deps: DepsDoDisparo = {
+    db: b.db,
+    organizationId: ORG,
+    agora: () => AGORA,
+    hora: () => 14,
+    async contato(e) {
+      return { contactId: `contato-${e.participanteId}`, nome: "Maria Silva", usuario: "maria", etiquetas: [] };
+    },
+    portas(args): PortasDoFluxo {
+      return {
+        responderComentario: async (t) => {
+          if (falhas.responder) throw new Error("A Meta recusou.");
+          chamadas.push(`publico:${t}`);
+        },
+        enviarMensagem: async (m) => {
+          chamadas.push(`dm:${m.envio}:${m.conteudos[0]!.texto}:exec=${args.execucaoId === "" ? "?" : "ok"}`);
+          return { mensagemId: "mid-1" };
+        },
+        etiquetar: async (e, a) => void chamadas.push(`etiqueta:${a}:${e}`),
+        aleatorio: () => 0,
+        agora: () => AGORA,
+      };
+    },
+  };
+  const preparar = async (r: unknown = rascunho) => {
+    const { id } = await criarFluxo(b.db, ORG, "u1", "Molde", r);
+    await publicar(b.db, ORG, id);
+    await definirAtivo(b.db, ORG, id, true);
+    return id;
+  };
+  return { b, deps, chamadas, falhas, preparar };
+}
+
+const comentario = (extra: Partial<EventoDeEntrada> = {}): EventoDeEntrada => ({
+  organizationId: ORG,
+  contaId: "ig-1",
+  participanteId: "pessoa-1",
+  tipo: "comentario",
+  texto: "quero o molde!",
+  midiaId: "m1",
+  produto: "REELS",
+  aoVivo: false,
+  comentarioId: "com-1",
+  mid: "com-1",
+  payload: null,
+  enviadoEm: AGORA,
+  ...extra,
+});
+
+describe("dispararFluxos: começa pelo gatilho", () => {
+  it("o comentário com a palavra abre a execução, roda os nós e PARA esperando o clique", async () => {
+    const c = cenario();
+    await c.preparar();
+    const r = await dispararFluxos(c.deps, comentario());
+    expect(r.acao).toBe("iniciada");
+    expect(c.chamadas).toEqual(["publico:Te mandei no privado, Maria!", "dm:resposta_privada:Qual?:exec=ok"]);
+    const parada = await execucaoEsperando(c.b.db, ORG, "contato-pessoa-1", "ig-1");
+    expect(parada).toMatchObject({ noAtual: "n2", esperaPor: "clique" });
+  });
+
+  it("o MESMO comentário entregue duas vezes não repete nenhum envio", async () => {
+    const c = cenario();
+    await c.preparar();
+    await dispararFluxos(c.deps, comentario());
+    const antes = c.chamadas.length;
+    const r = await dispararFluxos(c.deps, comentario());
+    expect(r.acao).toBe("duplicado");
+    expect(c.chamadas).toHaveLength(antes);
+    expect(c.b.tabelas.fluxo_execucoes).toHaveLength(1);
+  });
+
+  it("comentário sem a palavra do gatilho não abre execução", async () => {
+    const c = cenario();
+    await c.preparar();
+    const r = await dispararFluxos(c.deps, comentario({ texto: "lindo demais", mid: "com-2", comentarioId: "com-2" }));
+    expect(r.acao).toBe("nenhum_fluxo");
+    expect(c.b.tabelas.fluxo_execucoes ?? []).toHaveLength(0);
+  });
+
+  it("o comentário da PRÓPRIA conta (a resposta pública que o fluxo deu) não dispara nada: sem laço", async () => {
+    const c = cenario();
+    await c.preparar();
+    const r = await dispararFluxos(c.deps, comentario({ participanteId: "ig-1" }));
+    expect(r.acao).toBe("ignorado");
+    expect(c.chamadas).toEqual([]);
+  });
+
+  it("gatilho amarrado a outra conta não dispara nesta", async () => {
+    const c = cenario();
+    await c.preparar({ ...FLUXO_MOLDE, gatilhos: [{ id: "g1", tipo: "comentario", palavras: ["molde"], modo: "contem", conta: "ig-2" }] });
+    expect((await dispararFluxos(c.deps, comentario())).acao).toBe("nenhum_fluxo");
+  });
+
+  it("fluxo inativo não dispara", async () => {
+    const c = cenario();
+    const id = await c.preparar();
+    await definirAtivo(c.b.db, ORG, id, false);
+    expect((await dispararFluxos(c.deps, comentario())).acao).toBe("nenhum_fluxo");
+  });
+
+  it("falha de envio sem ligação na porta de erro termina a execução como falhou, com o motivo", async () => {
+    const c = cenario();
+    await c.preparar();
+    c.falhas.responder = true;
+    const r = await dispararFluxos(c.deps, comentario());
+    expect(r).toMatchObject({ acao: "iniciada", fim: "falhou", motivo: "A Meta recusou." });
+    expect(c.b.tabelas.fluxo_execucoes![0]).toMatchObject({ estado: "falhou", motivo: "A Meta recusou." });
+    expect(c.chamadas).toEqual([]);
+  });
+});
+
+describe("dispararFluxos: retomada pelo clique e pela resposta", () => {
+  async function esperandoClique() {
+    const c = cenario();
+    await c.preparar();
+    await dispararFluxos(c.deps, comentario());
+    c.chamadas.length = 0;
+    const exec = c.b.tabelas.fluxo_execucoes![0]!;
+    return { c, execId: exec.id as string };
+  }
+
+  const clique = (execId: string, botao = "b1", extra: Partial<EventoDeEntrada> = {}): EventoDeEntrada => ({
+    ...comentario(),
+    tipo: "postback",
+    texto: "Quero",
+    comentarioId: null,
+    midiaId: null,
+    produto: null,
+    mid: "pb-1",
+    payload: `fluxo:${execId}:${botao}`,
+    ...extra,
+  });
+
+  it("o clique no botão acorda a execução e segue pela porta do botão", async () => {
+    const { c, execId } = await esperandoClique();
+    const r = await dispararFluxos(c.deps, clique(execId));
+    expect(r.acao).toBe("retomada");
+    expect(c.chamadas).toEqual(["etiqueta:adicionar:quer-molde"]);
+    expect(c.b.tabelas.fluxo_execucoes![0]!.estado).toBe("concluida");
+  });
+
+  it("o segundo clique (entrega repetida ou duplo toque) não roda de novo", async () => {
+    const { c, execId } = await esperandoClique();
+    await dispararFluxos(c.deps, clique(execId));
+    c.chamadas.length = 0;
+    const r = await dispararFluxos(c.deps, clique(execId, "b1", { mid: "pb-2" }));
+    expect(r.acao).toBe("ignorado");
+    expect(c.chamadas).toEqual([]);
+  });
+
+  it("clique de OUTRA pessoa, ou com o id de outra execução, é ignorado e a execução segue esperando", async () => {
+    const { c, execId } = await esperandoClique();
+    const outraPessoa = await dispararFluxos(c.deps, clique(execId, "b1", { participanteId: "pessoa-2" }));
+    expect(outraPessoa.acao).toBe("ignorado");
+    const idErrado = await dispararFluxos(c.deps, clique("exec-que-nao-existe"));
+    expect(idErrado.acao).toBe("ignorado");
+    expect(c.chamadas).toEqual([]);
+    expect(c.b.tabelas.fluxo_execucoes![0]!.estado).toBe("esperando");
+  });
+
+  it("payload que não é de fluxo (outro app, menu antigo) não inicia nem retoma nada", async () => {
+    const { c } = await esperandoClique();
+    const r = await dispararFluxos(c.deps, clique("x", "b1", { payload: "menu:ajuda" }));
+    expect(r.acao).toBe("ignorado");
+  });
+
+  it("resposta em TEXTO enquanto espera o clique segue pela `saida` do nó, e não começa outro fluxo", async () => {
+    const { c } = await esperandoClique();
+    const r = await dispararFluxos(c.deps, { ...comentario(), tipo: "dm", texto: "quero molde sim", comentarioId: null, produto: null, mid: "dm-5" });
+    expect(r.acao).toBe("retomada");
+    expect(c.chamadas).toEqual(["etiqueta:adicionar:respondeu-texto"]);
+  });
+
+  it("fluxo desativado enquanto a pessoa não clicava: a execução é CANCELADA com motivo, sem enviar nada", async () => {
+    const { c, execId } = await esperandoClique();
+    const idDoFluxo = c.b.tabelas.fluxos![0]!.id as string;
+    await definirAtivo(c.b.db, ORG, idDoFluxo, false);
+    const r = await dispararFluxos(c.deps, clique(execId));
+    expect(r.acao).toBe("retomada");
+    expect(c.b.tabelas.fluxo_execucoes![0]).toMatchObject({ estado: "cancelada", motivo: "fluxo_desativado" });
+    expect(c.chamadas).toEqual([]);
+  });
+
+  it("fluxo republicado SEM o nó em que a pessoa parou: falha com o motivo, sem enviar nada", async () => {
+    const { c, execId } = await esperandoClique();
+    const idDoFluxo = c.b.tabelas.fluxos![0]!.id as string;
+    const semMensagem = {
+      ...FLUXO_MOLDE,
+      nos: [{ id: "n9", tipo: "etiquetar", etiqueta: "novo" }],
+      ligacoes: [{ de: "g1", porta: "saida", para: "n9" }],
+    };
+    c.b.tabelas.fluxos![0]!.rascunho = semMensagem;
+    await publicar(c.b.db, ORG, idDoFluxo);
+    const r = await dispararFluxos(c.deps, clique(execId));
+    expect(r).toMatchObject({ acao: "retomada", fim: "falhou" });
+    expect(r.motivo).toMatch(/n2/);
+    expect(c.chamadas).toEqual([]);
+  });
+});
+
+describe("esperas por tempo e por resposta (o cron)", () => {
+  const COM_ESPERA = {
+    ...FLUXO_MOLDE,
+    nos: [
+      { id: "n1", tipo: "esperar", espera: { tipo: "tempo", segundos: 3600 } },
+      { id: "n2", tipo: "etiquetar", etiqueta: "depois-de-1h" },
+    ],
+    ligacoes: [
+      { de: "g1", porta: "saida", para: "n1" },
+      { de: "n1", porta: "saida", para: "n2" },
+    ],
+  };
+
+  it("o fluxo dorme com a hora de acordar; acordado pelo cron, segue", async () => {
+    const c = cenario();
+    await c.preparar(COM_ESPERA);
+    await dispararFluxos(c.deps, comentario());
+    const linha = c.b.tabelas.fluxo_execucoes![0]!;
+    expect(linha).toMatchObject({ estado: "esperando", espera_por: "tempo", acordar_em: "2026-11-28T16:00:00.000Z" });
+    const exec = {
+      id: linha.id as string,
+      organizationId: ORG,
+      fluxoId: linha.fluxo_id as string,
+      fluxoVersao: 1,
+      contactId: linha.contact_id as string,
+      contaId: "ig-1",
+      noAtual: "n1",
+      esperaPor: "tempo" as const,
+      contexto: linha.contexto,
+      historico: [],
+    };
+    const r = await retomarExecucao(c.deps, exec, { porta: "saida" });
+    expect(r.fim).toBe("concluida");
+    expect(c.chamadas).toEqual(["etiqueta:adicionar:depois-de-1h"]);
+  });
+
+  it("esperar resposta vencida sai por tempo_esgotado", async () => {
+    const c = cenario();
+    await c.preparar({
+      ...FLUXO_MOLDE,
+      nos: [
+        { id: "n1", tipo: "esperar", espera: { tipo: "resposta", limite_segundos: 600 } },
+        { id: "n2", tipo: "etiquetar", etiqueta: "respondeu" },
+        { id: "n3", tipo: "etiquetar", etiqueta: "sumiu" },
+      ],
+      ligacoes: [
+        { de: "g1", porta: "saida", para: "n1" },
+        { de: "n1", porta: "saida", para: "n2" },
+        { de: "n1", porta: "tempo_esgotado", para: "n3" },
+      ],
+    });
+    await dispararFluxos(c.deps, comentario());
+    const linha = c.b.tabelas.fluxo_execucoes![0]!;
+    expect(linha).toMatchObject({ espera_por: "resposta", acordar_em: "2026-11-28T15:10:00.000Z" });
+    const exec = { id: linha.id as string, organizationId: ORG, fluxoId: linha.fluxo_id as string, fluxoVersao: 1, contactId: linha.contact_id as string, contaId: "ig-1", noAtual: "n1", esperaPor: "resposta" as const, contexto: linha.contexto, historico: [] };
+    await retomarExecucao(c.deps, exec, { porta: "tempo_esgotado" });
+    expect(c.chamadas).toEqual(["etiqueta:adicionar:sumiu"]);
+  });
+});

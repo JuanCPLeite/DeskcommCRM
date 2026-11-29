@@ -269,4 +269,13 @@ describe("executar", () => {
     expect(r.motivo).toMatch(/sumiu/);
     expect(chamadas).toEqual([]);
   });
+
+  it("retomar por uma porta quando o nó em que parou não existe mais falha, sem seguir adiante", async () => {
+    const f = fluxo([{ id: "n1", tipo: "etiquetar", etiqueta: "x" }], []);
+    const { p, chamadas } = portas();
+    const r = await executar(f, { ...estadoInicial(f), noAtual: "sumiu" }, p, { porta: "saida" });
+    expect(r.fim).toBe("falhou");
+    expect(r.motivo).toMatch(/sumiu/);
+    expect(chamadas).toEqual([]);
+  });
 });

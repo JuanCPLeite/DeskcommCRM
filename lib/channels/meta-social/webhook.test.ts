@@ -159,3 +159,14 @@ describe("standby", () => {
     expect(e).toMatchObject({ tipo: "mensagem", participanteId: "999", mid: "mid-s", texto: "oi" });
   });
 });
+
+describe("comentário traz o tipo da mídia (Reel, post, anúncio)", () => {
+  it("media_product_type vira produto; sem ele, produto é nulo", () => {
+    const entrega = (media: Record<string, unknown>) => ({
+      object: "instagram",
+      entry: [{ id: "conta-1", time: 1_700_000_000, changes: [{ field: "comments", value: { id: "c-9", text: "molde", from: { id: "pessoa-1" }, media } }] }],
+    });
+    expect(parseMetaSocialWebhook(entrega({ id: "m-1", media_product_type: "REELS" }))[0]).toMatchObject({ tipo: "comentario", produto: "REELS", midiaId: "m-1" });
+    expect(parseMetaSocialWebhook(entrega({ id: "m-1" }))[0]).toMatchObject({ produto: null });
+  });
+});

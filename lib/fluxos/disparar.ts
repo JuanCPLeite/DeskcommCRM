@@ -1,0 +1,255 @@
+/**
+ * O DISPARO dos fluxos: recebe um evento já resolvido (comentário, DM, resposta a Story, clique de botão) e
+ * decide entre INICIAR uma execução, RETOMAR a que está parada esperando essa pessoa, ou NADA. Também é a
+ * porta do cron para acordar as esperas (`retomarExecucao`).
+ *
+ * O que impede o desastre, cada coisa com teste:
+ *  - o mesmo comentário entregue duas vezes abre UMA execução (`unique` no banco, capturado como duplicata);
+ *  - o comentário da PRÓPRIA conta (a resposta pública que o fluxo deu) não dispara nada: sem laço;
+ *  - o clique só acorda a execução do MESMO contato e da MESMA conta, pelo id que vai no payload do botão;
+ *  - duas retomadas ao mesmo tempo (duplo toque, cron junto com a resposta): só uma assume a execução;
+ *  - fluxo desativado ou republicado sem o nó em que a pessoa parou: cancela ou falha com motivo, sem enviar.
+ */
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { origemDoEvento, primeiroFluxoQueCasa, type EventoDoFluxo } from "./casar";
+import { executar, primeiroNo, type EstadoDaExecucao, type PortasDoFluxo } from "./executor";
+import {
+  abrirExecucao,
+  assumirExecucao,
+  contextoDoJson,
+  contextoParaJson,
+  execucaoEsperando,
+  execucaoParadaPorId,
+  gravarEstado,
+  jaPassouPorFluxo,
+  listarAtivosDaConta,
+  publicadoAtual,
+  type ExecucaoParada,
+  type NovoEstado,
+} from "./store";
+import type { Fluxo } from "./schema";
+
+export interface EventoDeEntrada {
+  organizationId: string;
+  contaId: string;
+  participanteId: string;
+  /** `postback` é o clique num botão; nunca inicia fluxo, só retoma. */
+  tipo: "comentario" | "dm" | "resposta_story" | "postback";
+  texto: string | null;
+  midiaId: string | null;
+  produto: string | null;
+  aoVivo: boolean;
+  comentarioId: string | null;
+  /** O id do comentário ou da mensagem: a chave de idempotência. */
+  mid: string;
+  payload: string | null;
+  enviadoEm: Date;
+}
+
+export interface ContatoDoDisparo {
+  contactId: string;
+  nome: string | null;
+  usuario: string | null;
+  etiquetas: string[];
+}
+
+export interface ArgsDasPortas {
+  execucaoId: string;
+  /** O contato do CRM: é nele que as etiquetas do fluxo são gravadas. */
+  contactId: string;
+  participanteId: string;
+  comentarioId: string | null;
+  /** Quando a pessoa escreveu pela última vez (abre a janela de 24 h); `null` = sem registro. */
+  ultimaMensagemEm: Date | null;
+}
+
+export interface DepsDoDisparo {
+  db: SupabaseClient;
+  organizationId: string;
+  agora(): Date;
+  /** Hora local do atendimento (0 a 23), para as condições de horário. */
+  hora(): number;
+  /** Acha (ou cria) o contato de quem interagiu. Só é chamado quando há o que fazer com ele. */
+  contato(e: EventoDeEntrada): Promise<ContatoDoDisparo>;
+  portas(args: ArgsDasPortas): PortasDoFluxo;
+}
+
+export type ResultadoDoDisparo = {
+  acao: "nenhum_fluxo" | "duplicado" | "iniciada" | "retomada" | "ignorado";
+  execucao?: string;
+  fim?: "concluida" | "falhou" | "parada" | "cancelada";
+  motivo?: string;
+};
+
+/** O que a execução precisa lembrar além do contexto das condições. Mora no mesmo JSON, em chaves próprias. */
+interface Extras {
+  participanteId: string;
+  comentarioId: string | null;
+  ultimaMensagemEm: string | null;
+}
+
+function extrasDoJson(j: unknown): Extras {
+  const o = (j ?? {}) as Record<string, unknown>;
+  return {
+    participanteId: typeof o._participanteId === "string" ? o._participanteId : "",
+    comentarioId: typeof o._comentarioId === "string" ? o._comentarioId : null,
+    ultimaMensagemEm: typeof o._ultimaMensagemEm === "string" ? o._ultimaMensagemEm : null,
+  };
+}
+
+function extrasParaJson(x: Extras): Record<string, unknown> {
+  return { _participanteId: x.participanteId, _comentarioId: x.comentarioId, _ultimaMensagemEm: x.ultimaMensagemEm };
+}
+
+function eventoDoFluxo(e: EventoDeEntrada): EventoDoFluxo {
+  return {
+    tipo: e.tipo === "comentario" ? "comentario" : e.tipo === "resposta_story" ? "resposta_story" : "dm",
+    texto: e.texto ?? "",
+    midiaId: e.midiaId,
+    produto: e.produto,
+    aoVivo: e.aoVivo,
+  };
+}
+
+/** Roda o fluxo a partir do estado e grava onde ele parou, terminou ou falhou. */
+async function rodarEGravar(
+  deps: DepsDoDisparo,
+  fluxo: Fluxo,
+  execucaoId: string,
+  contactId: string,
+  estado: EstadoDaExecucao,
+  extras: Extras,
+  entrada?: { porta: string },
+): Promise<{ fim: "concluida" | "falhou" | "parada"; motivo?: string }> {
+  const portas = deps.portas({
+    execucaoId,
+    contactId,
+    participanteId: extras.participanteId,
+    comentarioId: extras.comentarioId,
+    ultimaMensagemEm: extras.ultimaMensagemEm ? new Date(extras.ultimaMensagemEm) : null,
+  });
+  const r = await executar(fluxo, estado, portas, entrada);
+  const contexto = { ...contextoParaJson(r.estado.contexto), ...extrasParaJson(extras) };
+  const base: Pick<NovoEstado, "historico" | "contexto"> = { historico: r.estado.historico, contexto };
+
+  if (r.fim === "parada") {
+    const p = r.parada;
+    const espera: Pick<NovoEstado, "esperaPor" | "acordarEm"> =
+      p.tipo === "esperar_tempo"
+        ? { esperaPor: "tempo", acordarEm: p.acordarEm }
+        : { esperaPor: p.tipo === "esperar_resposta" ? "resposta" : "clique", acordarEm: p.ate };
+    await gravarEstado(deps.db, deps.organizationId, execucaoId, { ...base, ...espera, estado: "esperando", noAtual: r.estado.noAtual });
+    return { fim: "parada" };
+  }
+  await gravarEstado(deps.db, deps.organizationId, execucaoId, {
+    ...base,
+    esperaPor: null,
+    acordarEm: null,
+    estado: r.fim,
+    noAtual: r.fim === "concluida" ? null : r.estado.noAtual,
+    motivo: r.motivo ?? null,
+  });
+  return r.fim === "falhou" ? { fim: "falhou", motivo: r.motivo } : { fim: "concluida" };
+}
+
+/**
+ * Acorda uma execução parada: o clique (`botao:<id>`), a resposta em texto (`saida`), o tempo que passou
+ * (`saida`) ou o prazo que venceu (`tempo_esgotado`). Quem chama já provou que a execução é desta organização.
+ */
+export async function retomarExecucao(
+  deps: DepsDoDisparo,
+  exec: ExecucaoParada,
+  entrada: { porta: string },
+  ultimaMensagemEm?: Date | null,
+): Promise<ResultadoDoDisparo> {
+  const org = deps.organizationId;
+  if (!(await assumirExecucao(deps.db, org, exec.id))) return { acao: "ignorado", motivo: "ja_assumida" };
+
+  const atual = await publicadoAtual(deps.db, org, exec.fluxoId);
+  const extras = { ...extrasDoJson(exec.contexto) };
+  if (ultimaMensagemEm) extras.ultimaMensagemEm = ultimaMensagemEm.toISOString();
+
+  if (!atual || !atual.ativo) {
+    await gravarEstado(deps.db, org, exec.id, {
+      estado: "cancelada",
+      noAtual: exec.noAtual,
+      esperaPor: null,
+      acordarEm: null,
+      historico: exec.historico,
+      contexto: (exec.contexto ?? {}) as Record<string, unknown>,
+      motivo: "fluxo_desativado",
+    });
+    return { acao: "retomada", execucao: exec.id, fim: "cancelada", motivo: "fluxo_desativado" };
+  }
+
+  const estado: EstadoDaExecucao = { noAtual: exec.noAtual, contexto: contextoDoJson(exec.contexto), historico: exec.historico, passos: 0 };
+  const r = await rodarEGravar(deps, atual.fluxo, exec.id, exec.contactId, estado, extras, entrada);
+  return { acao: "retomada", execucao: exec.id, ...r };
+}
+
+const PAYLOAD_DE_FLUXO = /^fluxo:([^:]+):([^:]+)$/;
+
+export async function dispararFluxos(deps: DepsDoDisparo, e: EventoDeEntrada): Promise<ResultadoDoDisparo> {
+  const org = deps.organizationId;
+  // O comentário da própria conta é a resposta pública que o fluxo deu: tratá-lo como evento faria um laço.
+  if (e.participanteId === e.contaId) return { acao: "ignorado", motivo: "proprio_perfil" };
+
+  let contato: ContatoDoDisparo | null = null;
+  const contatoDe = async () => (contato ??= await deps.contato(e));
+
+  if (e.tipo === "postback") {
+    const m = PAYLOAD_DE_FLUXO.exec(e.payload ?? "");
+    // Botão de outro uso (menu antigo, outro app): não é nosso, não inicia nem retoma nada.
+    if (!m) return { acao: "ignorado", motivo: "payload_de_outro_uso" };
+    const c = await contatoDe();
+    const parada = await execucaoParadaPorId(deps.db, org, m[1]!, c.contactId, e.contaId);
+    if (!parada) return { acao: "ignorado", motivo: "clique_sem_execucao" };
+    return retomarExecucao(deps, parada, { porta: `botao:${m[2]}` }, e.enviadoEm);
+  }
+
+  // Uma resposta em texto a quem está esperando (botão ou pergunta) é dessa conversa: não começa outro fluxo.
+  if (e.tipo === "dm" || e.tipo === "resposta_story") {
+    const c = await contatoDe();
+    const esperando = await execucaoEsperando(deps.db, org, c.contactId, e.contaId);
+    if (esperando) return retomarExecucao(deps, esperando, { porta: "saida" }, e.enviadoEm);
+  }
+
+  const evento = eventoDoFluxo(e);
+  const ativos = await listarAtivosDaConta(deps.db, org, e.contaId);
+  const achou = primeiroFluxoQueCasa(ativos.map((a) => ({ fluxo: a.fluxo, id: a.id, versao: a.versao })), evento);
+  if (!achou) return { acao: "nenhum_fluxo" };
+
+  const c = await contatoDe();
+  const primeiraVez = !(await jaPassouPorFluxo(deps.db, org, c.contactId));
+  const ctx = {
+    origem: origemDoEvento(evento),
+    palavra: achou.palavra,
+    primeiraVez,
+    etiquetas: new Set(c.etiquetas),
+    nome: c.nome,
+    usuario: c.usuario,
+    hora: deps.hora(),
+  };
+  const extras: Extras = {
+    participanteId: e.participanteId,
+    comentarioId: e.comentarioId,
+    // Comentário não abre a janela de DM (só a resposta privada, que é a exceção); DM e Story respondida abrem.
+    ultimaMensagemEm: e.tipo === "comentario" ? null : e.enviadoEm.toISOString(),
+  };
+  const noInicial = primeiroNo(achou.item.fluxo, achou.gatilhoId);
+  const aberta = await abrirExecucao(deps.db, org, {
+    fluxoId: achou.item.id,
+    fluxoVersao: achou.item.versao,
+    contactId: c.contactId,
+    contaId: e.contaId,
+    eventoChave: e.tipo === "comentario" ? `comment:${e.mid}` : `mid:${e.mid}`,
+    noAtual: noInicial,
+    contexto: { ...contextoParaJson(ctx), ...extrasParaJson(extras) },
+  });
+  if (!aberta.criada) return { acao: "duplicado" };
+
+  const estado: EstadoDaExecucao = { noAtual: noInicial, contexto: ctx, historico: [], passos: 0 };
+  const r = await rodarEGravar(deps, achou.item.fluxo, aberta.id, c.contactId, estado, extras);
+  return { acao: "iniciada", execucao: aberta.id, ...r };
+}

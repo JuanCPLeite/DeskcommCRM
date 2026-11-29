@@ -126,7 +126,11 @@ export async function executar(
   const estado: EstadoDaExecucao = { ...inicial, historico: [...inicial.historico], contexto: { ...inicial.contexto } };
 
   let atual: string | null = estado.noAtual;
-  if (entrada && atual) atual = destino(fluxo, atual, entrada.porta) ?? null;
+  if (entrada && atual) {
+    // Retomar exige que o nó em que a execução parou ainda exista: o fluxo pode ter sido republicado sem ele.
+    if (!nos.has(atual)) return { fim: "falhou", estado, motivo: `o nó "${atual}" não existe mais neste fluxo` };
+    atual = destino(fluxo, atual, entrada.porta) ?? null;
+  }
 
   let passosDestaChamada = 0;
   while (atual !== null) {

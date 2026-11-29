@@ -42,7 +42,7 @@ export async function sessaoDaConta(
   return data ? { id: data.id as string, organizationId: data.organization_id as string } : null;
 }
 
-function paraSocialMessage(e: MetaSocialEvento, perfil: PerfilDoParticipante | null = null): SocialMessage {
+export function paraSocialMessage(e: MetaSocialEvento, perfil: PerfilDoParticipante | null = null): SocialMessage {
   const saida = e.tipo === "eco";
   return {
     platform: PLATAFORMA,
@@ -96,7 +96,7 @@ export async function ingestMetaSocial(
 }
 
 /** O perfil de quem escreveu (nome e @), pelo token da própria conta. Nunca lança nem atrasa a entrega além do prazo curto. */
-async function perfilDoEvento(
+export async function perfilDoEvento(
   db: SupabaseClient,
   sessao: { id: string; organizationId: string },
   evento: MetaSocialEvento,

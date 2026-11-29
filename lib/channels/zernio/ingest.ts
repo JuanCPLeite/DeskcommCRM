@@ -1044,6 +1044,15 @@ function identidadeDaDm(
 }
 
 /**
+ * A ficha de quem interagiu pela rede social, para quem NÃO tem conversa ainda (o autor de um comentário que
+ * dispara um fluxo). Mesmo caminho da DM: achar pela identidade (inclusive a deixada por uma fusão) ou criar.
+ */
+export async function contatoDoParticipanteSocial(admin: SupabaseClient, org: string, social: SocialMessage): Promise<string> {
+  const identity = `${social.platform}:${social.accountId}:${social.participantId}`;
+  return contatoDaRedeSocial(admin, org, identity, social.identity.displayName ?? null, social);
+}
+
+/**
  * A ficha de quem escreveu pela rede social (#3764, fatia 1).
  *
  * Procura PRIMEIRO em `contact_identities`, porque é lá que a fusão deixa a

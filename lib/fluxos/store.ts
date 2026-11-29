@@ -310,3 +310,42 @@ export async function publicadoAtual(db: SupabaseClient, org: string, fluxoId: s
   const lido = lerFluxo(r.publicado);
   return lido.ok ? { fluxo: lido.fluxo, versao: Number(r.versao), ativo: Boolean(r.ativo) } : null;
 }
+
+/**
+ * Assume a execução parada: `esperando` vira `rodando` numa instrução só, e quem chega depois (o segundo
+ * clique, o cron junto com a resposta) encontra `rodando` e perde. É a trava que impede o mesmo clique de
+ * mandar a mesma DM duas vezes.
+ */
+export async function assumirExecucao(db: SupabaseClient, org: string, id: string): Promise<boolean> {
+  const { data, error } = await db
+    .from("fluxo_execucoes")
+    .update({ estado: "rodando", acordar_em: null })
+    .eq("organization_id", org)
+    .eq("id", id)
+    .eq("estado", "esperando")
+    .select("id");
+  if (error) throw falha("Não foi possível assumir a execução", error);
+  return ((data as unknown[] | null) ?? []).length > 0;
+}
+
+/** A execução parada com ESTE id, mas só se for deste contato e desta conta (o clique de outra pessoa não a acorda). */
+export async function execucaoParadaPorId(db: SupabaseClient, org: string, id: string, contactId: string, contaId: string): Promise<ExecucaoParada | null> {
+  const { data, error } = await db
+    .from("fluxo_execucoes")
+    .select(COLUNAS_EXEC)
+    .eq("organization_id", org)
+    .eq("id", id)
+    .eq("contact_id", contactId)
+    .eq("social_account_id", contaId)
+    .eq("estado", "esperando")
+    .maybeSingle();
+  if (error) throw falha("Não foi possível procurar a execução do clique", error);
+  return data ? paraExecucao(data as Record<string, unknown>) : null;
+}
+
+/** A pessoa já passou por algum fluxo desta organização? (a "primeira vez" das condições) */
+export async function jaPassouPorFluxo(db: SupabaseClient, org: string, contactId: string): Promise<boolean> {
+  const { data, error } = await db.from("fluxo_execucoes").select("id").eq("organization_id", org).eq("contact_id", contactId).limit(1);
+  if (error) throw falha("Não foi possível consultar o histórico da pessoa", error);
+  return ((data as unknown[] | null) ?? []).length > 0;
+}

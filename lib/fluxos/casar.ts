@@ -44,7 +44,7 @@ export function origemDoEvento(e: EventoDoFluxo): Origem {
 }
 
 /** O gatilho do tipo certo que casa com o evento, e a palavra que casou. */
-export function gatilhoQueCasa(fluxo: Pick<Fluxo, "gatilhos">, e: EventoDoFluxo): { palavra: string | null } | null {
+export function gatilhoQueCasa(fluxo: Pick<Fluxo, "gatilhos">, e: EventoDoFluxo): { palavra: string | null; gatilhoId: string } | null {
   const tipoDoEvento: TipoDeGatilho = e.tipo === "comentario" && e.aoVivo ? "live" : e.tipo;
   const texto = normalizar(e.texto);
   for (const g of fluxo.gatilhos) {
@@ -52,10 +52,10 @@ export function gatilhoQueCasa(fluxo: Pick<Fluxo, "gatilhos">, e: EventoDoFluxo)
     const serve = g.tipo === tipoDoEvento || (g.tipo === "comentario" && tipoDoEvento === "live");
     if (!serve) continue;
     if (g.midia && g.midia !== e.midiaId) continue;
-    if (g.modo === "qualquer") return { palavra: null };
+    if (g.modo === "qualquer") return { palavra: null, gatilhoId: g.id };
     const palavras = g.palavras.map(normalizar).filter(Boolean);
     for (const p of palavras) {
-      if (g.modo === "exata" ? texto === p : contemPalavra(texto, p)) return { palavra: p };
+      if (g.modo === "exata" ? texto === p : contemPalavra(texto, p)) return { palavra: p, gatilhoId: g.id };
     }
   }
   return null;
@@ -65,10 +65,10 @@ export function gatilhoQueCasa(fluxo: Pick<Fluxo, "gatilhos">, e: EventoDoFluxo)
 export function primeiroFluxoQueCasa<T extends { fluxo: Pick<Fluxo, "gatilhos"> }>(
   fluxos: T[],
   e: EventoDoFluxo,
-): { item: T; palavra: string | null } | null {
+): { item: T; palavra: string | null; gatilhoId: string } | null {
   for (const item of fluxos) {
     const c = gatilhoQueCasa(item.fluxo, e);
-    if (c) return { item, palavra: c.palavra };
+    if (c) return { item, palavra: c.palavra, gatilhoId: c.gatilhoId };
   }
   return null;
 }

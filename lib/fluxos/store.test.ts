@@ -4,6 +4,7 @@ import { bancoFalso } from "./banco-falso.test-util";
 import {
   abrirExecucao,
   arquivar,
+  assumirExecucao,
   contextoDoJson,
   contextoParaJson,
   criarFluxo,
@@ -236,5 +237,24 @@ describe("toda consulta leva o filtro de organização (menos a do cron, que var
     await arquivar(b.db, ORG, id);
     const semOrg = b.consultas.filter((c) => c.op !== "insert" && !c.filtros.some((f) => f.col === "organization_id"));
     expect(semOrg).toEqual([]);
+  });
+});
+
+describe("assumirExecucao (duas entregas ao mesmo tempo não retomam a mesma execução duas vezes)", () => {
+  it("só a primeira chamada assume a execução que está esperando", async () => {
+    const b = bancoFalso();
+    const { id } = await abrirExecucao(b.db, ORG, EXEC);
+    await gravarEstado(b.db, ORG, id!, { estado: "esperando", noAtual: "n2", esperaPor: "clique", acordarEm: null, historico: [], contexto: EXEC.contexto });
+    expect(await assumirExecucao(b.db, ORG, id!)).toBe(true);
+    expect(await assumirExecucao(b.db, ORG, id!)).toBe(false);
+    expect(b.tabelas.fluxo_execucoes![0]!.estado).toBe("rodando");
+  });
+
+  it("execução que não está esperando (ou de outra organização) não é assumida", async () => {
+    const b = bancoFalso();
+    const { id } = await abrirExecucao(b.db, ORG, EXEC);
+    expect(await assumirExecucao(b.db, ORG, id!)).toBe(false);
+    await gravarEstado(b.db, ORG, id!, { estado: "esperando", noAtual: "n2", esperaPor: "tempo", acordarEm: null, historico: [], contexto: EXEC.contexto });
+    expect(await assumirExecucao(b.db, OUTRA, id!)).toBe(false);
   });
 });

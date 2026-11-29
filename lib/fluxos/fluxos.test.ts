@@ -210,33 +210,34 @@ describe("casamento dos gatilhos", () => {
   });
 
   it("palavra INTEIRA: casa 'molde' em 'quero o molde!' e não em 'moldeira'", () => {
-    expect(gatilhoQueCasa(FLUXO, evento())).toEqual({ palavra: "molde" });
+    expect(gatilhoQueCasa(FLUXO, evento())).toMatchObject({ palavra: "molde" });
     expect(gatilhoQueCasa(FLUXO, evento({ texto: "moldeira" }))).toBeNull();
-    expect(gatilhoQueCasa(FLUXO, evento({ texto: "MOLDES!!" }))).toEqual({ palavra: "moldes" });
+    expect(gatilhoQueCasa(FLUXO, evento({ texto: "MOLDES!!" }))).toMatchObject({ palavra: "moldes" });
   });
 
   it("comentário não dispara o gatilho de DM e vice-versa; modo exata exige o texto inteiro", () => {
     const soDm = { gatilhos: [FLUXO.gatilhos[1]!] };
     expect(gatilhoQueCasa(soDm, evento())).toBeNull();
-    expect(gatilhoQueCasa(soDm, evento({ tipo: "dm", texto: "molde" }))).toEqual({ palavra: "molde" });
+    expect(gatilhoQueCasa(soDm, evento({ tipo: "dm", texto: "molde" }))).toMatchObject({ palavra: "molde" });
     expect(gatilhoQueCasa(soDm, evento({ tipo: "dm", texto: "quero molde" }))).toBeNull();
   });
 
   it("modo qualquer dispara em toda mensagem; filtra por mídia; Live casa comentário e live", () => {
     const todos = { gatilhos: [{ id: "g", tipo: "resposta_story" as const, palavras: [], modo: "qualquer" as const }] };
-    expect(gatilhoQueCasa(todos, evento({ tipo: "resposta_story", texto: "kkk" }))).toEqual({ palavra: null });
+    expect(gatilhoQueCasa(todos, evento({ tipo: "resposta_story", texto: "kkk" }))).toMatchObject({ palavra: null });
     const f = { gatilhos: [{ id: "g", tipo: "comentario" as const, palavras: ["molde"], modo: "contem" as const, midia: "m9" }] };
     expect(gatilhoQueCasa(f, evento({ midiaId: "m1" }))).toBeNull();
-    expect(gatilhoQueCasa(f, evento({ midiaId: "m9" }))).toEqual({ palavra: "molde" });
-    expect(gatilhoQueCasa(FLUXO, evento({ aoVivo: true }))).toEqual({ palavra: "molde" });
+    expect(gatilhoQueCasa(f, evento({ midiaId: "m9" }))).toMatchObject({ palavra: "molde" });
+    expect(gatilhoQueCasa(FLUXO, evento({ aoVivo: true }))).toMatchObject({ palavra: "molde" });
     const live = { gatilhos: [{ id: "g", tipo: "live" as const, palavras: ["molde"], modo: "contem" as const }] };
-    expect(gatilhoQueCasa(live, evento({ aoVivo: true }))).toEqual({ palavra: "molde" });
+    expect(gatilhoQueCasa(live, evento({ aoVivo: true }))).toMatchObject({ palavra: "molde" });
     expect(gatilhoQueCasa(live, evento({ aoVivo: false }))).toBeNull();
   });
 
   it("um evento dispara UM fluxo: o primeiro da lista que casa", () => {
     const r = primeiroFluxoQueCasa([{ fluxo: FLUXO, id: "a" }, { fluxo: FLUXO, id: "b" }], evento());
     expect(r!.item.id).toBe("a");
+    expect(r!.gatilhoId).toBe("g1");
   });
 
   it("origem do evento: Reel, post, anúncio, Live, Story e DM", () => {
