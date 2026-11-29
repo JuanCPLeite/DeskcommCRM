@@ -16,9 +16,12 @@ import { cn } from "@/lib/utils";
 
 import { TODOS_OS_GATILHOS } from "@/lib/fluxos/relatorio";
 
+import { canaisDoPassoNoFluxo } from "@/lib/fluxos/canais";
+
 import { ContextoDoCanvasCtx, type AbaDoLog } from "./contexto";
+import { IconeDoCanal, IconesDosCanais } from "./IconeDoCanal";
 import { EscolhaDoPasso } from "./EscolhaDoPasso";
-import { ROTULO_DA_ORIGEM, ROTULO_DO_GATILHO, VISUAL } from "./visual";
+import { GATILHO_VISUAL, ROTULO_DA_ORIGEM, ROTULO_DO_GATILHO, VISUAL } from "./visual";
 
 function unidadeDeTempo(segundos: number): string {
   for (const [s, singular, plural] of [[86400, "dia", "dias"], [3600, "hora", "horas"], [60, "minuto", "minutos"]] as const) {
@@ -27,21 +30,74 @@ function unidadeDeTempo(segundos: number): string {
   return `${segundos} s`;
 }
 
+function IconeDoGatilho({ tipo }: { tipo: Gatilho["tipo"] }) {
+  const I = GATILHO_VISUAL[tipo].Icone;
+  return <I size={14} aria-hidden />;
+}
+
+/** Cada botão de resposta (postback) é a PRÓPRIA saída: a ligação sai dele, e não de uma linha separada embaixo. */
+function BotoesDaMensagem({ n }: { n: Extract<NoDoFluxo, { tipo: "mensagem" }> }) {
+  const t = useT();
+  const ctx = useContext(ContextoDoCanvasCtx);
+  if (!ctx) return null;
+  return (
+    <>
+      {n.conteudos.flatMap((c) => c.botoes).map((b) => {
+        if (b.acao !== "postback") {
+          return (
+            <div key={b.id} className="rounded-md border border-border px-2 py-1 text-center text-xs font-medium text-muted-foreground">
+              ↗ {b.titulo}
+            </div>
+          );
+        }
+        const porta = `botao:${b.id}`;
+        const ligada = ctx.ligacoes.some((l) => l.de === n.id && l.porta === porta && l.para !== null);
+        return (
+          <div key={b.id} className="relative -mx-3 px-3" data-testid={`botao-${b.id}`}>
+            <div className={cn("rounded-md border px-2 py-1 pr-7 text-center text-xs font-medium text-accent", ligada ? "border-accent/60 bg-accent/5" : "border-border")}>{b.titulo}</div>
+            {!ligada && (
+              <EscolhaDoPasso canais={ctx.canaisDoFluxo} onEscolher={(tipo) => ctx.adicionar(n.id, porta, tipo)}>
+                <button
+                  type="button"
+                  aria-label={`${t("Adicionar passo depois de")} ${b.titulo}`}
+                  className="nodrag absolute right-4 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full border border-dashed border-current text-muted-foreground hover:bg-surface-elevated"
+                >
+                  <Plus size={11} weight="bold" aria-hidden />
+                </button>
+              </EscolhaDoPasso>
+            )}
+            <Handle type="source" position={Position.Right} id={porta} className="!h-3 !w-3 !border-2 !border-surface !bg-accent" />
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 function Resumo({ no, contas, gatilhos }: { no: Gatilho | NoDoFluxo; contas: Record<string, string>; gatilhos: Gatilho[] }) {
   const t = useT();
+  const ctxDoCanvas = useContext(ContextoDoCanvasCtx);
   if ((TIPOS_DE_GATILHO as readonly string[]).includes(no.tipo)) {
     return (
       <div className="space-y-2">
         {gatilhos.map((g, i) => (
           <div key={g.id} className={cn("space-y-1", i > 0 && "border-t border-border pt-2")}>
-            <p>{t(ROTULO_DO_GATILHO[g.tipo] ?? g.tipo)}</p>
+            <div className="flex items-center gap-2" title={t(ROTULO_DO_GATILHO[g.tipo] ?? g.tipo)}>
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+                <IconeDoGatilho tipo={g.tipo} />
+              </span>
+              <p className="font-medium">{t(GATILHO_VISUAL[g.tipo].titulo)}</p>
+            </div>
             <p className="text-xs text-muted-foreground">
               {g.modo === "qualquer" ? t("com qualquer texto") : `${g.modo === "exata" ? t("exatamente") : t("com a palavra")}: ${g.palavras.join(", ") || "—"}`}
             </p>
             {(g.tipo === "comentario" || g.tipo === "live") && g.resposta_publica.length > 0 && (
               <p className="rounded-md bg-info-bg px-2 py-1 text-xs text-info-fg">{t("Responde o comentário em público")}</p>
             )}
-            <p className="text-[11px] text-muted-foreground">{g.conta ? `@${contas[g.conta] ?? g.conta}` : t("Todas as contas")}</p>
+            <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              {g.conta && ctxDoCanvas?.canalDaConta[g.conta] ? <IconeDoCanal canal={ctxDoCanvas.canalDaConta[g.conta]!} size={13} /> : !g.conta ? <IconesDosCanais canais={ctxDoCanvas?.canaisDoFluxo ?? []} size={13} /> : null}
+              <span>{g.conta ? `@${contas[g.conta] ?? g.conta}` : t("Todas as contas")}</span>
+            </p>
             {gatilhos.length > 1 && (
               <div className="-mx-3 pt-1">
                 <FaixaDeNumeros no={g.id} />
@@ -62,11 +118,7 @@ function Resumo({ no, contas, gatilhos }: { no: Gatilho | NoDoFluxo; contas: Rec
               {c.texto}
             </div>
           ))}
-          {n.conteudos.flatMap((c) => c.botoes).map((b) => (
-            <div key={b.id} className="rounded-md border border-border px-2 py-1 text-center text-xs font-medium text-accent">
-              {b.titulo}
-            </div>
-          ))}
+          <BotoesDaMensagem n={n} />
           <p className="text-[11px] text-muted-foreground">{n.envio === "resposta_privada" ? t("Resposta privada ao comentário") : t("Dentro da janela de 24 horas")}</p>
         </div>
       );
@@ -153,8 +205,12 @@ export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
   if (!ctx) return null;
   const v = VISUAL[data.tipoDoNo];
   const ehGatilho = data.tipoDoNo === "gatilho";
-  const portas = portasDoNo(data.ref);
+  // Os botões de resposta têm a própria saída DENTRO do cartão; aqui ficam só as saídas do passo.
+  const portas = portasDoNo(data.ref).filter((p) => !p.startsWith("botao:"));
   const avisos = ctx.avisos[id] ?? [];
+  // O canal aparece no gatilho e nos passos que dependem da rede (mensagem, resposta pública): só quando se sabe qual é.
+  const ehPassoDeCanal = !ehGatilho && ((data.ref as NoDoFluxo).tipo === "mensagem" || (data.ref as NoDoFluxo).tipo === "responder_comentario");
+  const canaisDoNo = ctx.canaisDoFluxo.length === 0 ? [] : ehGatilho ? ctx.canaisDoFluxo : ehPassoDeCanal ? canaisDoPassoNoFluxo(data.ref as NoDoFluxo, ctx.canaisDoFluxo) : [];
 
   return (
     <div
@@ -166,6 +222,9 @@ export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
       <header className={cn("flex items-center gap-2 rounded-t-xl px-3 py-2 text-sm font-medium", v.chip)}>
         <v.Icone size={16} aria-hidden />
         <span className="truncate">{t(v.rotulo)}</span>
+        <span className="ml-auto">
+          <IconesDosCanais canais={canaisDoNo} size={15} />
+        </span>
       </header>
       <FaixaDeNumeros no={ehGatilho ? TODOS_OS_GATILHOS : id} />
       <div className="px-3 py-2 text-sm">
@@ -177,7 +236,7 @@ export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
           <span>{avisos.map((a) => t(a)).join(" ")}</span>
         </div>
       )}
-      <ul className="border-t border-border">
+      <ul className={cn("border-border", portas.length > 0 && "border-t")}>
         {portas.map((porta) => {
           const ligada = ctx.ligacoes.some((l) => l.de === id && l.porta === porta && l.para !== null);
           const rotulo = t(rotuloDaPorta(data.ref, porta));
@@ -186,7 +245,7 @@ export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
             <li key={porta} className={cn("relative flex items-center justify-end gap-2 px-3 py-1.5 text-xs", ehErro ? "text-error-fg" : "text-muted-foreground")}>
               <span className="truncate">{rotulo}</span>
               {!ligada && (
-                <EscolhaDoPasso onEscolher={(tipo) => ctx.adicionar(id, porta, tipo)}>
+                <EscolhaDoPasso canais={ctx.canaisDoFluxo} onEscolher={(tipo) => ctx.adicionar(id, porta, tipo)}>
                   <button
                     type="button"
                     aria-label={`${t("Adicionar passo depois de")} ${rotulo}`}

@@ -86,7 +86,7 @@ export function SimuladorDeFluxo({ fluxo, aberto, onFechar }: { fluxo: Fluxo; ab
           <div className="space-y-3">
             <div className="grid gap-2 sm:grid-cols-2">
               {fluxo.gatilhos.length > 1 && (
-                <label className="space-y-1 text-xs font-medium text-muted-foreground sm:col-span-2">
+                <label className="block space-y-1 text-xs font-medium text-muted-foreground sm:col-span-2">
                   <span>{t("Gatilho")}</span>
                   <select className="h-9 w-full rounded-md border border-border bg-surface px-2 text-sm text-foreground" value={gatilhoId} onChange={(e) => setGatilhoId(e.target.value)}>
                     {fluxo.gatilhos.map((g) => (

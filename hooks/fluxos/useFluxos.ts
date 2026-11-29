@@ -169,6 +169,8 @@ export function usePublicarFluxo(id: string) {
 export interface ContaDoFluxo {
   ig_id: string;
   username: string;
+  /** A rede da conta: dela vem o ícone e o que o fluxo pode fazer. */
+  canal: "instagram" | "facebook" | "whatsapp";
 }
 
 /** As contas do Instagram conectadas: o gatilho escolhe em qual delas vale. */

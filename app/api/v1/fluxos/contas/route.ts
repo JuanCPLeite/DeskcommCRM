@@ -36,6 +36,6 @@ export async function GET(): Promise<NextResponse> {
   }
   const contas = ((data ?? []) as { social_account_id: string | null; display_name: string | null }[])
     .filter((c) => c.social_account_id)
-    .map((c) => ({ ig_id: c.social_account_id as string, username: (c.display_name ?? "").replace(/^instagram\s*·\s*/i, "") }));
+    .map((c) => ({ ig_id: c.social_account_id as string, username: (c.display_name ?? "").replace(/^instagram\s*·\s*/i, ""), canal: "instagram" as const }));
   return ok({ contas }, { requestId, headers });
 }

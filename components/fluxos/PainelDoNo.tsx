@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { PreviewDeCelular } from "./PreviewDeCelular";
 import { SeletorDeMidia } from "./SeletorDeMidia";
+import { SeletorDeConta, SeletorDeTipoDeGatilho } from "./SeletorDeGatilho";
 import { ROTULO_DA_ORIGEM, ROTULO_DO_GATILHO, VISUAL } from "./visual";
 
 const selectClasse = "h-9 rounded-md border border-border bg-surface px-2 text-sm font-medium text-accent";
@@ -128,16 +129,7 @@ function PainelDoGatilho({ g, contas, onChange }: { g: Gatilho; contas: ContaDoF
   };
   return (
     <div className="space-y-4">
-      <Frase>
-        <span>{t("Quando")}</span>
-        <select className={selectClasse} value={g.tipo} aria-label={t("Tipo de gatilho")} onChange={(e) => onChange((x) => ({ ...x, tipo: e.target.value as Gatilho["tipo"], midia: e.target.value === "dm" ? null : x.midia }))}>
-          {TIPOS_DE_GATILHO.map((tp) => (
-            <option key={tp} value={tp}>
-              {t(ROTULO_DO_GATILHO[tp] ?? tp)}
-            </option>
-          ))}
-        </select>
-      </Frase>
+      <SeletorDeTipoDeGatilho g={g} canalDaConta={contas.find((c) => c.ig_id === g.conta)?.canal ?? null} onChange={onChange} />
       <Frase>
         <span>{t("com")}</span>
         <select className={selectClasse} value={g.modo} aria-label={t("Como casar o texto")} onChange={(e) => onChange((x) => ({ ...x, modo: e.target.value as Gatilho["modo"] }))}>
@@ -180,22 +172,7 @@ function PainelDoGatilho({ g, contas, onChange }: { g: Gatilho; contas: ContaDoF
           <p className="text-xs text-muted-foreground">{t("A palavra precisa aparecer inteira: \"molde\" pega \"quero o molde!\" e não pega \"moldeira\". Acento e maiúscula não importam.")}</p>
         </div>
       )}
-      <Rotulo texto={t("Em qual conta")}>
-        <select
-          className={cn(selectClasse, "w-full")}
-          value={g.conta ?? ""}
-          aria-label={t("Em qual conta")}
-          onChange={(e) => onChange((x) => ({ ...x, conta: e.target.value === "" ? null : e.target.value }))}
-        >
-          <option value="">{t("Todas as contas")}</option>
-          {contas.map((c) => (
-            <option key={c.ig_id} value={c.ig_id}>
-              {`@${c.username}`}
-            </option>
-          ))}
-          {g.conta && !contas.some((c) => c.ig_id === g.conta) && <option value={g.conta}>{t("Conta desconectada")}</option>}
-        </select>
-      </Rotulo>
+      <SeletorDeConta g={g} contas={contas} onChange={onChange} />
       {(g.tipo === "comentario" || g.tipo === "live") && <RespostaPublica g={g} onChange={onChange} />}
       {(g.tipo === "comentario" || g.tipo === "live") && <SeletorDeMidia g={g} contas={contas} onChange={onChange} />}
       {g.tipo === "resposta_story" && (

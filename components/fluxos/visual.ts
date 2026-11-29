@@ -6,7 +6,8 @@
 import type { ComponentType } from "react";
 
 import type { TipoDeNo } from "@/lib/fluxos/schema";
-import { Clock, ChatCircle, Funnel, GitBranch, InstagramLogo, Lightning, PencilSimple, Robot, Tag, WebhooksLogo } from "@/lib/ui/icons";
+import type { TipoDeGatilho } from "@/lib/fluxos/schema";
+import { ArrowBendUpLeft, ChatsCircle, Clock, ChatCircle, EnvelopeSimple, Funnel, GitBranch, InstagramLogo, Lightning, PencilSimple, Robot, Tag, VideoCamera, WebhooksLogo } from "@/lib/ui/icons";
 
 export type TipoVisual = "gatilho" | TipoDeNo;
 
@@ -38,6 +39,14 @@ export const GRUPOS_DE_PASSOS: { titulo: string; tipos: TipoDeNo[] }[] = [
   { titulo: "Lógica", tipos: ["condicao", "esperar", "randomizador"] },
   { titulo: "Ações", tipos: ["etiquetar", "definir_campo", "http"] },
 ];
+
+/** A cara de cada tipo de gatilho: o que é, em palavras de quem usa, e o ícone dele. */
+export const GATILHO_VISUAL: Record<TipoDeGatilho, { titulo: string; descricao: string; Icone: Visual["Icone"] }> = {
+  comentario: { titulo: "Comentário", descricao: "Alguém comenta num post, Reel ou anúncio.", Icone: ChatsCircle },
+  live: { titulo: "Comentário na Live", descricao: "Alguém comenta durante a sua transmissão ao vivo.", Icone: VideoCamera },
+  resposta_story: { titulo: "Resposta a Story", descricao: "Alguém responde ao seu Story.", Icone: ArrowBendUpLeft },
+  dm: { titulo: "Mensagem direta", descricao: "Alguém manda uma DM para a conta.", Icone: EnvelopeSimple },
+};
 
 export const ROTULO_DA_ORIGEM: Record<string, string> = {
   comentario_post: "comentário em post",

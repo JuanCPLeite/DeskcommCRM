@@ -30,6 +30,7 @@ import { Switch } from "@/components/ui/switch";
 import { useAtivarFluxo, useContadores, useContasDoFluxo, useExecucoes, usePublicarFluxo, useReiniciarExecucao, useSalvarRascunho } from "@/hooks/fluxos/useFluxos";
 import { useT } from "@/hooks/i18n/useT";
 import { ApiError } from "@/lib/api/types";
+import { avisosDeCanal, canaisDoFluxo, type Canal } from "@/lib/fluxos/canais";
 import { lerFluxo, type Fluxo, type TipoDeNo } from "@/lib/fluxos/schema";
 import {
   adicionarGatilho,
@@ -156,6 +157,7 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
   const [arestaMenu, setArestaMenu] = useState<{ de: string; porta: string; x: number; y: number } | null>(null);
   const contasDaOrg = useMemo(() => contasQ.data ?? [], [contasQ.data]);
   const mapaDeContas = useMemo(() => Object.fromEntries(contasDaOrg.map((c) => [c.ig_id, c.username])), [contasDaOrg]);
+  const canalDaConta = useMemo(() => Object.fromEntries(contasDaOrg.map((c) => [c.ig_id, c.canal])) as Record<string, Canal>, [contasDaOrg]);
   const { fitView, screenToFlowPosition } = useReactFlow();
   // O menu que abre quando se solta uma ligação no vazio: de qual saída veio e onde aparece na tela.
   const [soltou, setSoltou] = useState<{ de: string; porta: string; x: number; y: number } | null>(null);
@@ -175,7 +177,12 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
     () => base.edges.map((e) => ({ ...e, style: e.data?.erro ? { stroke: "#ef4444", strokeDasharray: "6 4" } : undefined })),
     [base.edges],
   );
-  const avisos = useMemo(() => avisosDoFluxo(f), [f]);
+  const canaisAtuais = useMemo(() => canaisDoFluxo(f, contasDaOrg), [f, contasDaOrg]);
+  const avisos = useMemo(() => {
+    const base = avisosDoFluxo(f);
+    for (const [no, lista] of Object.entries(avisosDeCanal(f, contasDaOrg))) base[no] = [...(base[no] ?? []), ...lista];
+    return base;
+  }, [f, contasDaOrg]);
 
   // O rascunho é salvo sozinho, um instante depois da última mudança, e só quando tem a FORMA certa: uma
   // mudança pela metade (percentuais que não somam 100) fica na tela, avisada, sem virar 422 a cada tecla.
@@ -206,8 +213,8 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
     setSelecionado(null);
   }, []);
   const contexto = useMemo(
-    () => ({ ligacoes: f.ligacoes, avisos, adicionar, contas: mapaDeContas, gatilhos: f.gatilhos, contadores: contadoresQ.data?.contadores ?? {}, verLog }),
-    [f.ligacoes, avisos, adicionar, mapaDeContas, f.gatilhos, contadoresQ.data?.contadores, verLog],
+    () => ({ ligacoes: f.ligacoes, avisos, adicionar, contas: mapaDeContas, gatilhos: f.gatilhos, canaisDoFluxo: canaisAtuais, canalDaConta, contadores: contadoresQ.data?.contadores ?? {}, verLog }),
+    [f.ligacoes, avisos, adicionar, mapaDeContas, f.gatilhos, canaisAtuais, canalDaConta, contadoresQ.data?.contadores, verLog],
   );
   const nomesDosNos = useMemo(() => Object.fromEntries(f.nos.map((n) => [n.id, t(VISUAL[n.tipo].rotulo)])), [f.nos, t]);
 
@@ -311,6 +318,7 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
           </span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <EscolhaDoPasso
+              canais={canaisAtuais}
               titulo={t("Adicionar ao fluxo")}
               onEscolher={adicionarSolto}
               onEscolherGatilho={() => {
@@ -471,6 +479,7 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
             data-testid="menu-de-soltar"
           >
             <ListaDePassos
+              canais={canaisAtuais}
               onEscolher={(tipo) => {
                 adicionar(soltou.de, soltou.porta, tipo);
                 setSoltou(null);

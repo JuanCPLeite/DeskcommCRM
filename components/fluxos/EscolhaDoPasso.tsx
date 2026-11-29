@@ -8,13 +8,14 @@ import { useState, type ReactNode } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useT } from "@/hooks/i18n/useT";
+import { canaisDoTipo, ROTULO_DO_CANAL, type Canal } from "@/lib/fluxos/canais";
 import type { TipoDeNo } from "@/lib/fluxos/schema";
 import { cn } from "@/lib/utils";
 
 import { GRUPOS_DE_PASSOS, VISUAL } from "./visual";
 
 /** A lista de passos agrupada, sem moldura: serve ao + de uma saída (popover) e ao soltar de uma ligação (menu). */
-export function ListaDePassos({ onEscolher, titulo, onEscolherGatilho }: { onEscolher(tipo: TipoDeNo): void; titulo?: string; onEscolherGatilho?: () => void }) {
+export function ListaDePassos({ onEscolher, titulo, onEscolherGatilho, canais }: { onEscolher(tipo: TipoDeNo): void; titulo?: string; onEscolherGatilho?: () => void; canais?: readonly Canal[] }) {
   const t = useT();
   return (
     <div data-testid="escolha-do-passo">
@@ -42,11 +43,16 @@ export function ListaDePassos({ onEscolher, titulo, onEscolherGatilho }: { onEsc
           <p className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t(g.titulo)}</p>
           {g.tipos.map((tipo) => {
             const v = VISUAL[tipo];
+            // O passo que não funciona em NENHUM canal do fluxo aparece desligado, dizendo onde existe.
+            const suporta = canaisDoTipo(tipo);
+            const serve = !canais || canais.length === 0 || canais.some((c) => suporta.includes(c));
             return (
               <button
                 key={tipo}
                 type="button"
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-surface-elevated focus-visible:bg-surface-elevated focus-visible:outline-hidden"
+                disabled={!serve}
+                title={serve ? undefined : `${t("Só existe em")} ${suporta.map((c) => ROTULO_DO_CANAL[c]).join(", ")}`}
+                className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-surface-elevated focus-visible:bg-surface-elevated focus-visible:outline-hidden", !serve && "cursor-not-allowed opacity-45 hover:bg-transparent")}
                 onClick={() => onEscolher(tipo)}
               >
                 <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-md", v.chip)}>
@@ -54,7 +60,7 @@ export function ListaDePassos({ onEscolher, titulo, onEscolherGatilho }: { onEsc
                 </span>
                 <span className="min-w-0">
                   <span className="block text-sm font-medium">{t(v.rotulo)}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{t(v.descricao)}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{serve ? t(v.descricao) : `${t("Só existe em")} ${suporta.map((c) => ROTULO_DO_CANAL[c]).join(", ")}`}</span>
                 </span>
               </button>
             );
@@ -65,13 +71,14 @@ export function ListaDePassos({ onEscolher, titulo, onEscolherGatilho }: { onEsc
   );
 }
 
-export function EscolhaDoPasso({ children, onEscolher, titulo, onEscolherGatilho }: { children: ReactNode; onEscolher(tipo: TipoDeNo): void; titulo?: string; onEscolherGatilho?: () => void }) {
+export function EscolhaDoPasso({ children, onEscolher, titulo, onEscolherGatilho, canais }: { children: ReactNode; onEscolher(tipo: TipoDeNo): void; titulo?: string; onEscolherGatilho?: () => void; canais?: readonly Canal[] }) {
   const [aberto, setAberto] = useState(false);
   return (
     <Popover open={aberto} onOpenChange={setAberto}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent align="start" className="nodrag nowheel max-h-[70vh] w-72 overflow-y-auto p-2">
         <ListaDePassos
+          canais={canais}
           titulo={titulo}
           onEscolherGatilho={
             onEscolherGatilho
