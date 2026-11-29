@@ -70,11 +70,17 @@ const botaoSchema = z.discriminatedUnion("acao", [
 ]);
 export type Botao = z.infer<typeof botaoSchema>;
 
-const conteudoSchema = z.strictObject({
-  tipo: z.literal("texto"),
-  texto: textoLongo,
-  botoes: z.array(botaoSchema).max(3).default([]),
-});
+const conteudoSchema = z
+  .strictObject({
+    tipo: z.literal("texto"),
+    texto: textoLongo,
+    botoes: z.array(botaoSchema).max(3).default([]),
+  })
+  // O template de botões da Meta aceita 640 caracteres de texto; sem botão o limite é o da própria DM.
+  .refine((c) => c.botoes.length === 0 || c.texto.length <= 640, {
+    message: "com botões o texto cabe em até 640 caracteres (limite da Meta)",
+    path: ["texto"],
+  });
 export type ConteudoDeMensagem = z.infer<typeof conteudoSchema>;
 
 const ramoSchema = z.strictObject({

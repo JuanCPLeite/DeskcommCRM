@@ -15,12 +15,13 @@
  * longa duração e a renovação recebem o token e a chave na query (servidor a servidor, HTTPS) —
  * por isso estas duas funções NUNCA registram a URL.
  */
+import { graphVersion } from "@/lib/graph-version";
+
 import { graphBaseUrl } from "../meta/graph-base";
 
 export type ModoDoLogin = "unificado" | "instagram";
 
 export const HOST_DA_GRAPH_DO_INSTAGRAM = "https://graph.instagram.com";
-const VERSAO_DO_INSTAGRAM = "v25.0";
 const TIMEOUT_MS = 20_000;
 
 /** Os escopos do login empresarial: perfil, mensagens e comentários. Publicar e insights ficam fora. */
@@ -32,7 +33,7 @@ export const ESCOPOS_DO_LOGIN_DO_INSTAGRAM = [
 
 /** A base da Graph para o modo da sessão. Sessão antiga, sem o campo, é a unificada. */
 export function baseDaGraph(modo: ModoDoLogin | undefined | null): string {
-  return modo === "instagram" ? `${HOST_DA_GRAPH_DO_INSTAGRAM}/${VERSAO_DO_INSTAGRAM}` : graphBaseUrl();
+  return modo === "instagram" ? `${HOST_DA_GRAPH_DO_INSTAGRAM}/${graphVersion()}` : graphBaseUrl();
 }
 
 export function modoDaSessao(metadata: unknown): ModoDoLogin {

@@ -78,6 +78,19 @@ describe("lerFluxo (importar JSON)", () => {
     expect(lerFluxo(a).ok).toBe(false);
   });
 
+  it("texto com botões acima de 640 caracteres é recusado; sem botões, até 1000 passa", () => {
+    const a = clone(EXEMPLO);
+    (a.nos[1] as { conteudos: { texto: string }[] }).conteudos[0]!.texto = "x".repeat(641);
+    const r = lerFluxo(a);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.problemas.join(" ")).toMatch(/640/);
+    const b = clone(EXEMPLO);
+    const c = (b.nos[1] as { conteudos: { texto: string; botoes: unknown[] }[] }).conteudos[0]!;
+    c.texto = "x".repeat(900);
+    c.botoes = [];
+    expect(lerFluxo(b).ok).toBe(true);
+  });
+
   it("randomizador com percentuais que não somam 100 é recusado", () => {
     const a = clone(EXEMPLO) as Record<string, unknown>;
     (a.nos as unknown[]).push({
