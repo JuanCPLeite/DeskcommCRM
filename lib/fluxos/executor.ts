@@ -64,7 +64,7 @@ export function primeiroNo(fluxo: Fluxo, gatilhoId: string): string | null {
   return destinoDoGatilho(fluxo, gatilhoId);
 }
 
-type Saida = { porta: string; detalhe?: string } | { parada: Parada };
+type Saida = { porta: string; detalhe?: string } | { parada: Parada } | { encerrar: true; detalhe: string };
 
 async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDoFluxo): Promise<Saida> {
   const ctx = estado.contexto;
@@ -97,6 +97,8 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
       ctx.etiquetas = new Set(no.acao === "remover" ? [...ctx.etiquetas].filter((e) => e !== no.etiqueta) : [...ctx.etiquetas, no.etiqueta]);
       return { porta: "saida" };
     }
+    case "agente_ia":
+      return { encerrar: true, detalhe: "Passou ao agente de IA" };
     case "definir_campo": {
       if (!portas.definirCampo) throw new Error("este canal não sabe definir campo");
       await portas.definirCampo(no.campo, preencher(no.valor, ctx));
@@ -201,6 +203,11 @@ export async function executar(
       estado.historico.push({ no: no.id, tipo: no.tipo, estado: "esperando", em: portas.agora().toISOString() });
       estado.noAtual = no.id;
       return { fim: "parada", estado, parada: saida.parada };
+    }
+    if ("encerrar" in saida) {
+      estado.historico.push({ no: no.id, tipo: no.tipo, estado: "feito", detalhe: saida.detalhe, em: portas.agora().toISOString() });
+      atual = null;
+      break;
     }
     estado.historico.push({ no: no.id, tipo: no.tipo, estado: "feito", detalhe: no.tipo === "condicao" ? saida.porta : saida.detalhe, em: portas.agora().toISOString() });
     atual = destino(fluxo, no.id, saida.porta) ?? null;

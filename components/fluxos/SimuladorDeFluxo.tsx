@@ -44,6 +44,8 @@ function Linha({ l }: { l: LinhaSimulada }) {
       return <Nota>{t("Chamaria")} <strong>{l.metodo}</strong> <span className="break-all">{l.url}</span> ({t("no teste, não chama")})</Nota>;
     case "espera":
       return <Nota>{l.texto}</Nota>;
+    case "agente":
+      return <Nota>{t(l.texto)}</Nota>;
     case "fim":
       return <p className={cn("text-center text-xs font-medium", l.falhou ? "text-error-fg" : "text-success-fg")}>{l.texto}</p>;
   }

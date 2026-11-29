@@ -132,6 +132,12 @@ export const noSchema = z.discriminatedUnion("tipo", [
     etiqueta: z.string().trim().min(1).max(40),
     acao: z.enum(["adicionar", "remover"]).default("adicionar"),
   }),
+  /**
+   * A PASSAGEM ao agente de IA: o fluxo termina aqui e, dali em diante, quem responde é o agente já publicado para
+   * o canal. É um fim (sem saída). NÃO religa a IA numa conversa que uma pessoa assumiu: o silêncio da conversa
+   * continua valendo, porque é decisão de quem atende.
+   */
+  z.strictObject({ id: idCurto, tipo: z.literal("agente_ia") }),
   z.strictObject({
     id: idCurto,
     tipo: z.literal("definir_campo"),
@@ -220,6 +226,8 @@ export function portasDoNo(no: NoDoFluxo | Gatilho): string[] {
     case "definir_campo":
     case "http":
       return ["saida", "erro"];
+    case "agente_ia":
+      return [];
     case "condicao":
       return ["sim", "nao"];
     case "esperar":

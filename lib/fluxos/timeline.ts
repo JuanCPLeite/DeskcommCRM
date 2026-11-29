@@ -64,6 +64,8 @@ export function atividadesDaRodada(e: EntradaDaRodada): AtividadeDeFluxo[] {
       saida.push({ type: "flow_action", reason: `Mensagem enviada pelo fluxo "${nome}"`, payload: { ...base, no: p.no, acao: "mensagem", resultado: "feito" } });
     } else if (p.tipo === "responder_comentario") {
       saida.push({ type: "flow_action", reason: `Resposta pública ao comentário, pelo fluxo "${nome}"`, payload: { ...base, no: p.no, acao: "resposta_publica", resultado: "feito" } });
+    } else if (p.tipo === "agente_ia") {
+      saida.push({ type: "flow_action", reason: `Conversa passada ao agente de IA pelo fluxo "${nome}"`, payload: { ...base, no: p.no, acao: "agente_ia", resultado: "feito" } });
     } else if (p.tipo === "etiquetar") {
       const no = e.fluxo.nos.find((n) => n.id === p.no);
       if (no?.tipo !== "etiquetar") continue;

@@ -11171,6 +11171,10 @@ export const DICIONARIO: Traducoes = {
   // ─── Contacts: vocabulário da timeline (lib/leads/activity-vocabulary.ts) ───
   "Entrou no funil": { es: "Entró al embudo" },
   "Entrou num fluxo de automação": { es: "Entró en un flujo de automatización" },
+  "Passar ao agente de IA": { es: "Pasar al agente de IA" },
+  "O fluxo termina e o agente atende dali em diante.": { es: "El flujo termina y el agente atiende de ahí en adelante." },
+  "O fluxo termina aqui e o agente de IA atende a conversa.": { es: "El flujo termina aquí y el agente de IA atiende la conversación." },
+  "A conversa passa ao agente de IA.": { es: "La conversación pasa al agente de IA." },
   "Resposta pública ao comentário": { es: "Respuesta pública al comentario" },
   "Tiraria a etiqueta": { es: "Quitaría la etiqueta" },
   "Colocaria a etiqueta": { es: "Pondría la etiqueta" },

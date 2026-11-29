@@ -21,6 +21,7 @@ export interface EntradaDaSimulacao {
 }
 
 export type LinhaSimulada =
+  | { tipo: "agente"; texto: string }
   | { tipo: "resposta_publica"; texto: string }
   | { tipo: "mensagem"; texto: string; botoes: { id: string; titulo: string; acao: "postback" | "url" }[]; envio: string }
   | { tipo: "etiqueta"; texto: string; acao: "adicionar" | "remover" }
@@ -104,6 +105,7 @@ async function andar(f: Fluxo, estado: EstadoDaExecucao, linhas: LinhaSimulada[]
     publica = undefined;
     atual = r.estado;
     if (r.fim === "concluida") {
+      if (atual.historico.some((h) => h.tipo === "agente_ia")) linhas.push({ tipo: "agente", texto: "A conversa passa ao agente de IA." });
       linhas.push({ tipo: "fim", texto: "O fluxo terminou.", falhou: false });
       return { estado: atual, linhas, parada: null, fim: "concluida", escolhas: [] };
     }

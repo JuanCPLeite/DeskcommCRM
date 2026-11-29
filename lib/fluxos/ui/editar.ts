@@ -36,6 +36,8 @@ export function novoNo(tipo: TipoDeNo, id: string): NoDoFluxo {
       return { id, tipo, espera: { tipo: "tempo", segundos: 3600 } };
     case "etiquetar":
       return { id, tipo, etiqueta: "nova-etiqueta", acao: "adicionar" };
+    case "agente_ia":
+      return { id, tipo };
     case "definir_campo":
       return { id, tipo, campo: "meu_campo", valor: "{{nome}}" };
     case "http":
