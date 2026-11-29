@@ -280,6 +280,20 @@ export const NAV_CATALOG = [
     // campanha é montada de vez em quando, não aberta todo dia.
   },
   {
+    // O que acontece DEPOIS que alguém interage: comenta, responde um Story, manda uma DM, clica num botão.
+    // Campanha é a empresa falando primeiro para uma lista; Fluxo é a empresa respondendo, passo a passo,
+    // a quem falou com ela. Por isso é outro item — e está no sidebar, não só no hub: é a tela que a
+    // pessoa abre todo dia para ver o que a automação fez (docs/specs/fluxos.md).
+    href: "/app/fluxos",
+    label: "Fluxos",
+    description: "Respostas automáticas a comentários, DMs e Stories do Instagram, montadas num canvas.",
+    icon: "FlowArrow",
+    group: "crm",
+    section: "O dia a dia da venda",
+    sidebar: true,
+    minRole: "manager",
+  },
+  {
     href: "/app/contacts",
     label: "Contatos",
     description: "As pessoas do outro lado da conversa e seu histórico.",

@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+
+import { lerFluxo, type Fluxo } from "../schema";
+import { validarGrafo } from "../validar";
+import {
+  adicionarGatilho,
+  adicionarPasso,
+  atualizarNo,
+  avisosDoFluxo,
+  ligar,
+  moverNo,
+  posicoes,
+  proximoId,
+  removerNo,
+  rotuloDaPorta,
+} from "./editar";
+
+function base(): Fluxo {
+  const r = lerFluxo({
+    nome: "T",
+    gatilhos: [{ id: "g1", tipo: "comentario", palavras: ["molde"], modo: "contem" }],
+    nos: [],
+    ligacoes: [],
+  });
+  if (!r.ok) throw new Error(r.problemas.join("|"));
+  return r.fluxo;
+}
+
+describe("adicionarPasso (a montagem progressiva)", () => {
+  it("o passo novo nasce ligado à porta de onde saiu, à direita, e o fluxo continua válido para o schema", () => {
+    const { fluxo, id } = adicionarPasso(base(), "g1", "saida", "responder_comentario");
+    expect(fluxo.ligacoes).toEqual([{ de: "g1", porta: "saida", para: id }]);
+    const pos = posicoes(fluxo);
+    expect(pos[id]!.x).toBeGreaterThan(pos.g1!.x);
+    expect(lerFluxo(fluxo).ok).toBe(true);
+    expect(validarGrafo(fluxo)).toEqual([]);
+  });
+
+  it("os ids não se repetem entre gatilhos e nós", () => {
+    let f = base();
+    const ids = new Set<string>(["g1"]);
+    for (let i = 0; i < 5; i++) {
+      const r = adicionarPasso(f, i === 0 ? "g1" : [...ids].at(-1)!, "saida", "etiquetar");
+      expect(ids.has(r.id)).toBe(false);
+      ids.add(r.id);
+      f = r.fluxo;
+    }
+    expect(proximoId(f, "n")).not.toBeNull();
+  });
+
+  it("porta que já leva a um passo: o novo é INSERIDO no meio, e o antigo segue depois dele", () => {
+    const a = adicionarPasso(base(), "g1", "saida", "etiquetar");
+    const b = adicionarPasso(a.fluxo, "g1", "saida", "responder_comentario");
+    expect(b.fluxo.ligacoes.find((l) => l.de === "g1")!.para).toBe(b.id);
+    expect(b.fluxo.ligacoes).toContainEqual({ de: b.id, porta: "saida", para: a.id });
+    expect(validarGrafo(b.fluxo)).toEqual([]);
+  });
+
+  it("condição nasce com as duas portas, e a mensagem com os padrões que a Meta aceita", () => {
+    const c = adicionarPasso(base(), "g1", "saida", "condicao");
+    expect(c.fluxo.nos[0]).toMatchObject({ tipo: "condicao", combinar: "e" });
+    const m = adicionarPasso(base(), "g1", "saida", "mensagem");
+    expect(m.fluxo.nos[0]).toMatchObject({ tipo: "mensagem", envio: "dentro_da_janela" });
+    expect(lerFluxo(m.fluxo).ok).toBe(true);
+    const r = adicionarPasso(base(), "g1", "saida", "randomizador");
+    expect(lerFluxo(r.fluxo).ok).toBe(true);
+    const e = adicionarPasso(base(), "g1", "saida", "esperar");
+    expect(lerFluxo(e.fluxo).ok).toBe(true);
+  });
+});
+
+describe("ligar, remover e mover", () => {
+  it("ligar substitui a ligação que já saía da mesma porta", () => {
+    const a = adicionarPasso(base(), "g1", "saida", "etiquetar");
+    const b = adicionarPasso(a.fluxo, a.id, "saida", "etiquetar");
+    const c = ligar(b.fluxo, "g1", "saida", b.id);
+    expect(c.ligacoes.filter((l) => l.de === "g1")).toEqual([{ de: "g1", porta: "saida", para: b.id }]);
+  });
+
+  it("remover um nó leva as ligações que entravam e as que saíam", () => {
+    const a = adicionarPasso(base(), "g1", "saida", "etiquetar");
+    const b = adicionarPasso(a.fluxo, a.id, "saida", "etiquetar");
+    const sem = removerNo(b.fluxo, a.id);
+    expect(sem.nos.map((n) => n.id)).toEqual([b.id]);
+    expect(sem.ligacoes).toEqual([]);
+  });
+
+  it("o ÚLTIMO gatilho não se remove (um fluxo sem gatilho não dispara nada)", () => {
+    const f = base();
+    expect(removerNo(f, "g1")).toEqual(f);
+    const dois = adicionarGatilho(f);
+    expect(removerNo(dois, "g1").gatilhos).toHaveLength(1);
+  });
+
+  it("mover guarda a posição no layout", () => {
+    expect(moverNo(base(), "g1", 40, 80).layout?.g1).toEqual({ x: 40, y: 80 });
+  });
+});
+
+describe("atualizarNo poda o que deixou de existir", () => {
+  it("tirar um botão postback leva embora a ligação da porta dele", () => {
+    const a = adicionarPasso(base(), "g1", "saida", "mensagem");
+    const msg = a.fluxo.nos[0]!;
+    if (msg.tipo !== "mensagem") throw new Error("esperava mensagem");
+    const comBotao = atualizarNo(a.fluxo, a.id, (n) =>
+      n.tipo === "mensagem" ? { ...n, conteudos: [{ ...n.conteudos[0]!, botoes: [{ id: "b1", titulo: "Quero", acao: "postback" as const }] }] } : n,
+    );
+    const etiq = adicionarPasso(comBotao, a.id, "botao:b1", "etiquetar");
+    expect(etiq.fluxo.ligacoes).toContainEqual({ de: a.id, porta: "botao:b1", para: etiq.id });
+    const sem = atualizarNo(etiq.fluxo, a.id, (n) => (n.tipo === "mensagem" ? { ...n, conteudos: [{ ...n.conteudos[0]!, botoes: [] }] } : n));
+    expect(sem.ligacoes.some((l) => l.porta === "botao:b1")).toBe(false);
+    expect(validarGrafo(sem).join(" ")).toMatch(/não é alcançado/);
+  });
+});
+
+describe("avisos no próprio nó (antes de publicar)", () => {
+  it("botão sem destino avisa; a saída de um nó sem ligação NÃO avisa (terminar ali é legítimo)", () => {
+    const a = adicionarPasso(base(), "g1", "saida", "mensagem");
+    const comBotao = atualizarNo(a.fluxo, a.id, (n) =>
+      n.tipo === "mensagem" ? { ...n, conteudos: [{ ...n.conteudos[0]!, botoes: [{ id: "b1", titulo: "Quero", acao: "postback" as const }] }] } : n,
+    );
+    const av = avisosDoFluxo(comBotao);
+    expect(av[a.id]!.join(" ")).toMatch(/Quero/);
+    expect(av.g1).toBeUndefined();
+  });
+
+  it("gatilho por palavra sem nenhuma palavra avisa; condição sem condição válida não existe (o schema exige uma)", () => {
+    const f = base();
+    const semPalavra = { ...f, gatilhos: [{ ...f.gatilhos[0]!, palavras: [], modo: "contem" as const }] };
+    expect(avisosDoFluxo(semPalavra).g1!.join(" ")).toMatch(/palavra/);
+  });
+});
+
+describe("rótulos das portas", () => {
+  it("dizem o que a pessoa lê, não o nome interno", () => {
+    const a = adicionarPasso(base(), "g1", "saida", "mensagem");
+    const msg = atualizarNo(a.fluxo, a.id, (n) =>
+      n.tipo === "mensagem" ? { ...n, conteudos: [{ ...n.conteudos[0]!, botoes: [{ id: "b1", titulo: "Quero", acao: "postback" as const }] }] } : n,
+    ).nos[0]!;
+    expect(rotuloDaPorta(msg, "saida")).toBe("Se responder com texto");
+    expect(rotuloDaPorta(msg, "erro")).toBe("Se der erro");
+    expect(rotuloDaPorta(msg, "botao:b1")).toBe("Quero");
+    const c = adicionarPasso(base(), "g1", "saida", "condicao").fluxo.nos[0]!;
+    expect(rotuloDaPorta(c, "sim")).toBe("Sim");
+    expect(rotuloDaPorta(c, "nao")).toBe("Não");
+    const e = adicionarPasso(base(), "g1", "saida", "etiquetar").fluxo.nos[0]!;
+    expect(rotuloDaPorta(e, "saida")).toBe("Próximo passo");
+  });
+});

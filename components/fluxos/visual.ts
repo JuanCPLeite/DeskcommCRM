@@ -1,0 +1,52 @@
+/**
+ * A cara de cada tipo de passo: nome, o que faz, ícone e cor. Cada tipo tem UMA cor, a mesma no cartão do canvas,
+ * no cabeçalho do painel e na escolha do próximo passo — quem aprende a cor da mensagem reconhece a mensagem em
+ * qualquer lugar (a lição do ManyChat). As cores vêm dos tokens do produto, nunca de hex solto.
+ */
+import type { ComponentType } from "react";
+
+import type { TipoDeNo } from "@/lib/fluxos/schema";
+import { Clock, ChatCircle, Funnel, GitBranch, InstagramLogo, Lightning, Tag } from "@/lib/ui/icons";
+
+export type TipoVisual = "gatilho" | TipoDeNo;
+
+export interface Visual {
+  rotulo: string;
+  descricao: string;
+  Icone: ComponentType<{ size?: number; className?: string; "aria-hidden"?: boolean }>;
+  /** Fundo e texto do cabeçalho do cartão e do ícone. */
+  chip: string;
+}
+
+export const VISUAL: Record<TipoVisual, Visual> = {
+  gatilho: { rotulo: "Quando…", descricao: "O que faz o fluxo começar.", Icone: Lightning, chip: "bg-accent-soft text-accent" },
+  mensagem: { rotulo: "Enviar mensagem", descricao: "Uma DM, com botões se quiser.", Icone: ChatCircle, chip: "bg-success-bg text-success-fg" },
+  responder_comentario: { rotulo: "Responder o comentário", descricao: "Uma resposta pública, embaixo do comentário.", Icone: InstagramLogo, chip: "bg-info-bg text-info-fg" },
+  condicao: { rotulo: "Condição", descricao: "Segue por um caminho ou por outro.", Icone: Funnel, chip: "bg-warning-bg text-warning-fg" },
+  esperar: { rotulo: "Esperar", descricao: "Um tempo, ou até a pessoa responder.", Icone: Clock, chip: "bg-surface-elevated text-text-muted" },
+  etiquetar: { rotulo: "Etiqueta", descricao: "Marca (ou desmarca) o contato.", Icone: Tag, chip: "bg-accent-soft text-accent" },
+  randomizador: { rotulo: "Sorteio", descricao: "Divide as pessoas entre os caminhos.", Icone: GitBranch, chip: "bg-info-bg text-info-fg" },
+};
+
+/** Os grupos da escolha do próximo passo, na ordem em que aparecem. */
+export const GRUPOS_DE_PASSOS: { titulo: string; tipos: TipoDeNo[] }[] = [
+  { titulo: "Conteúdo", tipos: ["mensagem", "responder_comentario"] },
+  { titulo: "Lógica", tipos: ["condicao", "esperar", "randomizador"] },
+  { titulo: "Ações", tipos: ["etiquetar"] },
+];
+
+export const ROTULO_DA_ORIGEM: Record<string, string> = {
+  comentario_post: "comentário em post",
+  comentario_reel: "comentário em Reel",
+  comentario_live: "comentário em Live",
+  comentario_anuncio: "comentário em anúncio",
+  resposta_story: "resposta a Story",
+  dm: "mensagem direta",
+};
+
+export const ROTULO_DO_GATILHO: Record<string, string> = {
+  comentario: "alguém comenta num post, Reel ou anúncio",
+  live: "alguém comenta na sua Live",
+  resposta_story: "alguém responde ao seu Story",
+  dm: "alguém manda uma DM",
+};

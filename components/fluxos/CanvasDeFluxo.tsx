@@ -1,0 +1,319 @@
+"use client";
+/**
+ * O canvas de um fluxo. O `Fluxo` (o JSON do formato) é a ÚNICA fonte: cada gesto passa por uma função de
+ * `lib/fluxos/ui/editar.ts` que devolve o `Fluxo` seguinte, e o que o React Flow mostra é derivado dele. O
+ * rascunho é salvo sozinho depois de um instante; publicar valida o grafo inteiro e diz, em frases, o que falta.
+ */
+import {
+  applyNodeChanges,
+  Background,
+  Controls,
+  MiniMap,
+  ReactFlow,
+  ReactFlowProvider,
+  type Connection,
+  type EdgeChange,
+  type NodeChange,
+} from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { useAtivarFluxo, useExecucoes, usePublicarFluxo, useSalvarRascunho } from "@/hooks/fluxos/useFluxos";
+import { useT } from "@/hooks/i18n/useT";
+import { ApiError } from "@/lib/api/types";
+import { lerFluxo, type Fluxo, type TipoDeNo } from "@/lib/fluxos/schema";
+import {
+  adicionarGatilho,
+  adicionarPasso,
+  atualizarGatilho,
+  atualizarNo,
+  avisosDoFluxo,
+  desligar,
+  ligar,
+  moverNo,
+  removerNo,
+} from "@/lib/fluxos/ui/editar";
+import { fluxoParaCanvas, type NoDoCanvas } from "@/lib/fluxos/ui/grafo-para-canvas";
+import { ArrowLeft, DownloadSimple, Plus } from "@/lib/ui/icons";
+
+import { ContextoDoCanvasCtx } from "./contexto";
+import { NoDoFluxo } from "./NoDoFluxo";
+import { PainelDoNo } from "./PainelDoNo";
+
+const nodeTypes = { fluxo: NoDoFluxo };
+
+export interface PropsDoCanvas {
+  id: string;
+  fluxoInicial: Fluxo;
+  ativo: boolean;
+  versao: number;
+}
+
+function problemasDoErro(e: unknown): string[] {
+  if (e instanceof ApiError) {
+    const p = (e.details as { problemas?: unknown } | undefined)?.problemas;
+    return Array.isArray(p) ? p.map(String) : [e.message];
+  }
+  return [e instanceof Error ? e.message : String(e)];
+}
+
+const ROTULO_DO_ESTADO: Record<string, string> = {
+  rodando: "Rodando",
+  esperando: "Esperando",
+  concluida: "Concluída",
+  falhou: "Falhou",
+  cancelada: "Cancelada",
+};
+
+function Execucoes({ id }: { id: string }) {
+  const t = useT();
+  const q = useExecucoes(id);
+  const lista = q.data ?? [];
+  return (
+    <div className="flex h-full flex-col border-l border-border bg-surface" data-testid="painel-de-execucoes">
+      <p className="border-b border-border px-4 py-3 text-sm font-semibold">{t("Execuções recentes")}</p>
+      <ul className="flex-1 space-y-2 overflow-y-auto p-3">
+        {lista.length === 0 && <li className="text-sm text-muted-foreground">{t("Ninguém passou por este fluxo ainda.")}</li>}
+        {lista.map((e) => (
+          <li key={e.id} className="rounded-md border border-border p-2 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <Badge variant={e.estado === "falhou" ? "error" : e.estado === "concluida" ? "success" : e.estado === "esperando" ? "info" : "neutral"}>{t(ROTULO_DO_ESTADO[e.estado] ?? e.estado)}</Badge>
+              <span className="text-xs text-muted-foreground">{e.iniciada_em ? new Date(e.iniciada_em).toLocaleString() : ""}</span>
+            </div>
+            {e.motivo && <p className="mt-1 break-words text-xs text-error-fg">{e.motivo}</p>}
+            {e.no_atual && e.estado === "esperando" && <p className="mt-1 text-xs text-muted-foreground">{`${t("Parado em")} ${e.no_atual}`}</p>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
+  const t = useT();
+  const [f, setF] = useState<Fluxo>(fluxoInicial);
+  const [sujo, setSujo] = useState(false);
+  const [selecionado, setSelecionado] = useState<string | null>(null);
+  const [problemas, setProblemas] = useState<string[] | null>(null);
+  const [verExecucoes, setVerExecucoes] = useState(false);
+  const salvar = useSalvarRascunho(id);
+  const publicarM = usePublicarFluxo(id);
+  const ativarM = useAtivarFluxo();
+
+  const mudar = useCallback((fn: (anterior: Fluxo) => Fluxo) => {
+    setF((anterior) => fn(anterior));
+    setSujo(true);
+  }, []);
+
+  const base = useMemo(() => fluxoParaCanvas(f), [f]);
+  const [nodes, setNodes] = useState<NoDoCanvas[]>(base.nodes);
+  useEffect(() => {
+    setNodes(base.nodes.map((n) => ({ ...n, selected: n.id === selecionado })));
+  }, [base.nodes, selecionado]);
+
+  const edges = useMemo(
+    () => base.edges.map((e) => ({ ...e, style: e.data?.erro ? { stroke: "#ef4444", strokeDasharray: "6 4" } : undefined })),
+    [base.edges],
+  );
+  const avisos = useMemo(() => avisosDoFluxo(f), [f]);
+
+  // O rascunho é salvo sozinho, um instante depois da última mudança, e só quando tem a FORMA certa: uma
+  // mudança pela metade (percentuais que não somam 100) fica na tela, avisada, sem virar 422 a cada tecla.
+  const forma = useMemo(() => lerFluxo(f), [f]);
+  const naoSalvo = sujo && !forma.ok ? (forma.problemas[0] ?? t("O fluxo tem problemas.")) : null;
+  useEffect(() => {
+    if (!sujo || !forma.ok) return;
+    const h = setTimeout(() => {
+      salvar.mutate(f, { onSuccess: () => setSujo(false) });
+    }, 1200);
+    return () => clearTimeout(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `salvar` é estável o bastante; refazer o timer a cada render o adiaria para sempre
+  }, [f, sujo, forma.ok]);
+
+  const adicionar = useCallback(
+    (de: string, porta: string, tipo: TipoDeNo) => {
+      const r = adicionarPasso(f, de, porta, tipo);
+      setF(r.fluxo);
+      setSujo(true);
+      setSelecionado(r.id);
+    },
+    [f],
+  );
+  const contexto = useMemo(() => ({ ligacoes: f.ligacoes, avisos, adicionar }), [f.ligacoes, avisos, adicionar]);
+
+  const onNodesChange = useCallback(
+    (changes: NodeChange<NoDoCanvas>[]) => {
+      // A remoção só vale quando o `Fluxo` aceita (o último gatilho não sai): ela volta pelo estado, não pela mudança local.
+      setNodes((ns) => applyNodeChanges(changes.filter((c) => c.type !== "remove" && c.type !== "select"), ns));
+      const removidos = changes.filter((c) => c.type === "remove").map((c) => c.id);
+      if (removidos.length > 0) mudar((fl) => removidos.reduce((acc, nid) => removerNo(acc, nid), fl));
+    },
+    [mudar],
+  );
+  const onEdgesChange = useCallback(
+    (changes: EdgeChange[]) => {
+      for (const c of changes) {
+        if (c.type !== "remove") continue;
+        const e = base.edges.find((x) => x.id === c.id);
+        if (e?.sourceHandle) mudar((fl) => desligar(fl, e.source, e.sourceHandle!));
+      }
+    },
+    [base.edges, mudar],
+  );
+  const onConnect = useCallback(
+    (c: Connection) => {
+      if (c.source && c.sourceHandle && c.target) mudar((fl) => ligar(fl, c.source, c.sourceHandle!, c.target));
+    },
+    [mudar],
+  );
+
+  async function publicar() {
+    setProblemas(null);
+    try {
+      const lido = lerFluxo(f);
+      if (!lido.ok) {
+        setProblemas(lido.problemas);
+        return;
+      }
+      if (sujo) {
+        await salvar.mutateAsync(f);
+        setSujo(false);
+      }
+      const v = await publicarM.mutateAsync();
+      toast.success(`${t("Publicado: versão")} ${v}`);
+    } catch (e) {
+      setProblemas(problemasDoErro(e));
+    }
+  }
+
+  const gatilhoAberto = selecionado ? f.gatilhos.find((g) => g.id === selecionado) : undefined;
+  const noAberto = selecionado ? f.nos.find((n) => n.id === selecionado) : undefined;
+  const painelAberto = Boolean(gatilhoAberto ?? noAberto);
+  const publicado = versao > 0;
+
+  return (
+    <ContextoDoCanvasCtx.Provider value={contexto}>
+      <div className="flex h-[calc(100dvh-4rem)] min-h-[560px] flex-col" data-testid="canvas-de-fluxo">
+        <header className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-2">
+          <Button variant="ghost" size="sm" asChild>
+            <Link href="/app/fluxos">
+              <ArrowLeft size={14} aria-hidden />
+              <span>{t("Fluxos")}</span>
+            </Link>
+          </Button>
+          <Input
+            className="max-w-xs font-medium"
+            value={f.nome}
+            maxLength={80}
+            aria-label={t("Nome do fluxo")}
+            onChange={(e) => mudar((fl) => ({ ...fl, nome: e.target.value }))}
+          />
+          <span className="text-xs text-muted-foreground" role="status" data-testid="estado-do-salvamento">
+            {naoSalvo ? `${t("Não salvo")}: ${naoSalvo}` : salvar.isPending ? t("Salvando…") : sujo ? t("Alterações não salvas") : t("Salvo")}
+          </span>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => mudar(adicionarGatilho)}>
+              <Plus size={14} weight="bold" aria-hidden />
+              <span>{t("Gatilho")}</span>
+            </Button>
+            <Button variant="outline" size="sm" asChild>
+              <a href={`/api/v1/fluxos/${id}/exportar`}>
+                <DownloadSimple size={14} aria-hidden />
+                <span>{t("Exportar")}</span>
+              </a>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setVerExecucoes((v) => !v)} aria-pressed={verExecucoes}>
+              {t("Execuções")}
+            </Button>
+            <label className="flex items-center gap-2 text-sm">
+              <Switch checked={ativo} disabled={!publicado || ativarM.isPending} onCheckedChange={(v) => ativarM.mutate({ id, ativo: v })} aria-label={t("No ar")} />
+              <span>{ativo ? t("No ar") : publicado ? t("Desligado") : t("Rascunho")}</span>
+            </label>
+            <Button size="sm" onClick={() => void publicar()} disabled={publicarM.isPending || salvar.isPending}>
+              {publicado ? `${t("Publicar")} (v${versao + 1})` : t("Publicar")}
+            </Button>
+          </div>
+        </header>
+
+        {problemas && (
+          <div className="border-b border-border bg-warning-bg px-4 py-2 text-sm text-warning-fg" role="alert" data-testid="problemas-da-publicacao">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-medium">{t("O fluxo ainda não pode ser publicado:")}</p>
+                <ul className="list-disc pl-5">
+                  {problemas.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              </div>
+              <Button size="sm" variant="ghost" onClick={() => setProblemas(null)}>
+                {t("Fechar")}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div className="flex min-h-0 flex-1">
+          <div className="relative min-w-0 flex-1">
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              nodeTypes={nodeTypes}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onConnect={onConnect}
+              onNodeClick={(_e, n) => {
+                setSelecionado(n.id);
+                setVerExecucoes(false);
+              }}
+              onNodeDragStop={(_e, n) => mudar((fl) => moverNo(fl, n.id, n.position.x, n.position.y))}
+              onPaneClick={() => setSelecionado(null)}
+              fitView
+              fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
+              minZoom={0.25}
+              proOptions={{ hideAttribution: true }}
+              deleteKeyCode={["Backspace", "Delete"]}
+            >
+              <Background gap={20} />
+              <Controls showInteractive={false} />
+              <MiniMap pannable zoomable className="!hidden md:!block" />
+            </ReactFlow>
+          </div>
+          {verExecucoes ? (
+            <div className="w-[340px] shrink-0">
+              <Execucoes id={id} />
+            </div>
+          ) : painelAberto ? (
+            <div className="w-[400px] shrink-0">
+              <PainelDoNo
+                alvo={gatilhoAberto ? { tipo: "gatilho", g: gatilhoAberto } : { tipo: "no", n: noAberto! }}
+                onNo={(nid, m) => mudar((fl) => atualizarNo(fl, nid, m))}
+                onGatilho={(gid, m) => mudar((fl) => atualizarGatilho(fl, gid, m))}
+                onRemover={(rid) => {
+                  mudar((fl) => removerNo(fl, rid));
+                  setSelecionado(null);
+                }}
+                onFechar={() => setSelecionado(null)}
+                podeRemover={!gatilhoAberto || f.gatilhos.length > 1}
+              />
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </ContextoDoCanvasCtx.Provider>
+  );
+}
+
+export function CanvasDeFluxo(props: PropsDoCanvas) {
+  return (
+    <ReactFlowProvider>
+      <Canvas {...props} />
+    </ReactFlowProvider>
+  );
+}

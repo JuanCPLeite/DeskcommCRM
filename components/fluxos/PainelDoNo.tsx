@@ -1,0 +1,588 @@
+"use client";
+/**
+ * O painel lateral do passo selecionado. A configuração é lida como FRASE, com os menus no meio dela
+ * ("Enviar [dentro da janela de 24 horas ▾]"), em vez de uma coluna de campos soltos. O cabeçalho tem a cor do
+ * tipo; cada alteração volta ao `Fluxo` pelas funções de `editar.ts`.
+ */
+import { useState, type ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { useT } from "@/hooks/i18n/useT";
+import { ORIGENS, TIPOS_DE_GATILHO, type Botao, type Condicao, type ConteudoDeMensagem, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
+import { Plus, Trash, X } from "@/lib/ui/icons";
+import { cn } from "@/lib/utils";
+
+import { PreviewDeCelular } from "./PreviewDeCelular";
+import { ROTULO_DA_ORIGEM, ROTULO_DO_GATILHO, VISUAL } from "./visual";
+
+const selectClasse = "h-9 rounded-md border border-border bg-surface px-2 text-sm font-medium text-accent";
+
+function Frase({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-sm">{children}</div>;
+}
+
+function Rotulo({ texto, children }: { texto: string; children: ReactNode }) {
+  return (
+    <label className="block space-y-1 text-sm">
+      <span className="text-xs font-medium text-muted-foreground">{texto}</span>
+      {children}
+    </label>
+  );
+}
+
+const UNIDADES = [
+  { id: "segundos", s: 1 },
+  { id: "minutos", s: 60 },
+  { id: "horas", s: 3600 },
+  { id: "dias", s: 86400 },
+] as const;
+
+/** O maior múltiplo que divide certo: 7200 s vira "2 horas", 90 s vira "90 segundos". */
+function emUnidade(segundos: number): { n: number; un: (typeof UNIDADES)[number]["id"] } {
+  for (const u of [...UNIDADES].reverse()) if (segundos % u.s === 0) return { n: segundos / u.s, un: u.id };
+  return { n: segundos, un: "segundos" };
+}
+
+function Duracao({ segundos, onChange, rotulo }: { segundos: number; onChange(s: number): void; rotulo: string }) {
+  const t = useT();
+  const { n, un } = emUnidade(segundos);
+  const fator = UNIDADES.find((u) => u.id === un)!.s;
+  return (
+    <div className="flex items-center gap-2">
+      <Input type="number" min={1} className="w-20" value={n} aria-label={rotulo} onChange={(e) => onChange(Math.max(1, Number(e.target.value) || 1) * fator)} />
+      <select
+        className={selectClasse}
+        value={un}
+        aria-label={`${rotulo} (${t("unidade")})`}
+        onChange={(e) => onChange(n * UNIDADES.find((u) => u.id === e.target.value)!.s)}
+      >
+        {UNIDADES.map((u) => (
+          <option key={u.id} value={u.id}>
+            {t(u.id)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/* ─────────────────────────────  gatilho  ───────────────────────────── */
+
+function PainelDoGatilho({ g, onChange }: { g: Gatilho; onChange(m: (g: Gatilho) => Gatilho): void }) {
+  const t = useT();
+  const [novaPalavra, setNovaPalavra] = useState("");
+  const adicionar = () => {
+    const p = novaPalavra.trim();
+    if (!p || g.palavras.includes(p) || g.palavras.length >= 30) return;
+    onChange((x) => ({ ...x, palavras: [...x.palavras, p] }));
+    setNovaPalavra("");
+  };
+  return (
+    <div className="space-y-4">
+      <Frase>
+        <span>{t("Quando")}</span>
+        <select className={selectClasse} value={g.tipo} aria-label={t("Tipo de gatilho")} onChange={(e) => onChange((x) => ({ ...x, tipo: e.target.value as Gatilho["tipo"] }))}>
+          {TIPOS_DE_GATILHO.map((tp) => (
+            <option key={tp} value={tp}>
+              {t(ROTULO_DO_GATILHO[tp] ?? tp)}
+            </option>
+          ))}
+        </select>
+      </Frase>
+      <Frase>
+        <span>{t("com")}</span>
+        <select className={selectClasse} value={g.modo} aria-label={t("Como casar o texto")} onChange={(e) => onChange((x) => ({ ...x, modo: e.target.value as Gatilho["modo"] }))}>
+          <option value="contem">{t("a palavra")}</option>
+          <option value="exata">{t("exatamente")}</option>
+          <option value="qualquer">{t("qualquer texto")}</option>
+        </select>
+      </Frase>
+      {g.modo !== "qualquer" && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-1.5">
+            {g.palavras.map((p) => (
+              <span key={p} className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent">
+                {p}
+                <button type="button" aria-label={`${t("Tirar")} ${p}`} onClick={() => onChange((x) => ({ ...x, palavras: x.palavras.filter((q) => q !== p) }))}>
+                  <X size={10} aria-hidden />
+                </button>
+              </span>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <Input
+              value={novaPalavra}
+              maxLength={60}
+              placeholder={t("Digite uma palavra e tecle Enter")}
+              aria-label={t("Nova palavra")}
+              onChange={(e) => setNovaPalavra(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === ",") {
+                  e.preventDefault();
+                  adicionar();
+                }
+              }}
+            />
+            <Button type="button" variant="outline" onClick={adicionar} disabled={!novaPalavra.trim()}>
+              {t("Adicionar")}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">{t("A palavra precisa aparecer inteira: \"molde\" pega \"quero o molde!\" e não pega \"moldeira\". Acento e maiúscula não importam.")}</p>
+        </div>
+      )}
+      {(g.tipo === "comentario" || g.tipo === "live" || g.tipo === "resposta_story") && (
+        <Rotulo texto={t("Só neste post, Reel ou Story (opcional)")}>
+          <Input
+            value={g.midia ?? ""}
+            maxLength={60}
+            placeholder={t("ID da mídia; vazio = em todos")}
+            onChange={(e) => onChange((x) => ({ ...x, midia: e.target.value.trim() === "" ? null : e.target.value.trim() }))}
+          />
+        </Rotulo>
+      )}
+    </div>
+  );
+}
+
+/* ─────────────────────────────  mensagem  ───────────────────────────── */
+
+function BotaoEditor({ b, onChange, onRemover }: { b: Botao; onChange(b: Botao): void; onRemover(): void }) {
+  const t = useT();
+  return (
+    <div className="space-y-1.5 rounded-md border border-border p-2">
+      <div className="flex items-center gap-2">
+        <Input value={b.titulo} maxLength={20} aria-label={t("Texto do botão")} placeholder={t("Texto do botão")} onChange={(e) => onChange({ ...b, titulo: e.target.value })} />
+        <select
+          className={selectClasse}
+          value={b.acao}
+          aria-label={t("O que o botão faz")}
+          onChange={(e) =>
+            onChange(e.target.value === "url" ? { id: b.id, titulo: b.titulo, acao: "url", url: "https://" } : { id: b.id, titulo: b.titulo, acao: "postback" })
+          }
+        >
+          <option value="postback">{t("Continua o fluxo")}</option>
+          <option value="url">{t("Abre um link")}</option>
+        </select>
+        <Button type="button" variant="ghost" size="icon" aria-label={t("Remover botão")} onClick={onRemover}>
+          <Trash size={14} aria-hidden />
+        </Button>
+      </div>
+      {b.acao === "url" && (
+        <Input value={b.url} maxLength={500} aria-label={t("Endereço do link")} placeholder="https://" onChange={(e) => onChange({ ...b, url: e.target.value })} />
+      )}
+    </div>
+  );
+}
+
+function PainelDaMensagem({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "mensagem" }>; onChange(m: (n: NoDoFluxo) => NoDoFluxo): void }) {
+  const t = useT();
+  const mudarConteudo = (i: number, c: ConteudoDeMensagem) =>
+    onChange((x) => (x.tipo === "mensagem" ? { ...x, conteudos: x.conteudos.map((o, k) => (k === i ? c : o)) } : x));
+  return (
+    <div className="space-y-4">
+      <Frase>
+        <span>{t("Enviar")}</span>
+        <select
+          className={selectClasse}
+          value={n.envio}
+          aria-label={t("Como enviar")}
+          onChange={(e) => onChange((x) => (x.tipo === "mensagem" ? { ...x, envio: e.target.value as "dentro_da_janela" | "resposta_privada" } : x))}
+        >
+          <option value="dentro_da_janela">{t("dentro da janela de 24 horas")}</option>
+          <option value="resposta_privada">{t("como resposta privada ao comentário")}</option>
+        </select>
+      </Frase>
+      <p className="text-xs text-muted-foreground">
+        {n.envio === "resposta_privada"
+          ? t("Vale uma única vez por comentário, em até 7 dias. Serve para quem comentou e ainda não escreveu para você.")
+          : t("Só sai se a pessoa escreveu para você nas últimas 24 horas. Fora disso o passo falha e o fluxo segue pela saída de erro.")}
+      </p>
+      {n.conteudos.map((c, i) => (
+        <div key={i} className="space-y-2 rounded-lg border border-border p-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground">{`${t("Texto")} ${i + 1}`}</span>
+            {n.conteudos.length > 1 && (
+              <Button type="button" variant="ghost" size="icon" aria-label={t("Remover texto")} onClick={() => onChange((x) => (x.tipo === "mensagem" ? { ...x, conteudos: x.conteudos.filter((_, k) => k !== i) } : x))}>
+                <Trash size={14} aria-hidden />
+              </Button>
+            )}
+          </div>
+          <Textarea
+            rows={4}
+            value={c.texto}
+            maxLength={c.botoes.length > 0 ? 640 : 1000}
+            aria-label={`${t("Texto")} ${i + 1}`}
+            onChange={(e) => mudarConteudo(i, { ...c, texto: e.target.value })}
+          />
+          <p className="text-[11px] text-muted-foreground">
+            {t("Use {{nome}}, {{usuario}}, {{palavra}} para personalizar.")} {c.botoes.length > 0 && t("Com botões, até 640 caracteres.")}
+          </p>
+          {c.botoes.map((b) => (
+            <BotaoEditor
+              key={b.id}
+              b={b}
+              onChange={(nb) => mudarConteudo(i, { ...c, botoes: c.botoes.map((o) => (o.id === b.id ? nb : o)) })}
+              onRemover={() => mudarConteudo(i, { ...c, botoes: c.botoes.filter((o) => o.id !== b.id) })}
+            />
+          ))}
+          {c.botoes.length < 3 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const usados = new Set(n.conteudos.flatMap((x) => x.botoes.map((o) => o.id)));
+                let k = 1;
+                while (usados.has(`b${k}`)) k++;
+                mudarConteudo(i, { ...c, botoes: [...c.botoes, { id: `b${k}`, titulo: "Quero", acao: "postback" }], texto: c.texto.slice(0, 640) });
+              }}
+            >
+              <Plus size={14} aria-hidden />
+              <span>{t("Adicionar botão")}</span>
+            </Button>
+          )}
+        </div>
+      ))}
+      {n.conteudos.length < 5 && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onChange((x) => (x.tipo === "mensagem" ? { ...x, conteudos: [...x.conteudos, { tipo: "texto", texto: "", botoes: [] }] } : x))}
+        >
+          <Plus size={14} aria-hidden />
+          <span>{t("Adicionar outro texto")}</span>
+        </Button>
+      )}
+      <PreviewDeCelular conteudos={n.conteudos} envio={n.envio} />
+    </div>
+  );
+}
+
+/* ───────────────────────  responder comentário  ─────────────────────── */
+
+function PainelDaResposta({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "responder_comentario" }>; onChange(m: (n: NoDoFluxo) => NoDoFluxo): void }) {
+  const t = useT();
+  const mudar = (i: number, v: string) => onChange((x) => (x.tipo === "responder_comentario" ? { ...x, textos: x.textos.map((o, k) => (k === i ? v : o)) } : x));
+  return (
+    <div className="space-y-3">
+      <p className="text-sm">{t("Responde em público, embaixo do comentário. Com mais de uma variação, uma delas é sorteada a cada vez — o Instagram não gosta de respostas todas iguais.")}</p>
+      {n.textos.map((tx, i) => (
+        <div key={i} className="space-y-1">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground">{`${t("Variação")} ${i + 1}`}</span>
+            {n.textos.length > 1 && (
+              <Button type="button" variant="ghost" size="icon" aria-label={t("Remover variação")} onClick={() => onChange((x) => (x.tipo === "responder_comentario" ? { ...x, textos: x.textos.filter((_, k) => k !== i) } : x))}>
+                <Trash size={14} aria-hidden />
+              </Button>
+            )}
+          </div>
+          <Textarea rows={2} maxLength={300} value={tx} aria-label={`${t("Variação")} ${i + 1}`} onChange={(e) => mudar(i, e.target.value)} />
+        </div>
+      ))}
+      {n.textos.length < 10 && (
+        <Button type="button" variant="outline" size="sm" onClick={() => onChange((x) => (x.tipo === "responder_comentario" ? { ...x, textos: [...x.textos, ""] } : x))}>
+          <Plus size={14} aria-hidden />
+          <span>{t("Adicionar variação")}</span>
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/* ─────────────────────────────  condição  ───────────────────────────── */
+
+type Campo = Condicao["campo"];
+const CAMPOS: { id: Campo; rotulo: string }[] = [
+  { id: "origem", rotulo: "De onde veio" },
+  { id: "palavra", rotulo: "A palavra que disparou" },
+  { id: "primeira_vez", rotulo: "Primeira vez" },
+  { id: "tem_etiqueta", rotulo: "Etiqueta" },
+  { id: "hora", rotulo: "Hora do dia" },
+];
+
+function condicaoPadrao(campo: Campo): Condicao {
+  switch (campo) {
+    case "origem":
+      return { campo, op: "igual", valor: "comentario_reel" };
+    case "palavra":
+      return { campo, op: "contem", valor: "" };
+    case "primeira_vez":
+      return { campo, op: "igual", valor: true };
+    case "tem_etiqueta":
+      return { campo, op: "igual", valor: "" };
+    case "hora":
+      return { campo, op: "entre", valor: ["9", "18"] };
+  }
+}
+
+function CondicaoEditor({ c, onChange, onRemover, podeRemover }: { c: Condicao; onChange(c: Condicao): void; onRemover(): void; podeRemover: boolean }) {
+  const t = useT();
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-md border border-border p-2">
+      <select className={selectClasse} value={c.campo} aria-label={t("Campo")} onChange={(e) => onChange(condicaoPadrao(e.target.value as Campo))}>
+        {CAMPOS.map((k) => (
+          <option key={k.id} value={k.id}>
+            {t(k.rotulo)}
+          </option>
+        ))}
+      </select>
+      {c.campo === "origem" && (
+        <>
+          <select className={selectClasse} value={c.op} aria-label={t("Operador")} onChange={(e) => onChange({ ...c, op: e.target.value as Condicao["op"] })}>
+            <option value="igual">{t("é")}</option>
+            <option value="diferente">{t("não é")}</option>
+          </select>
+          <select className={selectClasse} value={String(c.valor)} aria-label={t("Valor")} onChange={(e) => onChange({ ...c, valor: e.target.value })}>
+            {ORIGENS.map((o) => (
+              <option key={o} value={o}>
+                {t(ROTULO_DA_ORIGEM[o] ?? o)}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      {c.campo === "palavra" && (
+        <>
+          <select className={selectClasse} value={c.op} aria-label={t("Operador")} onChange={(e) => onChange({ ...c, op: e.target.value as Condicao["op"] })}>
+            <option value="contem">{t("contém")}</option>
+            <option value="igual">{t("é")}</option>
+            <option value="diferente">{t("não é")}</option>
+          </select>
+          <Input className="w-40" value={String(c.valor)} maxLength={80} aria-label={t("Valor")} onChange={(e) => onChange({ ...c, valor: e.target.value })} />
+        </>
+      )}
+      {c.campo === "primeira_vez" && (
+        <select className={selectClasse} value={String(c.valor)} aria-label={t("Valor")} onChange={(e) => onChange({ ...c, op: "igual", valor: e.target.value === "true" })}>
+          <option value="true">{t("é a primeira vez")}</option>
+          <option value="false">{t("já passou por aqui")}</option>
+        </select>
+      )}
+      {c.campo === "tem_etiqueta" && (
+        <>
+          <select className={selectClasse} value={c.op} aria-label={t("Operador")} onChange={(e) => onChange({ ...c, op: e.target.value as Condicao["op"] })}>
+            <option value="igual">{t("tem")}</option>
+            <option value="diferente">{t("não tem")}</option>
+          </select>
+          <Input className="w-40" value={String(c.valor)} maxLength={40} aria-label={t("Etiqueta")} onChange={(e) => onChange({ ...c, valor: e.target.value })} />
+        </>
+      )}
+      {c.campo === "hora" && Array.isArray(c.valor) && (
+        <>
+          <span className="text-sm">{t("entre")}</span>
+          <Input type="number" min={0} max={23} className="w-16" value={c.valor[0] ?? ""} aria-label={t("Das")} onChange={(e) => onChange({ ...c, valor: [e.target.value, (c.valor as string[])[1] ?? "18"] })} />
+          <span className="text-sm">{t("e")}</span>
+          <Input type="number" min={0} max={23} className="w-16" value={c.valor[1] ?? ""} aria-label={t("Até")} onChange={(e) => onChange({ ...c, valor: [(c.valor as string[])[0] ?? "9", e.target.value] })} />
+          <span className="text-sm">{t("horas")}</span>
+        </>
+      )}
+      {podeRemover && (
+        <Button type="button" variant="ghost" size="icon" aria-label={t("Remover condição")} onClick={onRemover}>
+          <Trash size={14} aria-hidden />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function PainelDaCondicao({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "condicao" }>; onChange(m: (n: NoDoFluxo) => NoDoFluxo): void }) {
+  const t = useT();
+  const mudar = (i: number, c: Condicao) => onChange((x) => (x.tipo === "condicao" ? { ...x, condicoes: x.condicoes.map((o, k) => (k === i ? c : o)) } : x));
+  return (
+    <div className="space-y-3">
+      <Frase>
+        <span>{t("A pessoa corresponde a")}</span>
+        <select className={selectClasse} value={n.combinar} aria-label={t("Combinar")} onChange={(e) => onChange((x) => (x.tipo === "condicao" ? { ...x, combinar: e.target.value as "e" | "ou" } : x))}>
+          <option value="e">{t("todas as condições")}</option>
+          <option value="ou">{t("qualquer uma das condições")}</option>
+        </select>
+      </Frase>
+      {n.condicoes.map((c, i) => (
+        <CondicaoEditor
+          key={i}
+          c={c}
+          onChange={(nc) => mudar(i, nc)}
+          podeRemover={n.condicoes.length > 1}
+          onRemover={() => onChange((x) => (x.tipo === "condicao" ? { ...x, condicoes: x.condicoes.filter((_, k) => k !== i) } : x))}
+        />
+      ))}
+      {n.condicoes.length < 10 && (
+        <Button type="button" variant="outline" size="sm" onClick={() => onChange((x) => (x.tipo === "condicao" ? { ...x, condicoes: [...x.condicoes, condicaoPadrao("origem")] } : x))}>
+          <Plus size={14} aria-hidden />
+          <span>{t("Adicionar condição")}</span>
+        </Button>
+      )}
+      <p className="text-xs text-muted-foreground">{t("Se vale, segue por “Sim”; se não, por “Não”.")}</p>
+    </div>
+  );
+}
+
+/* ──────────────────────  esperar, etiquetar, sorteio  ────────────────────── */
+
+function PainelDaEspera({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "esperar" }>; onChange(m: (n: NoDoFluxo) => NoDoFluxo): void }) {
+  const t = useT();
+  const set = (espera: Extract<NoDoFluxo, { tipo: "esperar" }>["espera"]) => onChange((x) => (x.tipo === "esperar" ? { ...x, espera } : x));
+  return (
+    <div className="space-y-3">
+      <Frase>
+        <span>{t("Esperar")}</span>
+        <select
+          className={selectClasse}
+          value={n.espera.tipo}
+          aria-label={t("Tipo de espera")}
+          onChange={(e) => set(e.target.value === "tempo" ? { tipo: "tempo", segundos: 3600 } : { tipo: "resposta", limite_segundos: 3600 })}
+        >
+          <option value="tempo">{t("um tempo")}</option>
+          <option value="resposta">{t("a pessoa responder")}</option>
+        </select>
+      </Frase>
+      {n.espera.tipo === "tempo" ? (
+        <Duracao rotulo={t("Tempo de espera")} segundos={n.espera.segundos} onChange={(s) => set({ tipo: "tempo", segundos: s })} />
+      ) : (
+        <div className="space-y-2">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={n.espera.limite_segundos === null}
+              onChange={(e) => set({ tipo: "resposta", limite_segundos: e.target.checked ? null : 3600 })}
+            />
+            <span>{t("Sem prazo (não recomendado)")}</span>
+          </label>
+          {n.espera.limite_segundos !== null && (
+            <div className="space-y-1">
+              <span className="text-xs text-muted-foreground">{t("Se a pessoa não responder em até")}</span>
+              <Duracao rotulo={t("Prazo")} segundos={n.espera.limite_segundos} onChange={(s) => set({ tipo: "resposta", limite_segundos: s })} />
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">{t("Quem responder segue por “Próximo passo”; vencido o prazo, por “Se não responder a tempo”.")}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PainelDaEtiqueta({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "etiquetar" }>; onChange(m: (n: NoDoFluxo) => NoDoFluxo): void }) {
+  const t = useT();
+  return (
+    <div className="space-y-3">
+      <Frase>
+        <select className={selectClasse} value={n.acao} aria-label={t("O que fazer")} onChange={(e) => onChange((x) => (x.tipo === "etiquetar" ? { ...x, acao: e.target.value as "adicionar" | "remover" } : x))}>
+          <option value="adicionar">{t("Colocar")}</option>
+          <option value="remover">{t("Tirar")}</option>
+        </select>
+        <span>{t("a etiqueta")}</span>
+      </Frase>
+      <Input value={n.etiqueta} maxLength={40} aria-label={t("Etiqueta")} onChange={(e) => onChange((x) => (x.tipo === "etiquetar" ? { ...x, etiqueta: e.target.value } : x))} />
+    </div>
+  );
+}
+
+function PainelDoSorteio({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "randomizador" }>; onChange(m: (n: NoDoFluxo) => NoDoFluxo): void }) {
+  const t = useT();
+  const soma = n.ramos.reduce((s, r) => s + r.percentual, 0);
+  const mudar = (id: string, p: Partial<{ nome: string; percentual: number }>) =>
+    onChange((x) => (x.tipo === "randomizador" ? { ...x, ramos: x.ramos.map((r) => (r.id === id ? { ...r, ...p } : r)) } : x));
+  return (
+    <div className="space-y-3">
+      <p className="text-sm">{t("Divide as pessoas entre os caminhos, ao acaso, na proporção que você escolher.")}</p>
+      {n.ramos.map((r) => (
+        <div key={r.id} className="flex items-center gap-2">
+          <Input value={r.nome} maxLength={40} aria-label={t("Nome do caminho")} onChange={(e) => mudar(r.id, { nome: e.target.value })} />
+          <Input type="number" min={0} max={100} className="w-20" value={r.percentual} aria-label={`${t("Percentual")} ${r.nome}`} onChange={(e) => mudar(r.id, { percentual: Math.min(100, Math.max(0, Math.round(Number(e.target.value) || 0))) })} />
+          <span className="text-sm">%</span>
+          {n.ramos.length > 2 && (
+            <Button type="button" variant="ghost" size="icon" aria-label={t("Remover caminho")} onClick={() => onChange((x) => (x.tipo === "randomizador" ? { ...x, ramos: x.ramos.filter((o) => o.id !== r.id) } : x))}>
+              <Trash size={14} aria-hidden />
+            </Button>
+          )}
+        </div>
+      ))}
+      <p className={cn("text-xs", soma === 100 ? "text-muted-foreground" : "text-error-fg")} role="status">
+        {soma === 100 ? t("Somam 100%.") : `${t("Precisam somar 100%; hoje somam")} ${soma}%.`}
+      </p>
+      {n.ramos.length < 5 && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            onChange((x) => {
+              if (x.tipo !== "randomizador") return x;
+              const usados = new Set(x.ramos.map((r) => r.id));
+              let k = 1;
+              while (usados.has(`r${k}`)) k++;
+              return { ...x, ramos: [...x.ramos, { id: `r${k}`, nome: String.fromCharCode(65 + x.ramos.length), percentual: 0 }] };
+            })
+          }
+        >
+          <Plus size={14} aria-hidden />
+          <span>{t("Adicionar caminho")}</span>
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/* ─────────────────────────────  o painel  ───────────────────────────── */
+
+export interface PropsDoPainel {
+  alvo: { tipo: "gatilho"; g: Gatilho } | { tipo: "no"; n: NoDoFluxo };
+  onNo(id: string, m: (n: NoDoFluxo) => NoDoFluxo): void;
+  onGatilho(id: string, m: (g: Gatilho) => Gatilho): void;
+  onRemover(id: string): void;
+  onFechar(): void;
+  /** O último gatilho não se remove. */
+  podeRemover: boolean;
+}
+
+export function PainelDoNo({ alvo, onNo, onGatilho, onRemover, onFechar, podeRemover }: PropsDoPainel) {
+  const t = useT();
+  const [confirmando, setConfirmando] = useState(false);
+  const id = alvo.tipo === "gatilho" ? alvo.g.id : alvo.n.id;
+  const v = VISUAL[alvo.tipo === "gatilho" ? "gatilho" : alvo.n.tipo];
+  const mudarNo = (m: (n: NoDoFluxo) => NoDoFluxo) => onNo(id, m);
+
+  return (
+    <aside className="flex h-full w-full flex-col border-l border-border bg-surface" aria-label={t("Configuração do passo")} data-testid="painel-do-no">
+      <header className={cn("flex items-center justify-between gap-2 px-4 py-3", v.chip)}>
+        <span className="flex items-center gap-2 text-sm font-semibold">
+          <v.Icone size={18} aria-hidden />
+          {t(v.rotulo)}
+        </span>
+        <Button type="button" variant="ghost" size="icon" aria-label={t("Fechar painel")} onClick={onFechar}>
+          <X size={16} aria-hidden />
+        </Button>
+      </header>
+      <div className="flex-1 space-y-4 overflow-y-auto p-4">
+        {alvo.tipo === "gatilho" && <PainelDoGatilho g={alvo.g} onChange={(m) => onGatilho(id, m)} />}
+        {alvo.tipo === "no" && alvo.n.tipo === "mensagem" && <PainelDaMensagem n={alvo.n} onChange={mudarNo} />}
+        {alvo.tipo === "no" && alvo.n.tipo === "responder_comentario" && <PainelDaResposta n={alvo.n} onChange={mudarNo} />}
+        {alvo.tipo === "no" && alvo.n.tipo === "condicao" && <PainelDaCondicao n={alvo.n} onChange={mudarNo} />}
+        {alvo.tipo === "no" && alvo.n.tipo === "esperar" && <PainelDaEspera n={alvo.n} onChange={mudarNo} />}
+        {alvo.tipo === "no" && alvo.n.tipo === "etiquetar" && <PainelDaEtiqueta n={alvo.n} onChange={mudarNo} />}
+        {alvo.tipo === "no" && alvo.n.tipo === "randomizador" && <PainelDoSorteio n={alvo.n} onChange={mudarNo} />}
+      </div>
+      {podeRemover && (
+        <footer className="border-t border-border p-3">
+          {confirmando ? (
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="destructive" size="sm" onClick={() => onRemover(id)}>
+                {t("Confirmar remoção")}
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => setConfirmando(false)}>
+                {t("Cancelar")}
+              </Button>
+            </div>
+          ) : (
+            <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmando(true)}>
+              <Trash size={14} aria-hidden />
+              <span>{alvo.tipo === "gatilho" ? t("Remover este gatilho") : t("Remover este passo")}</span>
+            </Button>
+          )}
+        </footer>
+      )}
+    </aside>
+  );
+}

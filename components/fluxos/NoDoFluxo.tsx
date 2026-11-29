@@ -1,0 +1,135 @@
+"use client";
+/**
+ * O cartão de um gatilho ou passo no canvas: cabeçalho colorido, o que ele faz em uma ou duas linhas (a
+ * mensagem aparece como aparece no celular, não como um ícone com nome) e, embaixo, uma linha por SAÍDA. Saída
+ * sem ligação mostra o + que abre a escolha do próximo passo; a saída de erro vem em vermelho, discreta.
+ */
+import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { useContext } from "react";
+
+import { useT } from "@/hooks/i18n/useT";
+import { portasDoNo, TIPOS_DE_GATILHO, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
+import { rotuloDaPorta } from "@/lib/fluxos/ui/editar";
+import type { NoDoCanvas } from "@/lib/fluxos/ui/grafo-para-canvas";
+import { Plus, Warning } from "@/lib/ui/icons";
+import { cn } from "@/lib/utils";
+
+import { ContextoDoCanvasCtx } from "./contexto";
+import { EscolhaDoPasso } from "./EscolhaDoPasso";
+import { ROTULO_DA_ORIGEM, ROTULO_DO_GATILHO, VISUAL } from "./visual";
+
+function unidadeDeTempo(segundos: number): string {
+  for (const [s, singular, plural] of [[86400, "dia", "dias"], [3600, "hora", "horas"], [60, "minuto", "minutos"]] as const) {
+    if (segundos % s === 0) return `${segundos / s} ${segundos / s === 1 ? singular : plural}`;
+  }
+  return `${segundos} s`;
+}
+
+function Resumo({ no }: { no: Gatilho | NoDoFluxo }) {
+  const t = useT();
+  if ((TIPOS_DE_GATILHO as readonly string[]).includes(no.tipo)) {
+    const g = no as Gatilho;
+    return (
+      <div className="space-y-1">
+        <p>{t(ROTULO_DO_GATILHO[g.tipo] ?? g.tipo)}</p>
+        <p className="text-xs text-muted-foreground">
+          {g.modo === "qualquer" ? t("com qualquer texto") : `${g.modo === "exata" ? t("exatamente") : t("com a palavra")}: ${g.palavras.join(", ") || "—"}`}
+        </p>
+      </div>
+    );
+  }
+  const n = no as NoDoFluxo;
+  switch (n.tipo) {
+    case "mensagem":
+      return (
+        <div className="space-y-1">
+          {n.conteudos.slice(0, 2).map((c, i) => (
+            <div key={i} className="line-clamp-3 whitespace-pre-wrap break-words rounded-lg bg-surface-elevated px-2 py-1.5 text-[13px]">
+              {c.texto}
+            </div>
+          ))}
+          {n.conteudos.flatMap((c) => c.botoes).map((b) => (
+            <div key={b.id} className="rounded-md border border-border px-2 py-1 text-center text-xs font-medium text-accent">
+              {b.titulo}
+            </div>
+          ))}
+          <p className="text-[11px] text-muted-foreground">{n.envio === "resposta_privada" ? t("Resposta privada ao comentário") : t("Dentro da janela de 24 horas")}</p>
+        </div>
+      );
+    case "responder_comentario":
+      return <p className="line-clamp-3 whitespace-pre-wrap break-words">{n.textos[0]}</p>;
+    case "condicao": {
+      const c = n.condicoes[0]!;
+      const valor = Array.isArray(c.valor) ? c.valor.join(" a ") : c.campo === "origem" ? (ROTULO_DA_ORIGEM[String(c.valor)] ?? String(c.valor)) : String(c.valor);
+      return (
+        <p>
+          {c.campo.replace("_", " ")} {c.op === "igual" ? "=" : c.op === "diferente" ? "≠" : c.op} {valor}
+          {n.condicoes.length > 1 ? ` ${t("e mais")} ${n.condicoes.length - 1}` : ""}
+        </p>
+      );
+    }
+    case "esperar":
+      return <p>{n.espera.tipo === "tempo" ? `${t("Esperar")} ${unidadeDeTempo(n.espera.segundos)}` : n.espera.limite_segundos === null ? t("Esperar a resposta, sem prazo") : `${t("Esperar a resposta por até")} ${unidadeDeTempo(n.espera.limite_segundos)}`}</p>;
+    case "etiquetar":
+      return <p>{n.acao === "remover" ? t("Tirar a etiqueta") : t("Colocar a etiqueta")}: <strong>{n.etiqueta}</strong></p>;
+    case "randomizador":
+      return <p>{n.ramos.map((r) => `${r.nome} ${r.percentual}%`).join(" · ")}</p>;
+  }
+}
+
+export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
+  const t = useT();
+  const ctx = useContext(ContextoDoCanvasCtx);
+  if (!ctx) return null;
+  const v = VISUAL[data.tipoDoNo];
+  const ehGatilho = data.tipoDoNo === "gatilho";
+  const portas = portasDoNo(data.ref);
+  const avisos = ctx.avisos[id] ?? [];
+
+  return (
+    <div
+      className={cn("w-[300px] rounded-xl border bg-surface shadow-sm", selected ? "border-accent ring-2 ring-accent/30" : "border-border")}
+      data-testid={`no-${id}`}
+      data-tipo={data.tipoDoNo}
+    >
+      {!ehGatilho && <Handle type="target" position={Position.Left} id="entrada" className="!h-3 !w-3 !border-2 !border-surface !bg-text-muted" />}
+      <header className={cn("flex items-center gap-2 rounded-t-xl px-3 py-2 text-sm font-medium", v.chip)}>
+        <v.Icone size={16} aria-hidden />
+        <span className="truncate">{t(v.rotulo)}</span>
+      </header>
+      <div className="px-3 py-2 text-sm">
+        <Resumo no={data.ref} />
+      </div>
+      {avisos.length > 0 && (
+        <div className="mx-3 mb-2 flex gap-1.5 rounded-md bg-warning-bg px-2 py-1.5 text-xs text-warning-fg" role="status">
+          <Warning size={14} className="mt-0.5 shrink-0" aria-hidden />
+          <span>{avisos.map((a) => t(a)).join(" ")}</span>
+        </div>
+      )}
+      <ul className="border-t border-border">
+        {portas.map((porta) => {
+          const ligada = ctx.ligacoes.some((l) => l.de === id && l.porta === porta && l.para !== null);
+          const rotulo = t(rotuloDaPorta(data.ref, porta));
+          const ehErro = porta === "erro";
+          return (
+            <li key={porta} className={cn("relative flex items-center justify-end gap-2 px-3 py-1.5 text-xs", ehErro ? "text-error-fg" : "text-muted-foreground")}>
+              <span className="truncate">{rotulo}</span>
+              {!ligada && (
+                <EscolhaDoPasso onEscolher={(tipo) => ctx.adicionar(id, porta, tipo)}>
+                  <button
+                    type="button"
+                    aria-label={`${t("Adicionar passo depois de")} ${rotulo}`}
+                    className="nodrag flex h-5 w-5 items-center justify-center rounded-full border border-dashed border-current hover:bg-surface-elevated"
+                  >
+                    <Plus size={11} weight="bold" aria-hidden />
+                  </button>
+                </EscolhaDoPasso>
+              )}
+              <Handle type="source" position={Position.Right} id={porta} className={cn("!h-3 !w-3 !border-2 !border-surface", ehErro ? "!bg-error-fg" : "!bg-accent")} />
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
