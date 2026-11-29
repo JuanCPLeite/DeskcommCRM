@@ -158,9 +158,13 @@ export async function listarAtivosDaConta(db: SupabaseClient, org: string, conta
   return saida;
 }
 
-/** O Set de etiquetas não é JSON: vai e volta como lista. */
+/**
+ * O contexto que a execução GUARDA. Nome, @ e etiquetas ficam de fora de propósito: identificam a pessoa, e
+ * a execução vive depois da anonimização do contato. Ao retomar, o disparo os lê do contato vivo
+ * (`contatoPorId`), o que ainda dá o nome e as etiquetas de AGORA, não os do dia em que o fluxo começou.
+ */
 export function contextoParaJson(c: ContextoDoFluxo): Record<string, unknown> {
-  return { ...c, etiquetas: [...c.etiquetas] };
+  return { origem: c.origem, palavra: c.palavra, primeiraVez: c.primeiraVez, hora: c.hora };
 }
 
 export function contextoDoJson(j: unknown): ContextoDoFluxo {
@@ -169,9 +173,9 @@ export function contextoDoJson(j: unknown): ContextoDoFluxo {
     origem: (o.origem as ContextoDoFluxo["origem"]) ?? "dm",
     palavra: (o.palavra as string | null) ?? null,
     primeiraVez: Boolean(o.primeiraVez),
-    etiquetas: new Set(Array.isArray(o.etiquetas) ? (o.etiquetas as string[]) : []),
-    nome: (o.nome as string | null) ?? null,
-    usuario: (o.usuario as string | null) ?? null,
+    etiquetas: new Set(),
+    nome: null,
+    usuario: null,
     hora: Number(o.hora ?? 0),
   };
 }
@@ -383,4 +387,21 @@ export async function listarExecucoes(db: SupabaseClient, org: string, fluxoId: 
     createdAt: (r.created_at as string | null) ?? null,
     updatedAt: (r.updated_at as string | null) ?? null,
   }));
+}
+
+/**
+ * Para o CRON: a execução que ficou `rodando` além do limite (o processo caiu entre abrir e gravar o estado)
+ * vira `falhou`/`interrompida`. Sem isto ela ficaria "rodando" para sempre e a segunda entrega do mesmo
+ * comentário, vendo a chave já usada, também não faria nada. Devolve quantas encerrou.
+ */
+export async function encerrarTravadas(db: SupabaseClient, agora: Date, minutos: number): Promise<number> {
+  const corte = new Date(agora.getTime() - minutos * 60_000).toISOString();
+  const { data, error } = await db
+    .from("fluxo_execucoes")
+    .update({ estado: "falhou", motivo: "interrompida" })
+    .eq("estado", "rodando")
+    .lte("updated_at", corte)
+    .select("id");
+  if (error) throw falha("Não foi possível encerrar as execuções travadas", error);
+  return ((data as unknown[] | null) ?? []).length;
 }

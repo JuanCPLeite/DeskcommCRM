@@ -29,6 +29,7 @@ function deps(b: ReturnType<typeof bancoFalso>, paradas: string[] = []) {
       agora: () => AGORA,
       limite: 50,
       orcamentoMs: 10_000,
+      encerrarTravadas: async () => 0,
       orgsParadas: async () => paradas,
       acordar: async (e: ExecucaoParada, porta: "saida" | "tempo_esgotado") => void acordadas.push({ id: e.id, porta }),
     },
@@ -98,5 +99,12 @@ describe("acordarEsperas (o cron)", () => {
     });
     expect(acordadas).toEqual([{ id: segunda, porta: "saida" }]);
     expect(r.falhas).toBe(1);
+  });
+
+  it("encerra as execuções travadas na mesma rodada e informa quantas", async () => {
+    const b = bancoFalso();
+    const { d } = deps(b);
+    const r = await acordarEsperas({ ...d, encerrarTravadas: async () => 2 });
+    expect(r.travadas).toBe(2);
   });
 });

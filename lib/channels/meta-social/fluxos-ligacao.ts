@@ -14,8 +14,8 @@ import { logger } from "@/lib/logger";
 
 import { contatoDoParticipanteSocial } from "../zernio/ingest";
 import { contaDaOrganizacao, type ContaDaMeta } from "./comentarios";
-import { paraSocialMessage, perfilDoEvento } from "./ingest";
-import { baseDaGraph, modoDaSessao } from "./instagram-login";
+import { paraSocialMessage } from "./ingest";
+import { baseDaGraph, modoDaSessao, perfilDoParticipante } from "./instagram-login";
 import { criarPortasMeta } from "./portas-do-fluxo";
 import type { MetaSocialEvento } from "./webhook";
 
@@ -61,6 +61,17 @@ async function etiquetarContato(db: SupabaseClient, org: string, contactId: stri
   if (error) throw new Error(`não foi possível ${acao === "adicionar" ? "etiquetar" : "tirar a etiqueta d"}o contato: ${error.code ?? error.message}`);
 }
 
+/** O contato vivo: nome, @ e etiquetas de agora. Contato que sumiu devolve vazio (o fluxo segue sem {{nome}}). */
+async function lerContato(db: SupabaseClient, org: string, contactId: string): Promise<Omit<ContatoDoDisparo, "contactId">> {
+  const { data } = await db.from("contacts").select("name, display_name, tags").eq("organization_id", org).eq("id", contactId).maybeSingle();
+  const linha = data as { name?: string | null; display_name?: string | null; tags?: string[] | null } | null;
+  return {
+    nome: linha?.name ?? null,
+    usuario: linha?.display_name ? linha.display_name.replace(/^@/, "") : null,
+    etiquetas: Array.isArray(linha?.tags) ? linha.tags : [],
+  };
+}
+
 /** As dependências reais do disparo para UMA conta: o token da conta decide o host da Graph (modo da conexão). */
 export async function depsDoDisparoMeta(db: SupabaseClient, organizationId: string, contaId: string): Promise<DepsDoDisparo | null> {
   const dona = await contaDaOrganizacao(db, organizationId, contaId);
@@ -76,17 +87,14 @@ export async function depsDoDisparoMeta(db: SupabaseClient, organizationId: stri
 
     async contato(e): Promise<ContatoDoDisparo> {
       const evento: MetaSocialEvento = { tipo: "mensagem", contaId, participanteId: e.participanteId, mid: e.mid, texto: e.texto, anexos: [], enviadoEm: e.enviadoEm };
-      const perfil = await perfilDoEvento(db, { id: "", organizationId }, evento);
+      // O nome e o @ de quem interagiu, pelo token da própria conta (curto e em cache: nunca lança nem trava o fluxo).
+      const perfil = await perfilDoParticipante(dona.token, modo, contaId, e.participanteId);
       const contactId = await contatoDoParticipanteSocial(db, organizationId, paraSocialMessage(evento, perfil));
-      const { data } = await db.from("contacts").select("name, display_name, tags").eq("organization_id", organizationId).eq("id", contactId).maybeSingle();
-      const linha = data as { name?: string | null; display_name?: string | null; tags?: string[] | null } | null;
-      return {
-        contactId,
-        nome: perfil?.nome ?? linha?.name ?? null,
-        usuario: perfil?.usuario ?? (linha?.display_name ? linha.display_name.replace(/^@/, "") : null),
-        etiquetas: Array.isArray(linha?.tags) ? linha.tags : [],
-      };
+      const vivo = await lerContato(db, organizationId, contactId);
+      return { contactId, nome: perfil?.nome ?? vivo.nome, usuario: perfil?.usuario ?? vivo.usuario, etiquetas: vivo.etiquetas };
     },
+
+    contatoPorId: (contactId) => lerContato(db, organizationId, contactId),
 
     portas: (args) =>
       criarPortasMeta({

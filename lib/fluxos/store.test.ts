@@ -5,6 +5,7 @@ import {
   abrirExecucao,
   arquivar,
   assumirExecucao,
+  encerrarTravadas,
   contextoDoJson,
   contextoParaJson,
   criarFluxo,
@@ -185,11 +186,12 @@ describe("abrirExecucao (idempotente pelo evento)", () => {
 });
 
 describe("contexto de ida e volta", () => {
-  it("as etiquetas (um Set) sobrevivem ao JSON", () => {
-    const json = contextoParaJson({ ...contextoDoJson(EXEC.contexto), etiquetas: new Set(["vip", "x"]) });
+  it("o que identifica a pessoa (nome, @, etiquetas) NÃO é gravado: volta do contato vivo, não da execução", () => {
+    const json = contextoParaJson({ ...contextoDoJson(EXEC.contexto), nome: "Maria", usuario: "maria", etiquetas: new Set(["vip"]), palavra: "molde" });
+    expect(JSON.stringify(json)).not.toMatch(/Maria|maria|vip/);
     const volta = contextoDoJson(JSON.parse(JSON.stringify(json)));
-    expect([...volta.etiquetas].sort()).toEqual(["vip", "x"]);
-    expect(volta.nome).toBe("Maria");
+    expect(volta).toMatchObject({ palavra: "molde", origem: "comentario_reel", nome: null, usuario: null });
+    expect([...volta.etiquetas]).toEqual([]);
   });
 });
 
@@ -256,5 +258,24 @@ describe("assumirExecucao (duas entregas ao mesmo tempo não retomam a mesma exe
     expect(await assumirExecucao(b.db, ORG, id!)).toBe(false);
     await gravarEstado(b.db, ORG, id!, { estado: "esperando", noAtual: "n2", esperaPor: "tempo", acordarEm: null, historico: [], contexto: EXEC.contexto });
     expect(await assumirExecucao(b.db, OUTRA, id!)).toBe(false);
+  });
+});
+
+describe("encerrarTravadas (a execução que caiu no meio não fica 'rodando' para sempre)", () => {
+  it("encerra como falhou, com o motivo, só a que está rodando há mais que o limite", async () => {
+    const b = bancoFalso();
+    const velha = await abrirExecucao(b.db, ORG, EXEC);
+    const nova = await abrirExecucao(b.db, ORG, { ...EXEC, eventoChave: "comment:2" });
+    const espera = await abrirExecucao(b.db, ORG, { ...EXEC, eventoChave: "comment:3" });
+    await gravarEstado(b.db, ORG, espera.id!, { estado: "esperando", noAtual: "n1", esperaPor: "tempo", acordarEm: null, historico: [], contexto: EXEC.contexto });
+    const linhas = b.tabelas.fluxo_execucoes!;
+    linhas.find((l) => l.id === velha.id)!.updated_at = "2026-11-28T14:00:00.000Z";
+    linhas.find((l) => l.id === nova.id)!.updated_at = "2026-11-28T15:55:00.000Z";
+    linhas.find((l) => l.id === espera.id)!.updated_at = "2026-11-28T10:00:00.000Z";
+    const n = await encerrarTravadas(b.db, new Date("2026-11-28T16:00:00.000Z"), 10);
+    expect(n).toBe(1);
+    expect(linhas.find((l) => l.id === velha.id)).toMatchObject({ estado: "falhou", motivo: "interrompida" });
+    expect(linhas.find((l) => l.id === nova.id)!.estado).toBe("rodando");
+    expect(linhas.find((l) => l.id === espera.id)!.estado).toBe("esperando");
   });
 });

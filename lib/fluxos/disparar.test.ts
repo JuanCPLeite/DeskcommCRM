@@ -44,6 +44,10 @@ function cenario(rascunho: unknown = FLUXO_MOLDE) {
     async contato(e) {
       return { contactId: `contato-${e.participanteId}`, nome: "Maria Silva", usuario: "maria", etiquetas: [] };
     },
+    // Ao retomar, o nome e as etiquetas vêm do contato VIVO (a execução não os guarda).
+    async contatoPorId() {
+      return { nome: "Maria Silva", usuario: "maria", etiquetas: ["etiqueta-de-agora"] };
+    },
     portas(args): PortasDoFluxo {
       return {
         responderComentario: async (t) => {
@@ -293,5 +297,30 @@ describe("esperas por tempo e por resposta (o cron)", () => {
     const exec = { id: linha.id as string, organizationId: ORG, fluxoId: linha.fluxo_id as string, fluxoVersao: 1, contactId: linha.contact_id as string, contaId: "ig-1", noAtual: "n1", esperaPor: "resposta" as const, contexto: linha.contexto, historico: [] };
     await retomarExecucao(c.deps, exec, { porta: "tempo_esgotado" });
     expect(c.chamadas).toEqual(["etiqueta:adicionar:sumiu"]);
+  });
+});
+
+describe("a execução não guarda dado da pessoa", () => {
+  it("nome e @ não aparecem no contexto gravado, e a retomada usa o contato vivo (nome e etiquetas de agora)", async () => {
+    const c = cenario();
+    await c.preparar({
+      ...FLUXO_MOLDE,
+      nos: [
+        { id: "n1", tipo: "esperar", espera: { tipo: "tempo", segundos: 60 } },
+        { id: "n2", tipo: "condicao", condicoes: [{ campo: "tem_etiqueta", op: "igual", valor: "etiqueta-de-agora" }], combinar: "e" },
+        { id: "n3", tipo: "responder_comentario", textos: ["Oi {{nome}}"] },
+      ],
+      ligacoes: [
+        { de: "g1", porta: "saida", para: "n1" },
+        { de: "n1", porta: "saida", para: "n2" },
+        { de: "n2", porta: "sim", para: "n3" },
+      ],
+    });
+    await dispararFluxos(c.deps, comentario());
+    const linha = c.b.tabelas.fluxo_execucoes![0]!;
+    expect(JSON.stringify(linha.contexto)).not.toMatch(/Maria|maria/);
+    const exec = { id: linha.id as string, organizationId: ORG, fluxoId: linha.fluxo_id as string, fluxoVersao: 1, contactId: linha.contact_id as string, contaId: "ig-1", noAtual: "n1", esperaPor: "tempo" as const, contexto: linha.contexto, historico: [] };
+    await retomarExecucao(c.deps, exec, { porta: "saida" });
+    expect(c.chamadas).toEqual(["publico:Oi Maria"]);
   });
 });

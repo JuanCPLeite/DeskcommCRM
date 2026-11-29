@@ -14,6 +14,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { autorizaCron } from "@/lib/auth/cron-auth";
 import { acordarExecucao } from "@/lib/channels/meta-social/fluxos-ligacao";
 import { acordarEsperas } from "@/lib/fluxos/acordar";
+import { encerrarTravadas } from "@/lib/fluxos/store";
 import { logger } from "@/lib/logger";
 import { idsDeOrgsParadas } from "@/lib/organizacao/operante";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -34,9 +35,11 @@ async function handle(req: NextRequest): Promise<Response> {
       // Abaixo do `timeout` do scheduler (45 s) com folga para a última chamada à Meta.
       orcamentoMs: 30_000,
       orgsParadas: () => idsDeOrgsParadas(db),
+      // Uma execução que passou de 10 minutos "rodando" caiu no meio: um fluxo termina em segundos.
+      encerrarTravadas: (agora) => encerrarTravadas(db, agora, 10),
       acordar: (exec, porta) => acordarExecucao(db, exec, porta),
     });
-    if (resumo.falhas > 0 || resumo.interrompida) logger.warn("[fluxos.acordar] rodada com ressalva", { ...resumo });
+    if (resumo.falhas > 0 || resumo.interrompida || resumo.travadas > 0) logger.warn("[fluxos.acordar] rodada com ressalva", { ...resumo });
     return ok(resumo, { requestId });
   } catch (err) {
     logger.error("[fluxos.acordar] rodada falhou", { erro: err instanceof Error ? err.message : String(err) });

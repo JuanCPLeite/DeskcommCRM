@@ -72,6 +72,8 @@ export interface DepsDoDisparo {
   hora(): number;
   /** Acha (ou cria) o contato de quem interagiu. Só é chamado quando há o que fazer com ele. */
   contato(e: EventoDeEntrada): Promise<ContatoDoDisparo>;
+  /** O contato VIVO, para retomar: o nome e as etiquetas de agora (a execução não os guarda). */
+  contatoPorId(contactId: string): Promise<Omit<ContatoDoDisparo, "contactId">>;
   portas(args: ArgsDasPortas): PortasDoFluxo;
 }
 
@@ -183,7 +185,9 @@ export async function retomarExecucao(
     return { acao: "retomada", execucao: exec.id, fim: "cancelada", motivo: "fluxo_desativado" };
   }
 
-  const estado: EstadoDaExecucao = { noAtual: exec.noAtual, contexto: contextoDoJson(exec.contexto), historico: exec.historico, passos: 0 };
+  const vivo = await deps.contatoPorId(exec.contactId);
+  const contexto = { ...contextoDoJson(exec.contexto), nome: vivo.nome, usuario: vivo.usuario, etiquetas: new Set(vivo.etiquetas) };
+  const estado: EstadoDaExecucao = { noAtual: exec.noAtual, contexto, historico: exec.historico, passos: 0 };
   const r = await rodarEGravar(deps, atual.fluxo, exec.id, exec.contactId, estado, extras, entrada);
   return { acao: "retomada", execucao: exec.id, ...r };
 }

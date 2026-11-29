@@ -16,6 +16,8 @@ export interface DepsDoAcordar {
   limite: number;
   orcamentoMs: number;
   orgsParadas(): Promise<string[]>;
+  /** Encerra as execuções que ficaram `rodando` além do limite; devolve quantas. */
+  encerrarTravadas(agora: Date): Promise<number>;
   acordar(exec: ExecucaoParada, porta: "saida" | "tempo_esgotado"): Promise<unknown>;
 }
 
@@ -25,13 +27,16 @@ export interface ResumoDoAcordar {
   puladas: number;
   falhas: number;
   interrompida: boolean;
+  travadas: number;
 }
 
 export async function acordarEsperas(d: DepsDoAcordar): Promise<ResumoDoAcordar> {
   const inicio = Date.now();
   const paradas = await d.orgsParadas();
   const vencidas = await execucoesParaAcordar(d.db, d.agora(), d.limite, paradas);
-  const resumo: ResumoDoAcordar = { vencidas: vencidas.length, acordadas: 0, puladas: 0, falhas: 0, interrompida: false };
+  const resumo: ResumoDoAcordar = { vencidas: vencidas.length, acordadas: 0, puladas: 0, falhas: 0, interrompida: false, travadas: 0 };
+  // Antes de acordar: a faxina não depende de haver espera vencida.
+  resumo.travadas = await d.encerrarTravadas(d.agora());
 
   for (const exec of vencidas) {
     if (Date.now() - inicio >= d.orcamentoMs) {
