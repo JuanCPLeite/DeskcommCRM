@@ -267,14 +267,16 @@ function paraExecucao(r: Record<string, unknown>): ExecucaoParada {
 const COLUNAS_EXEC = "id, organization_id, fluxo_id, fluxo_versao, contact_id, social_account_id, no_atual, espera_por, contexto, historico";
 
 /** Para o CRON: as esperas cujo prazo venceu, em todas as organizações (cada linha leva a sua). */
-export async function execucoesParaAcordar(db: SupabaseClient, agora: Date, limite: number): Promise<ExecucaoParada[]> {
-  const { data, error } = await db
+export async function execucoesParaAcordar(db: SupabaseClient, agora: Date, limite: number, excluirOrgs: string[] = []): Promise<ExecucaoParada[]> {
+  let q = db
     .from("fluxo_execucoes")
     .select(COLUNAS_EXEC)
     .eq("estado", "esperando")
-    .lte("acordar_em", agora.toISOString())
-    .order("acordar_em", { ascending: true })
-    .limit(limite);
+    .lte("acordar_em", agora.toISOString());
+  // Organização parada (suspensa, arquivada) fica de fora NA consulta: as esperas vencidas dela, se entrassem
+  // no limite, tirariam a vez das organizações que estão operando.
+  if (excluirOrgs.length > 0) q = q.not("organization_id", "in", `(${excluirOrgs.join(",")})`);
+  const { data, error } = await q.order("acordar_em", { ascending: true }).limit(limite);
   if (error) throw falha("Não foi possível listar as esperas vencidas", error);
   return ((data ?? []) as Record<string, unknown>[]).map(paraExecucao);
 }

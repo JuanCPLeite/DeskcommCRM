@@ -8,7 +8,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type Linha = Record<string, unknown>;
-type Filtro = { op: "eq" | "is" | "in" | "lte"; col: string; val: unknown };
+type Filtro = { op: "eq" | "is" | "in" | "lte" | "notin"; col: string; val: unknown };
 
 export interface ConsultaFeita {
   tabela: string;
@@ -32,6 +32,7 @@ function casa(l: Linha, f: Filtro): boolean {
   if (f.op === "eq") return v === f.val;
   if (f.op === "is") return (v ?? null) === f.val;
   if (f.op === "in") return (f.val as unknown[]).includes(v);
+  if (f.op === "notin") return !(f.val as unknown[]).includes(v);
   return typeof v === "string" && typeof f.val === "string" && v <= f.val;
 }
 
@@ -114,6 +115,8 @@ export function bancoFalso(inicial: Record<string, Linha[]> = {}): BancoFalso {
       is: (col: string, val: unknown) => (filtros.push({ op: "is", col, val }), q),
       in: (col: string, val: unknown[]) => (filtros.push({ op: "in", col, val }), q),
       lte: (col: string, val: unknown) => (filtros.push({ op: "lte", col, val }), q),
+      // `.not(col, "in", "(a,b)")` do PostgREST: exclui as linhas cujo valor está na lista.
+      not: (col: string, _op: string, val: string) => (filtros.push({ op: "notin", col, val: val.replace(/^\(|\)$/g, "").split(",") }), q),
       order: (col: string, o?: { ascending?: boolean }) => {
         ordem = { col, asc: o?.ascending !== false };
         return q;
