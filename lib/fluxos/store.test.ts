@@ -1,0 +1,240 @@
+import { describe, expect, it } from "vitest";
+
+import { bancoFalso } from "./banco-falso.test-util";
+import {
+  abrirExecucao,
+  arquivar,
+  contextoDoJson,
+  contextoParaJson,
+  criarFluxo,
+  definirAtivo,
+  execucaoEsperando,
+  execucoesParaAcordar,
+  gravarEstado,
+  lerFluxoDaOrg,
+  listarAtivosDaConta,
+  publicar,
+  salvarRascunho,
+} from "./store";
+
+const ORG = "org-A";
+const OUTRA = "org-B";
+
+const VALIDO = {
+  versao: 1,
+  nome: "Molde",
+  gatilhos: [{ id: "g1", tipo: "comentario", palavras: ["molde"], modo: "contem", conta: null }],
+  nos: [{ id: "n1", tipo: "etiquetar", etiqueta: "x" }],
+  ligacoes: [{ de: "g1", porta: "saida", para: "n1" }],
+};
+
+const SOLTO = { ...VALIDO, ligacoes: [] };
+
+async function fluxoCriado(b: ReturnType<typeof bancoFalso>, rascunho: unknown = VALIDO, org = ORG) {
+  const { id } = await criarFluxo(b.db, org, "user-1", "Molde", rascunho);
+  return id;
+}
+
+describe("criar, ler e salvar o rascunho", () => {
+  it("cria em rascunho, inativo e sem versão", async () => {
+    const b = bancoFalso();
+    const id = await fluxoCriado(b);
+    const l = await lerFluxoDaOrg(b.db, ORG, id);
+    expect(l).toMatchObject({ id, nome: "Molde", ativo: false, versao: 0, publicado: null });
+  });
+
+  it("salvar o rascunho NÃO mexe no publicado nem na versão", async () => {
+    const b = bancoFalso();
+    const id = await fluxoCriado(b);
+    await publicar(b.db, ORG, id);
+    await salvarRascunho(b.db, ORG, id, { ...VALIDO, nome: "Outro" });
+    const l = await lerFluxoDaOrg(b.db, ORG, id);
+    expect(l!.versao).toBe(1);
+    expect((l!.publicado as { nome: string }).nome).toBe("Molde");
+    expect((l!.rascunho as { nome: string }).nome).toBe("Outro");
+  });
+
+  it("organização de fora não lê o fluxo", async () => {
+    const b = bancoFalso();
+    const id = await fluxoCriado(b);
+    expect(await lerFluxoDaOrg(b.db, OUTRA, id)).toBeNull();
+  });
+});
+
+describe("publicar", () => {
+  it("valida o grafo, sobe a versão e copia o rascunho", async () => {
+    const b = bancoFalso();
+    const id = await fluxoCriado(b);
+    expect(await publicar(b.db, ORG, id)).toEqual({ ok: true, versao: 1 });
+    expect(await publicar(b.db, ORG, id)).toEqual({ ok: true, versao: 2 });
+  });
+
+  it("recusa grafo inválido listando os problemas, sem subir a versão", async () => {
+    const b = bancoFalso();
+    const id = await fluxoCriado(b, SOLTO);
+    const r = await publicar(b.db, ORG, id);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.problemas.join(" ")).toMatch(/gatilho.*sem passo/);
+    expect((await lerFluxoDaOrg(b.db, ORG, id))!.versao).toBe(0);
+  });
+
+  it("recusa JSON que nem é um fluxo", async () => {
+    const b = bancoFalso();
+    const id = await fluxoCriado(b, { qualquer: "coisa" });
+    expect((await publicar(b.db, ORG, id)).ok).toBe(false);
+  });
+
+  it("fluxo de outra organização: não publica", async () => {
+    const b = bancoFalso();
+    const id = await fluxoCriado(b);
+    expect((await publicar(b.db, OUTRA, id)).ok).toBe(false);
+  });
+});
+
+describe("ativar e arquivar", () => {
+  it("ativar exige publicado", async () => {
+    const b = bancoFalso();
+    const id = await fluxoCriado(b);
+    expect(await definirAtivo(b.db, ORG, id, true)).toBe("sem_publicado");
+    await publicar(b.db, ORG, id);
+    expect(await definirAtivo(b.db, ORG, id, true)).toBe("ok");
+    expect((await lerFluxoDaOrg(b.db, ORG, id))!.ativo).toBe(true);
+  });
+
+  it("arquivar desativa e some da lista de ativos", async () => {
+    const b = bancoFalso();
+    const id = await fluxoCriado(b);
+    await publicar(b.db, ORG, id);
+    await definirAtivo(b.db, ORG, id, true);
+    await arquivar(b.db, ORG, id);
+    expect(await listarAtivosDaConta(b.db, ORG, "ig-1")).toEqual([]);
+  });
+});
+
+describe("listarAtivosDaConta", () => {
+  it("devolve só os ativos da organização, na ordem de criação, com os gatilhos da conta", async () => {
+    const b = bancoFalso();
+    const a = await fluxoCriado(b);
+    const c = await fluxoCriado(b, {
+      ...VALIDO,
+      nome: "Só da conta 2",
+      gatilhos: [{ id: "g1", tipo: "comentario", palavras: ["x"], modo: "contem", conta: "ig-2" }],
+    });
+    const de_fora = await fluxoCriado(b, VALIDO, OUTRA);
+    for (const [id, org] of [[a, ORG], [c, ORG], [de_fora, OUTRA]] as const) {
+      await publicar(b.db, org, id);
+      await definirAtivo(b.db, org, id, true);
+    }
+    const lista = await listarAtivosDaConta(b.db, ORG, "ig-1");
+    expect(lista.map((x) => x.id)).toEqual([a]);
+    expect(lista[0]!.versao).toBe(1);
+    const dois = await listarAtivosDaConta(b.db, ORG, "ig-2");
+    expect(dois.map((x) => x.id)).toEqual([a, c]);
+  });
+
+  it("fluxo ativo com publicado corrompido é pulado, não derruba os outros", async () => {
+    const b = bancoFalso();
+    const bom = await fluxoCriado(b);
+    await publicar(b.db, ORG, bom);
+    await definirAtivo(b.db, ORG, bom, true);
+    b.tabelas.fluxos!.push({ id: "ruim", organization_id: ORG, nome: "Ruim", ativo: true, archived_at: null, versao: 1, publicado: { lixo: 1 }, created_at: "2099-01-01" });
+    expect((await listarAtivosDaConta(b.db, ORG, "ig-1")).map((x) => x.id)).toEqual([bom]);
+  });
+});
+
+const EXEC = {
+  fluxoId: "f1",
+  fluxoVersao: 1,
+  contactId: "c1",
+  contaId: "ig-1",
+  eventoChave: "comment:123",
+  noAtual: "n1",
+  contexto: contextoParaJson({
+    origem: "comentario_reel",
+    palavra: "molde",
+    primeiraVez: true,
+    etiquetas: new Set(["a"]),
+    nome: "Maria",
+    usuario: "maria",
+    hora: 10,
+  }),
+};
+
+describe("abrirExecucao (idempotente pelo evento)", () => {
+  it("a segunda entrega do MESMO comentário não cria outra execução", async () => {
+    const b = bancoFalso();
+    const a = await abrirExecucao(b.db, ORG, EXEC);
+    const c = await abrirExecucao(b.db, ORG, EXEC);
+    expect(a.criada).toBe(true);
+    expect(c).toEqual({ criada: false, id: null });
+    expect(b.tabelas.fluxo_execucoes).toHaveLength(1);
+  });
+
+  it("outro comentário no mesmo fluxo abre outra execução", async () => {
+    const b = bancoFalso();
+    await abrirExecucao(b.db, ORG, EXEC);
+    expect((await abrirExecucao(b.db, ORG, { ...EXEC, eventoChave: "comment:456" })).criada).toBe(true);
+  });
+
+  it("erro do banco que não é duplicata sobe (não vira 'já existia')", async () => {
+    const b = bancoFalso();
+    b.falharProxima("fluxo_execucoes", "XX000");
+    await expect(abrirExecucao(b.db, ORG, EXEC)).rejects.toThrow(/XX000/);
+  });
+});
+
+describe("contexto de ida e volta", () => {
+  it("as etiquetas (um Set) sobrevivem ao JSON", () => {
+    const json = contextoParaJson({ ...contextoDoJson(EXEC.contexto), etiquetas: new Set(["vip", "x"]) });
+    const volta = contextoDoJson(JSON.parse(JSON.stringify(json)));
+    expect([...volta.etiquetas].sort()).toEqual(["vip", "x"]);
+    expect(volta.nome).toBe("Maria");
+  });
+});
+
+describe("esperas", () => {
+  it("gravarEstado põe a execução para esperar e o cron a encontra quando vence", async () => {
+    const b = bancoFalso();
+    const { id } = await abrirExecucao(b.db, ORG, EXEC);
+    await gravarEstado(b.db, ORG, id!, {
+      estado: "esperando",
+      noAtual: "e1",
+      esperaPor: "tempo",
+      acordarEm: new Date("2026-11-28T16:00:00.000Z"),
+      historico: [],
+      contexto: EXEC.contexto,
+    });
+    expect(await execucoesParaAcordar(b.db, new Date("2026-11-28T15:59:00.000Z"), 10)).toEqual([]);
+    const vencidas = await execucoesParaAcordar(b.db, new Date("2026-11-28T16:00:01.000Z"), 10);
+    expect(vencidas.map((x) => x.id)).toEqual([id]);
+    expect(vencidas[0]).toMatchObject({ organizationId: ORG, noAtual: "e1", esperaPor: "tempo" });
+  });
+
+  it("execucaoEsperando acha a parada daquele contato naquela conta, e só ela", async () => {
+    const b = bancoFalso();
+    const { id } = await abrirExecucao(b.db, ORG, EXEC);
+    await gravarEstado(b.db, ORG, id!, { estado: "esperando", noAtual: "n2", esperaPor: "clique", acordarEm: null, historico: [], contexto: EXEC.contexto });
+    expect((await execucaoEsperando(b.db, ORG, "c1", "ig-1"))!.id).toBe(id);
+    expect(await execucaoEsperando(b.db, ORG, "outro-contato", "ig-1")).toBeNull();
+    expect(await execucaoEsperando(b.db, ORG, "c1", "ig-2")).toBeNull();
+    expect(await execucaoEsperando(b.db, OUTRA, "c1", "ig-1")).toBeNull();
+  });
+});
+
+describe("toda consulta leva o filtro de organização (menos a do cron, que varre as organizações de propósito)", () => {
+  it("nenhuma consulta do store roda sem organization_id", async () => {
+    const b = bancoFalso();
+    const id = await fluxoCriado(b);
+    await lerFluxoDaOrg(b.db, ORG, id);
+    await salvarRascunho(b.db, ORG, id, VALIDO);
+    await publicar(b.db, ORG, id);
+    await definirAtivo(b.db, ORG, id, true);
+    await listarAtivosDaConta(b.db, ORG, "ig-1");
+    const ex = await abrirExecucao(b.db, ORG, EXEC);
+    await gravarEstado(b.db, ORG, ex.id!, { estado: "concluida", noAtual: null, esperaPor: null, acordarEm: null, historico: [], contexto: EXEC.contexto });
+    await execucaoEsperando(b.db, ORG, "c1", "ig-1");
+    await arquivar(b.db, ORG, id);
+    const semOrg = b.consultas.filter((c) => c.op !== "insert" && !c.filtros.some((f) => f.col === "organization_id"));
+    expect(semOrg).toEqual([]);
+  });
+});
