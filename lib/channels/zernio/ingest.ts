@@ -125,6 +125,8 @@ export async function ingestZernioInbound(
      * e a primeira entrega pode estar com os efeitos em curso.
      */
     retomada?: boolean;
+    /** Um fluxo tomou esta mensagem: o agente de IA não acorda por cima (ver `EntradaDeMensagem`). */
+    fluxoTomaAMensagem?: boolean;
   },
 ): Promise<ZernioIngestResult> {
   const lida = input.socialMessage ?? parseZernioInbound(input.payload);
@@ -555,6 +557,7 @@ async function efeitosDaEntrada(
     channelSessionId: string;
     requestId?: string;
     socialMessage?: Pick<SocialMessage, "platform">;
+    fluxoTomaAMensagem?: boolean;
   },
   msg: ZernioInboundMessage,
   contactId: string,
@@ -583,6 +586,7 @@ async function efeitosDaEntrada(
     // A rede é o canal que os dois ramos acima já gravaram em
     // `conversations.channel`; sem ela o negócio nasce como WhatsApp.
     canal: input.socialMessage?.platform,
+    fluxoTomaAMensagem: input.fluxoTomaAMensagem,
   });
 }
 

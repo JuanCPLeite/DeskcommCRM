@@ -39,6 +39,7 @@
  * dentro, com log, e o seguinte roda mesmo assim.
  */
 import { audit } from "@/lib/audit";
+import { temFluxoEsperandoResposta } from "@/lib/fluxos/store";
 import { idsDosCanaisDesativados } from "@/lib/channels/desativado";
 import { encerraDemanda } from "@/lib/leads/encerramento";
 import { garantirLeadDaConversa } from "@/lib/leads/nascimento-do-lead";
@@ -147,6 +148,12 @@ export interface EntradaDeMensagem {
    * nascia com `source = 'whatsapp'`.
    */
   canal?: string;
+  /**
+   * Um FLUXO tomou esta mensagem (ela casa o gatilho de um fluxo ativo): quem responde é o fluxo, e o agente de IA
+   * não acorda por cima. Ausente = nenhum fluxo a tomou. Só decide o despacho do agente; os outros dois efeitos
+   * (sair da lista, abrir a demanda) rodam igual.
+   */
+  fluxoTomaAMensagem?: boolean;
 }
 
 /**
@@ -1256,6 +1263,22 @@ async function pedirDespachoDoAgente(admin: Admin, entrada: EntradaDeMensagem): 
       organization_id: entrada.organizationId,
       detail: err instanceof Error ? err.message.slice(0, 120) : "unknown",
     });
+  }
+
+  // A vez é do FLUXO: ou a mensagem casa o gatilho de um fluxo ativo, ou há um fluxo parado esperando esta pessoa
+  // (clique ou resposta, por até 24 h). O agente volta a atender assim que o fluxo termina ou passa a vez a ele.
+  // Falha para dentro de propósito, como o resto: na dúvida, despacha.
+  if (entrada.fluxoTomaAMensagem) {
+    logger.info("pos-entrada: um fluxo tomou a mensagem — despacho do agente pulado", { organization_id: entrada.organizationId, conversation_id: entrada.conversationId, origem: entrada.origem });
+    return;
+  }
+  try {
+    if (await temFluxoEsperandoResposta(admin, entrada.organizationId, entrada.contactId)) {
+      logger.info("pos-entrada: fluxo esperando esta pessoa — despacho do agente pulado", { organization_id: entrada.organizationId, conversation_id: entrada.conversationId, origem: entrada.origem });
+      return;
+    }
+  } catch (err) {
+    logger.warn("pos-entrada: leitura de fluxo em andamento falhou — despachando", { organization_id: entrada.organizationId, detail: err instanceof Error ? err.message.slice(0, 120) : "unknown" });
   }
 
   const { error } = await admin.rpc("emit_event" as never, {

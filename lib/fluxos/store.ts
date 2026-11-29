@@ -533,3 +533,26 @@ export async function fixarMidiaDoGatilho(db: SupabaseClient, org: string, fluxo
     .eq("id", fluxoId);
   if (erro) throw falha("Não foi possível fixar a publicação do gatilho", erro);
 }
+
+/** Por quanto tempo um fluxo parado esperando a pessoa ainda "tem a vez" da conversa: a janela de DM da Meta. */
+export const HORAS_DE_VEZ_DO_FLUXO = 24;
+
+/**
+ * Há um fluxo ESPERANDO a resposta (ou o clique) desta pessoa? Enquanto houver, uma DM dela é do fluxo, e o agente
+ * de IA não pode responder por cima. A vez é LIMITADA: execução parada há mais de 24 horas (a janela de DM já fechou)
+ * não cala o agente — um fluxo travado nunca pode silenciar uma pessoa para sempre.
+ */
+export async function temFluxoEsperandoResposta(db: SupabaseClient, org: string, contactId: string, agora: Date = new Date()): Promise<boolean> {
+  const desde = new Date(agora.getTime() - HORAS_DE_VEZ_DO_FLUXO * 3600_000).toISOString();
+  const { data, error } = await db
+    .from("fluxo_execucoes")
+    .select("id")
+    .eq("organization_id", org)
+    .eq("contact_id", contactId)
+    .eq("estado", "esperando")
+    .in("espera_por", ["resposta", "clique"])
+    .gte("updated_at", desde)
+    .limit(1);
+  if (error) throw falha("Não foi possível ver se há fluxo esperando", error);
+  return ((data as unknown[] | null) ?? []).length > 0;
+}

@@ -116,7 +116,7 @@ function extrasParaJson(x: Extras): Record<string, unknown> {
   return { _participanteId: x.participanteId, _comentarioId: x.comentarioId, _ultimaMensagemEm: x.ultimaMensagemEm, _gatilhoId: x.gatilhoId };
 }
 
-function eventoDoFluxo(e: EventoDeEntrada): EventoDoFluxo {
+export function eventoDoFluxo(e: EventoDeEntrada): EventoDoFluxo {
   return {
     tipo: e.tipo === "comentario" ? "comentario" : e.tipo === "resposta_story" ? "resposta_story" : "dm",
     texto: e.texto ?? "",

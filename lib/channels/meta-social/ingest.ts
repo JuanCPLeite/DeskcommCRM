@@ -75,6 +75,8 @@ export async function ingestMetaSocial(
   evento: MetaSocialEvento,
   /** Quando a rota já resolveu a sessão (para arquivar o corpo cru), evita uma segunda ida ao banco. */
   sessaoJaResolvida?: { id: string; organizationId: string },
+  /** Um fluxo tomou esta mensagem: o agente de IA não acorda por cima. */
+  fluxoTomaAMensagem?: boolean,
 ): Promise<ZernioIngestResult> {
   // Comentário e demais campos chegam (o webhook já os assina), mas só têm
   // tratamento na Fase 2: ignorar aqui é 200 para a Meta, sem reentrega.
@@ -92,6 +94,7 @@ export async function ingestMetaSocial(
     channelSessionId: sessao.id,
     payload: null,
     socialMessage: paraSocialMessage(evento, perfil),
+    fluxoTomaAMensagem,
   });
 }
 

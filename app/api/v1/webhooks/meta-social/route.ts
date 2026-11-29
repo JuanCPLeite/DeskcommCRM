@@ -22,7 +22,7 @@ import { comIdDaRequisicao, fail } from "@/lib/api/wrappers";
 import { abrirArquivoDoWebhook, fecharArquivoDoWebhook } from "@/lib/channels/arquivo-de-webhook";
 import { verificationChallenge, verifyMetaSignature } from "@/lib/channels/meta/webhook";
 import { appSocialDaMeta } from "@/lib/channels/meta-social/app";
-import { dispararDoWebhook } from "@/lib/channels/meta-social/fluxos-ligacao";
+import { dispararDoWebhook, fluxoTomaAMensagem } from "@/lib/channels/meta-social/fluxos-ligacao";
 import { ingestMetaSocial, sessaoDaConta } from "@/lib/channels/meta-social/ingest";
 import { desenhoDaEntrega, parseMetaSocialWebhook } from "@/lib/channels/meta-social/webhook";
 import { logger } from "@/lib/logger";
@@ -95,7 +95,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       headers: req.headers,
     });
     try {
-      for (const evento of doConta) await ingestMetaSocial(admin, evento, sessao);
+      for (const evento of doConta) {
+        // Se um fluxo ativo toma esta DM, o agente de IA não acorda por cima (a ingestão faria os dois responderem).
+        await ingestMetaSocial(admin, evento, sessao, await fluxoTomaAMensagem(admin, sessao.organizationId, evento));
+      }
       await fecharArquivoDoWebhook(admin, arquivo, { status: "processed", validSignature: true });
       // Os Fluxos rodam DEPOIS da ingestão (a DM já está na caixa e o contato existe) e fora do `try` da
       // ingestão: a falha de um fluxo nunca vira 500, que faria a Meta reentregar a entrega inteira.

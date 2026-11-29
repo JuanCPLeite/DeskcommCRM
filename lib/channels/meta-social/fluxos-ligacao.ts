@@ -8,8 +8,9 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { dispararFluxos, retomarExecucao, type ContatoDoDisparo, type DepsDoDisparo, type EventoDeEntrada, type ResultadoDoDisparo } from "@/lib/fluxos/disparar";
-import type { ExecucaoParada } from "@/lib/fluxos/store";
+import { eventoDoFluxo, dispararFluxos, retomarExecucao, type ContatoDoDisparo, type DepsDoDisparo, type EventoDeEntrada, type ResultadoDoDisparo } from "@/lib/fluxos/disparar";
+import { primeiroFluxoQueCasa } from "@/lib/fluxos/casar";
+import { listarAtivosDaConta, type ExecucaoParada } from "@/lib/fluxos/store";
 import { portasDoCrm } from "@/lib/fluxos/portas-do-crm";
 import { registrarAtividadeDoContato } from "@/lib/leads/atividade-do-contato";
 import { logger } from "@/lib/logger";
@@ -129,6 +130,23 @@ export async function depsDoDisparoMeta(db: SupabaseClient, organizationId: stri
       ...portasDoCrm(db, organizationId, args.contactId),
     }),
   };
+}
+
+/**
+ * Este evento é uma MENSAGEM (DM ou resposta a Story) que um fluxo ativo toma para si? É perguntado ANTES da ingestão:
+ * a ingestão acorda o agente de IA, e o agente não pode responder a mesma DM que o fluxo vai responder. Nunca lança:
+ * na dúvida, `false` (o agente atende, como sempre foi).
+ */
+export async function fluxoTomaAMensagem(db: SupabaseClient, organizationId: string, evento: MetaSocialEvento): Promise<boolean> {
+  try {
+    const entrada = eventoDeEntradaDoWebhook(organizationId, evento);
+    if (!entrada || (entrada.tipo !== "dm" && entrada.tipo !== "resposta_story")) return false;
+    if (entrada.participanteId === entrada.contaId) return false;
+    const ativos = await listarAtivosDaConta(db, organizationId, entrada.contaId);
+    return primeiroFluxoQueCasa(ativos.map((a) => ({ fluxo: a.fluxo, id: a.id, versao: a.versao })), eventoDoFluxo(entrada)) !== null;
+  } catch {
+    return false;
+  }
 }
 
 /** Chamado pelo webhook DEPOIS da ingestão. Nunca lança. */
