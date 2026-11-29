@@ -135,11 +135,16 @@ export function removerNo(f: Fluxo, id: string): Fluxo {
   const ehUnicoGatilho = f.gatilhos.length === 1 && f.gatilhos[0]!.id === id;
   if (ehUnicoGatilho) return f;
   const { [id]: _removido, ...layout } = f.layout ?? {};
+  // Tirar o PRIMEIRO gatilho não pode levar o caminho junto: a ligação passa para o novo primeiro.
+  const novoPrimeiro = f.gatilhos[0]?.id === id && f.gatilhos.length > 1 ? f.gatilhos[1]!.id : null;
+  const ligacoesAtuais = novoPrimeiro
+    ? f.ligacoes.filter((l) => !(l.de === novoPrimeiro && l.porta === "saida")).map((l) => (l.de === id ? { ...l, de: novoPrimeiro } : l))
+    : f.ligacoes;
   return {
     ...f,
     gatilhos: f.gatilhos.filter((g) => g.id !== id),
     nos: f.nos.filter((n) => n.id !== id),
-    ligacoes: f.ligacoes.filter((l) => l.de !== id && l.para !== id),
+    ligacoes: ligacoesAtuais.filter((l) => l.de !== id && l.para !== id),
     layout: f.layout ? layout : undefined,
   };
 }
@@ -158,11 +163,9 @@ export function atualizarGatilho(f: Fluxo, id: string, mudar: (g: Gatilho) => Ga
 
 export function adicionarGatilho(f: Fluxo): Fluxo {
   const id = proximoId(f, "g");
-  const abaixo = Math.max(0, ...f.gatilhos.map((g) => posicoes(f)[g.id]?.y ?? 0)) + ALTURA_DA_LINHA * 1.4;
   return {
     ...f,
     gatilhos: [...f.gatilhos, { id, tipo: "dm", palavras: [], modo: "qualquer", resposta_publica: [] }],
-    layout: { ...posicoes(f), ...(f.layout ?? {}), [id]: { x: 0, y: abaixo } },
   };
 }
 
@@ -194,9 +197,13 @@ export function avisosDoFluxo(f: Fluxo): Record<string, string[]> {
   const poe = (id: string, texto: string) => void (avisos[id] ??= []).push(texto);
   const levaAlgum = (de: string, porta: string) => f.ligacoes.some((l) => l.de === de && l.porta === porta && l.para !== null);
 
-  for (const g of f.gatilhos) {
-    if (g.modo !== "qualquer" && g.palavras.length === 0) poe(g.id, "Falta a palavra que dispara o fluxo.");
-  }
+  // Os gatilhos vivem num node só (o primeiro): o aviso de qualquer um aparece nele.
+  const noDosGatilhos = f.gatilhos[0]?.id;
+  f.gatilhos.forEach((g, i) => {
+    if (g.modo !== "qualquer" && g.palavras.length === 0 && noDosGatilhos) {
+      poe(noDosGatilhos, i === 0 ? "Falta a palavra que dispara o fluxo." : `Gatilho ${i + 1}: falta a palavra que dispara o fluxo.`);
+    }
+  });
   for (const n of f.nos) {
     if (n.tipo === "mensagem") {
       for (const b of n.conteudos.flatMap((c) => c.botoes)) {
@@ -231,12 +238,13 @@ export function alturaEstimada(no: Gatilho | NoDoFluxo): number {
  * no `layout`: ligações e passos ficam exatamente como estavam. É o ícone de "organizar" do canvas.
  */
 export function organizar(f: Fluxo): Fluxo {
-  const todos: (Gatilho | NoDoFluxo)[] = [...f.gatilhos, ...f.nos];
+  // Só o primeiro gatilho é node na tela: os outros vivem dentro dele.
+  const todos: (Gatilho | NoDoFluxo)[] = [...f.gatilhos.slice(0, 1), ...f.nos];
   const porId = new Map(todos.map((x) => [x.id, x]));
 
   // Profundidade: busca em largura a partir dos gatilhos (um ciclo não a faz girar: cada nó entra uma vez).
   const profundidade = new Map<string, number>();
-  const fila: string[] = f.gatilhos.map((g) => g.id);
+  const fila: string[] = f.gatilhos.slice(0, 1).map((g) => g.id);
   fila.forEach((id) => profundidade.set(id, 0));
   while (fila.length > 0) {
     const atual = fila.shift()!;

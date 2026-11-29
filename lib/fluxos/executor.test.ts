@@ -319,3 +319,20 @@ describe("resposta pública do gatilho (opção, não passo)", () => {
     expect(chamadas).toEqual(["etiqueta:adicionar:x"]);
   });
 });
+
+describe("primeiroNo com vários gatilhos", () => {
+  it("o gatilho sem ligação própria começa pelo destino do primeiro", () => {
+    const r = lerFluxo({
+      nome: "T",
+      gatilhos: [
+        { id: "g1", tipo: "comentario", palavras: ["x"], modo: "contem" },
+        { id: "g2", tipo: "dm", palavras: ["x"], modo: "contem" },
+      ],
+      nos: [{ id: "n1", tipo: "etiquetar", etiqueta: "x" }],
+      ligacoes: [{ de: "g1", porta: "saida", para: "n1" }],
+    });
+    if (!r.ok) throw new Error("inválido");
+    expect(primeiroNo(r.fluxo, "g1")).toBe("n1");
+    expect(primeiroNo(r.fluxo, "g2")).toBe("n1");
+  });
+});

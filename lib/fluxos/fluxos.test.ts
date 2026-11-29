@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { gatilhoQueCasa, normalizar, origemDoEvento, primeiroFluxoQueCasa, type EventoDoFluxo } from "./casar";
-import { lerFluxo, portasDoNo, type Fluxo } from "./schema";
+import { destinoDoGatilho, lerFluxo, portasDoNo, type Fluxo } from "./schema";
 import { condicaoVale, preencher, type ContextoDoFluxo } from "./variaveis";
 import { validarGrafo } from "./validar";
 
@@ -305,5 +305,37 @@ describe("resposta pública como opção do gatilho de comentário", () => {
     expect(g([""]).ok).toBe(false);
     expect(g(["x".repeat(301)]).ok).toBe(false);
     expect(g(Array.from({ length: 11 }, (_, i) => `v${i}`)).ok).toBe(false);
+  });
+});
+
+describe("vários gatilhos no mesmo node: todos seguem o mesmo caminho", () => {
+  const doisGatilhos = () => ({
+    ...clone(EXEMPLO),
+    gatilhos: [
+      { id: "g1", tipo: "comentario", palavras: ["molde"], modo: "contem" },
+      { id: "g2", tipo: "dm", palavras: ["molde"], modo: "exata" },
+    ],
+  });
+
+  it("o segundo gatilho SEM ligação própria herda o destino do primeiro, e o fluxo publica", () => {
+    const r = lerFluxo(doisGatilhos());
+    expect(r.ok && destinoDoGatilho(r.fluxo, "g1")).toBe("n1");
+    expect(r.ok && destinoDoGatilho(r.fluxo, "g2")).toBe("n1");
+    expect(r.ok && validarGrafo(r.fluxo)).toEqual([]);
+  });
+
+  it("a ligação própria de um gatilho vale sobre a herdada (fluxos antigos, com um caminho por gatilho)", () => {
+    const f = doisGatilhos();
+    f.ligacoes.push({ de: "g2", porta: "saida", para: "n3" });
+    const r = lerFluxo(f);
+    expect(r.ok && destinoDoGatilho(r.fluxo, "g2")).toBe("n3");
+    expect(r.ok && validarGrafo(r.fluxo)).toEqual([]);
+  });
+
+  it("só reprova 'sem passo' quando NENHUM gatilho leva a lugar nenhum", () => {
+    const f = doisGatilhos();
+    f.ligacoes = f.ligacoes.filter((l) => l.de !== "g1");
+    const r = lerFluxo(f);
+    expect(r.ok && validarGrafo(r.fluxo).join(" ")).toMatch(/gatilho.*sem passo/);
   });
 });

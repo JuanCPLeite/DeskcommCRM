@@ -13190,6 +13190,9 @@ export const DICIONARIO: Traducoes = {
   "Responde o comentário em público": { es: "Responde el comentario en público" },
   "Responde embaixo do comentário, uma vez, antes do primeiro passo. Com mais de uma variação, uma é sorteada a cada vez — o Instagram não gosta de respostas todas iguais.": { es: "Responde debajo del comentario, una vez, antes del primer paso. Con más de una variación, se sortea una cada vez: a Instagram no le gustan las respuestas todas iguales." },
   "Só neste post, Reel ou Story (opcional — deixe vazio para valer em todos)": { es: "Solo en este post, Reel o historia (opcional: déjalo vacío para que valga en todos)" },
+  // ─── Fluxos: gatilhos num node só ───
+  "Qualquer um destes gatilhos inicia o mesmo caminho.": { es: "Cualquiera de estos disparadores inicia el mismo camino." },
+  "Adicionar gatilho": { es: "Agregar disparador" },
   // ─── A aba Instagram em Conexões (conexão direta com a Meta) ───
   "Instagram pela Meta": { es: "Instagram con Meta" },
   "Conecte contas do Instagram direto pelo app Meta da instalação. As conversas chegam na Caixa de Entrada.": { es: "Conecta cuentas de Instagram directamente con la app de Meta de la instalación. Las conversaciones llegan a la Bandeja de entrada." },

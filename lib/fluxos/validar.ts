@@ -2,7 +2,7 @@
  * O que depende do GRAFO INTEIRO e por isso só é cobrado na publicação (o rascunho pode estar pela metade).
  * Devolve frases para a tela mostrar; lista vazia = pode publicar.
  */
-import { portasDoNo, type Fluxo, type Gatilho, type NoDoFluxo } from "./schema";
+import { destinoDoGatilho, portasDoNo, type Fluxo, type Gatilho, type NoDoFluxo } from "./schema";
 
 export function validarGrafo(f: Fluxo): string[] {
   const problemas: string[] = [];
@@ -29,16 +29,17 @@ export function validarGrafo(f: Fluxo): string[] {
     vistas.add(chave);
   }
 
-  const destino = (de: string, porta: string): string | null | undefined =>
-    f.ligacoes.find((l) => l.de === de && l.porta === porta)?.para;
+  // Os gatilhos vivem no mesmo node e seguem o mesmo caminho: só falta passo quando NENHUM leva a lugar nenhum.
+  if (f.gatilhos.every((g) => !destinoDoGatilho(f, g.id))) problemas.push(`os gatilhos estão sem passo ligado`);
 
-  for (const g of f.gatilhos) {
-    if (!destino(g.id, "saida")) problemas.push(`o gatilho "${g.id}" está sem passo ligado`);
-  }
-
-  // Alcançáveis a partir dos gatilhos: nó que ninguém alcança é lixo no canvas, e quase sempre esquecimento.
+  // Alcançáveis a partir dos destinos dos gatilhos: nó que ninguém alcança é lixo no canvas, e quase sempre esquecimento.
   const alcancados = new Set<string>();
-  const pilha = f.gatilhos.map((g) => g.id);
+  const pilha: string[] = [];
+  for (const g of f.gatilhos) {
+    alcancados.add(g.id);
+    const d = destinoDoGatilho(f, g.id);
+    if (d) pilha.push(d);
+  }
   while (pilha.length > 0) {
     const atual = pilha.pop()!;
     if (alcancados.has(atual)) continue;

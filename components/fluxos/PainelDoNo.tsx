@@ -593,9 +593,13 @@ function PainelDoSorteio({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "rando
 /* ─────────────────────────────  o painel  ───────────────────────────── */
 
 export interface PropsDoPainel {
-  alvo: { tipo: "gatilho"; g: Gatilho } | { tipo: "no"; n: NoDoFluxo };
+  alvo: { tipo: "gatilho"; gatilhos: Gatilho[] } | { tipo: "no"; n: NoDoFluxo };
   onNo(id: string, m: (n: NoDoFluxo) => NoDoFluxo): void;
   onGatilho(id: string, m: (g: Gatilho) => Gatilho): void;
+  /** Acrescenta um gatilho ao node (todos seguem o mesmo caminho). */
+  onAdicionarGatilho(): void;
+  /** Tira um gatilho (o último não se tira). */
+  onRemoverGatilho(id: string): void;
   onRemover(id: string): void;
   onFechar(): void;
   /** O último gatilho não se remove. */
@@ -604,10 +608,10 @@ export interface PropsDoPainel {
   contas: ContaDoFluxo[];
 }
 
-export function PainelDoNo({ alvo, onNo, onGatilho, onRemover, onFechar, podeRemover, contas }: PropsDoPainel) {
+export function PainelDoNo({ alvo, onNo, onGatilho, onAdicionarGatilho, onRemoverGatilho, onRemover, onFechar, podeRemover, contas }: PropsDoPainel) {
   const t = useT();
   const [confirmando, setConfirmando] = useState(false);
-  const id = alvo.tipo === "gatilho" ? alvo.g.id : alvo.n.id;
+  const id = alvo.tipo === "gatilho" ? alvo.gatilhos[0]!.id : alvo.n.id;
   const v = VISUAL[alvo.tipo === "gatilho" ? "gatilho" : alvo.n.tipo];
   const mudarNo = (m: (n: NoDoFluxo) => NoDoFluxo) => onNo(id, m);
 
@@ -623,7 +627,28 @@ export function PainelDoNo({ alvo, onNo, onGatilho, onRemover, onFechar, podeRem
         </Button>
       </header>
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
-        {alvo.tipo === "gatilho" && <PainelDoGatilho g={alvo.g} contas={contas} onChange={(m) => onGatilho(id, m)} />}
+        {alvo.tipo === "gatilho" && (
+          <div className="space-y-4">
+            <p className="text-xs text-muted-foreground">{t("Qualquer um destes gatilhos inicia o mesmo caminho.")}</p>
+            {alvo.gatilhos.map((g, i) => (
+              <div key={g.id} className="space-y-3 rounded-lg border border-border p-3" data-testid={`gatilho-${g.id}`}>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{`${t("Gatilho")} ${i + 1}`}</span>
+                  {alvo.gatilhos.length > 1 && (
+                    <Button type="button" variant="ghost" size="icon" aria-label={`${t("Remover este gatilho")} ${i + 1}`} onClick={() => onRemoverGatilho(g.id)}>
+                      <Trash size={14} aria-hidden />
+                    </Button>
+                  )}
+                </div>
+                <PainelDoGatilho g={g} contas={contas} onChange={(m) => onGatilho(g.id, m)} />
+              </div>
+            ))}
+            <Button type="button" variant="outline" size="sm" onClick={onAdicionarGatilho}>
+              <Plus size={14} aria-hidden />
+              <span>{t("Adicionar gatilho")}</span>
+            </Button>
+          </div>
+        )}
         {alvo.tipo === "no" && alvo.n.tipo === "mensagem" && <PainelDaMensagem n={alvo.n} onChange={mudarNo} />}
         {alvo.tipo === "no" && alvo.n.tipo === "responder_comentario" && <PainelDaResposta n={alvo.n} onChange={mudarNo} />}
         {alvo.tipo === "no" && alvo.n.tipo === "condicao" && <PainelDaCondicao n={alvo.n} onChange={mudarNo} />}
@@ -631,7 +656,7 @@ export function PainelDoNo({ alvo, onNo, onGatilho, onRemover, onFechar, podeRem
         {alvo.tipo === "no" && alvo.n.tipo === "etiquetar" && <PainelDaEtiqueta n={alvo.n} onChange={mudarNo} />}
         {alvo.tipo === "no" && alvo.n.tipo === "randomizador" && <PainelDoSorteio n={alvo.n} onChange={mudarNo} />}
       </div>
-      {podeRemover && (
+      {podeRemover && alvo.tipo === "no" && (
         <footer className="border-t border-border p-3">
           {confirmando ? (
             <div className="flex items-center gap-2">
@@ -645,7 +670,7 @@ export function PainelDoNo({ alvo, onNo, onGatilho, onRemover, onFechar, podeRem
           ) : (
             <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmando(true)}>
               <Trash size={14} aria-hidden />
-              <span>{alvo.tipo === "gatilho" ? t("Remover este gatilho") : t("Remover este passo")}</span>
+              <span>{t("Remover este passo")}</span>
             </Button>
           )}
         </footer>

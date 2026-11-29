@@ -25,20 +25,23 @@ function unidadeDeTempo(segundos: number): string {
   return `${segundos} s`;
 }
 
-function Resumo({ no, contas }: { no: Gatilho | NoDoFluxo; contas: Record<string, string> }) {
+function Resumo({ no, contas, gatilhos }: { no: Gatilho | NoDoFluxo; contas: Record<string, string>; gatilhos: Gatilho[] }) {
   const t = useT();
   if ((TIPOS_DE_GATILHO as readonly string[]).includes(no.tipo)) {
-    const g = no as Gatilho;
     return (
-      <div className="space-y-1">
-        <p>{t(ROTULO_DO_GATILHO[g.tipo] ?? g.tipo)}</p>
-        <p className="text-xs text-muted-foreground">
-          {g.modo === "qualquer" ? t("com qualquer texto") : `${g.modo === "exata" ? t("exatamente") : t("com a palavra")}: ${g.palavras.join(", ") || "—"}`}
-        </p>
-        {(g.tipo === "comentario" || g.tipo === "live") && g.resposta_publica.length > 0 && (
-          <p className="rounded-md bg-info-bg px-2 py-1 text-xs text-info-fg">{t("Responde o comentário em público")}</p>
-        )}
-        <p className="text-[11px] text-muted-foreground">{g.conta ? `@${contas[g.conta] ?? g.conta}` : t("Todas as contas")}</p>
+      <div className="space-y-2">
+        {gatilhos.map((g, i) => (
+          <div key={g.id} className={cn("space-y-1", i > 0 && "border-t border-border pt-2")}>
+            <p>{t(ROTULO_DO_GATILHO[g.tipo] ?? g.tipo)}</p>
+            <p className="text-xs text-muted-foreground">
+              {g.modo === "qualquer" ? t("com qualquer texto") : `${g.modo === "exata" ? t("exatamente") : t("com a palavra")}: ${g.palavras.join(", ") || "—"}`}
+            </p>
+            {(g.tipo === "comentario" || g.tipo === "live") && g.resposta_publica.length > 0 && (
+              <p className="rounded-md bg-info-bg px-2 py-1 text-xs text-info-fg">{t("Responde o comentário em público")}</p>
+            )}
+            <p className="text-[11px] text-muted-foreground">{g.conta ? `@${contas[g.conta] ?? g.conta}` : t("Todas as contas")}</p>
+          </div>
+        ))}
       </div>
     );
   }
@@ -102,7 +105,7 @@ export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
         <span className="truncate">{t(v.rotulo)}</span>
       </header>
       <div className="px-3 py-2 text-sm">
-        <Resumo no={data.ref} contas={ctx.contas} />
+        <Resumo no={data.ref} contas={ctx.contas} gatilhos={ctx.gatilhos} />
       </div>
       {avisos.length > 0 && (
         <div className="mx-3 mb-2 flex gap-1.5 rounded-md bg-warning-bg px-2 py-1.5 text-xs text-warning-fg" role="status">

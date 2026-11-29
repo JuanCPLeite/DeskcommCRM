@@ -10,7 +10,7 @@
  * fluxo não roda (mandar a DM depois de a resposta pública falhar sem a pessoa decidir isso é pior que parar).
  * Nenhuma execução roda para sempre: o teto é de 200 passos por chamada.
  */
-import { portasDoNo, type Fluxo, type NoDoFluxo } from "./schema";
+import { destinoDoGatilho, portasDoNo, type Fluxo, type NoDoFluxo } from "./schema";
 import { condicaoVale, preencher, type ContextoDoFluxo } from "./variaveis";
 
 export const TETO_DE_PASSOS = 200;
@@ -57,7 +57,7 @@ export type ResultadoDaExecucao =
 
 /** O primeiro nó depois do gatilho, ou `null` se o gatilho não leva a nada. */
 export function primeiroNo(fluxo: Fluxo, gatilhoId: string): string | null {
-  return fluxo.ligacoes.find((l) => l.de === gatilhoId && l.porta === "saida")?.para ?? null;
+  return destinoDoGatilho(fluxo, gatilhoId);
 }
 
 type Saida = { porta: string } | { parada: Parada };

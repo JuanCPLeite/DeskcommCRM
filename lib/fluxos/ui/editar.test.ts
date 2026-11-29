@@ -199,10 +199,26 @@ describe("organizar (o ícone que alinha o fluxo)", () => {
     expect(validarGrafo(o)).toEqual(validarGrafo(f));
   });
 
-  it("dois gatilhos ficam um embaixo do outro, sem se cobrir", () => {
+  it("os gatilhos vivem num node só: o segundo não ocupa lugar próprio no layout", () => {
     const f = organizar(adicionarGatilho(base()));
-    const pos = posicoes(f);
-    expect(pos.g2!.x).toBe(pos.g1!.x);
-    expect(Math.abs(pos.g2!.y - pos.g1!.y)).toBeGreaterThanOrEqual(alturaEstimada(f.gatilhos[0]!));
+    expect(f.layout?.g1).toBeDefined();
+    expect(f.layout?.g2).toBeUndefined();
+  });
+});
+
+describe("gatilhos num node só", () => {
+  it("remover o PRIMEIRO gatilho passa a ligação para o novo primeiro (o caminho não some)", () => {
+    const a = adicionarPasso(base(), "g1", "saida", "etiquetar");
+    const dois = adicionarGatilho(a.fluxo);
+    const sem = removerNo(dois, "g1");
+    expect(sem.gatilhos.map((g) => g.id)).toEqual(["g2"]);
+    expect(sem.ligacoes).toContainEqual({ de: "g2", porta: "saida", para: a.id });
+    expect(validarGrafo(sem)).toEqual([]);
+  });
+
+  it("o aviso de um gatilho secundário aparece no node do gatilho (o único que existe na tela)", () => {
+    const dois = adicionarGatilho(base());
+    const f = { ...dois, gatilhos: [dois.gatilhos[0]!, { ...dois.gatilhos[1]!, modo: "contem" as const, palavras: [] }] };
+    expect(avisosDoFluxo(f).g1!.join(" ")).toMatch(/Gatilho 2.*palavra/);
   });
 });

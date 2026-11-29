@@ -156,6 +156,21 @@ export const fluxoSchema = z.strictObject({
 });
 export type Fluxo = z.infer<typeof fluxoSchema>;
 
+/**
+ * Para onde um gatilho leva. Vários gatilhos vivem no MESMO node do canvas e seguem o mesmo caminho: o gatilho
+ * sem ligação própria herda o destino do primeiro que tem. A ligação própria vale sobre a herdada, e é o que
+ * mantém funcionando os fluxos antigos, que tinham um caminho por gatilho.
+ */
+export function destinoDoGatilho(f: Pick<Fluxo, "gatilhos" | "ligacoes">, id: string): string | null {
+  const proprio = f.ligacoes.find((l) => l.de === id && l.porta === "saida")?.para;
+  if (proprio) return proprio;
+  for (const g of f.gatilhos) {
+    const d = f.ligacoes.find((l) => l.de === g.id && l.porta === "saida")?.para;
+    if (d) return d;
+  }
+  return null;
+}
+
 /** As portas de saída que o nó tem (o gatilho só tem `saida`). Fonte única: o canvas, a validação e o executor leem daqui. */
 export function portasDoNo(no: NoDoFluxo | Gatilho): string[] {
   if (!("tipo" in no) || (TIPOS_DE_GATILHO as readonly string[]).includes(no.tipo)) return ["saida"];

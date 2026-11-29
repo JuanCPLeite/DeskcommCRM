@@ -155,7 +155,7 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
     },
     [f],
   );
-  const contexto = useMemo(() => ({ ligacoes: f.ligacoes, avisos, adicionar, contas: mapaDeContas }), [f.ligacoes, avisos, adicionar, mapaDeContas]);
+  const contexto = useMemo(() => ({ ligacoes: f.ligacoes, avisos, adicionar, contas: mapaDeContas, gatilhos: f.gatilhos }), [f.ligacoes, avisos, adicionar, mapaDeContas, f.gatilhos]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange<NoDoCanvas>[]) => {
@@ -217,7 +217,8 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
     }
   }
 
-  const gatilhoAberto = selecionado ? f.gatilhos.find((g) => g.id === selecionado) : undefined;
+  // Os gatilhos são UM node (o do primeiro gatilho): abrir esse node abre a lista de todos.
+  const gatilhoAberto = selecionado && selecionado === f.gatilhos[0]?.id ? f.gatilhos : undefined;
   const noAberto = selecionado ? f.nos.find((n) => n.id === selecionado) : undefined;
   const painelAberto = Boolean(gatilhoAberto ?? noAberto);
   const publicado = versao > 0;
@@ -247,7 +248,7 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
               <TreeStructure size={16} aria-hidden />
               <span className="hidden lg:inline">{t("Organizar")}</span>
             </Button>
-            <Button variant="outline" size="sm" onClick={() => mudar(adicionarGatilho)}>
+            <Button variant="outline" size="sm" onClick={() => { mudar(adicionarGatilho); setSelecionado(f.gatilhos[0]?.id ?? null); setVerExecucoes(false); }}>
               <Plus size={14} weight="bold" aria-hidden />
               <span>{t("Gatilho")}</span>
             </Button>
@@ -322,9 +323,11 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
           ) : painelAberto ? (
             <div className="w-[400px] shrink-0">
               <PainelDoNo
-                alvo={gatilhoAberto ? { tipo: "gatilho", g: gatilhoAberto } : { tipo: "no", n: noAberto! }}
+                alvo={gatilhoAberto ? { tipo: "gatilho", gatilhos: gatilhoAberto } : { tipo: "no", n: noAberto! }}
                 onNo={(nid, m) => mudar((fl) => atualizarNo(fl, nid, m))}
                 onGatilho={(gid, m) => mudar((fl) => atualizarGatilho(fl, gid, m))}
+                onAdicionarGatilho={() => mudar(adicionarGatilho)}
+                onRemoverGatilho={(gid) => mudar((fl) => removerNo(fl, gid))}
                 onRemover={(rid) => {
                   mudar((fl) => removerNo(fl, rid));
                   setSelecionado(null);

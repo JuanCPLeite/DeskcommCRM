@@ -19,11 +19,13 @@ export type ArestaDoCanvas = Edge<{ erro: boolean }>;
 export function fluxoParaCanvas(f: Fluxo): { nodes: NoDoCanvas[]; edges: ArestaDoCanvas[] } {
   const pos = posicoes(f);
   const nodes: NoDoCanvas[] = [
-    ...f.gatilhos.map((g) => ({ id: g.id, type: "fluxo" as const, position: pos[g.id]!, data: { tipoDoNo: "gatilho" as const, ref: g } })),
+    // Os gatilhos vivem num node só (o primeiro): cada um é uma linha dentro dele, e todos seguem o mesmo caminho.
+    ...f.gatilhos.slice(0, 1).map((g) => ({ id: g.id, type: "fluxo" as const, position: pos[g.id]!, data: { tipoDoNo: "gatilho" as const, ref: g } })),
     ...f.nos.map((n) => ({ id: n.id, type: "fluxo" as const, position: pos[n.id]!, data: { tipoDoNo: n.tipo, ref: n } })),
   ];
+  const secundarios = new Set(f.gatilhos.slice(1).map((g) => g.id));
   const edges: ArestaDoCanvas[] = f.ligacoes
-    .filter((l): l is typeof l & { para: string } => l.para !== null)
+    .filter((l): l is typeof l & { para: string } => l.para !== null && !secundarios.has(l.de))
     .map((l) => ({
       id: `${l.de}:${l.porta}`,
       source: l.de,

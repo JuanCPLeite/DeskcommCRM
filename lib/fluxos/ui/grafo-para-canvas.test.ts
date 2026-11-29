@@ -34,3 +34,21 @@ describe("fluxoParaCanvas", () => {
     expect(edges.find((e) => e.sourceHandle === "saida")!.data?.erro).toBe(false);
   });
 });
+
+describe("gatilhos num node só", () => {
+  it("vários gatilhos aparecem como UM node, e a aresta sai dele", () => {
+    const r = lerFluxo({
+      nome: "T",
+      gatilhos: [
+        { id: "g1", tipo: "comentario", palavras: ["x"], modo: "contem" },
+        { id: "g2", tipo: "dm", palavras: ["y"], modo: "contem" },
+      ],
+      nos: [{ id: "n1", tipo: "etiquetar", etiqueta: "x" }],
+      ligacoes: [{ de: "g1", porta: "saida", para: "n1" }],
+    });
+    if (!r.ok) throw new Error("inválido");
+    const { nodes, edges } = fluxoParaCanvas(r.fluxo);
+    expect(nodes.map((n) => n.id).sort()).toEqual(["g1", "n1"]);
+    expect(edges.map((e) => e.source)).toEqual(["g1"]);
+  });
+});
