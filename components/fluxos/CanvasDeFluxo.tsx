@@ -7,6 +7,7 @@
 import {
   applyNodeChanges,
   Background,
+  ControlButton,
   Controls,
   MiniMap,
   ReactFlow,
@@ -33,6 +34,7 @@ import { lerFluxo, type Fluxo, type TipoDeNo } from "@/lib/fluxos/schema";
 import {
   adicionarGatilho,
   adicionarPasso,
+  adicionarPassoSolto,
   atualizarGatilho,
   atualizarNo,
   avisosDoFluxo,
@@ -43,14 +45,16 @@ import {
   removerNo,
 } from "@/lib/fluxos/ui/editar";
 import { fluxoParaCanvas, type NoDoCanvas } from "@/lib/fluxos/ui/grafo-para-canvas";
-import { ArrowLeft, DownloadSimple, Plus, TreeStructure } from "@/lib/ui/icons";
-import { cn } from "@/lib/utils";
+import { ArrowLeft, DownloadSimple, Plus, Trash, TreeStructure } from "@/lib/ui/icons";
+
+import { TODOS_OS_GATILHOS } from "@/lib/fluxos/relatorio";
 
 import { ContextoDoCanvasCtx, type AbaDoLog } from "./contexto";
-import { ListaDePassos } from "./EscolhaDoPasso";
+import { EscolhaDoPasso, ListaDePassos } from "./EscolhaDoPasso";
 import { NoDoFluxo } from "./NoDoFluxo";
 import { VISUAL } from "./visual";
 import { PainelDoNo } from "./PainelDoNo";
+import { RelatorioDoNo } from "./RelatorioDoNo";
 
 const nodeTypes = { fluxo: NoDoFluxo };
 
@@ -77,55 +81,18 @@ const ROTULO_DO_ESTADO: Record<string, string> = {
   cancelada: "Cancelada",
 };
 
-function Execucoes({ id, filtroNo, aba, onAba, nomesDosNos, onLimparFiltro }: { id: string; filtroNo: string | null; aba: AbaDoLog; onAba(a: AbaDoLog): void; nomesDosNos: Record<string, string>; onLimparFiltro(): void }) {
+function Execucoes({ id, nomesDosNos }: { id: string; nomesDosNos: Record<string, string> }) {
   const t = useT();
   const q = useExecucoes(id);
   const reiniciar = useReiniciarExecucao(id);
   const [aberta, setAberta] = useState<string | null>(null);
-  const todas = q.data ?? [];
-  // Filtrar por node: as pessoas que passaram por ele, falharam ali ou estão paradas nele.
-  const doNo = (e: (typeof todas)[number], a: AbaDoLog) => {
-    if (!filtroNo) return true;
-    const passos = e.historico.filter((p) => p.no === filtroNo);
-    if (a === "sucessos") return passos.some((p) => p.estado === "feito");
-    if (a === "erros") return passos.some((p) => p.estado === "falhou");
-    if (a === "esperando") return e.estado === "esperando" && e.no_atual === filtroNo;
-    return passos.length > 0 || e.no_atual === filtroNo;
-  };
-  const lista = todas.filter((e) => doNo(e, aba));
-  const ABAS: { id: AbaDoLog; rotulo: string }[] = [
-    { id: "entraram", rotulo: t("Entraram") },
-    { id: "sucessos", rotulo: t("Sucessos") },
-    { id: "esperando", rotulo: t("Esperando") },
-    { id: "erros", rotulo: t("Erros") },
-  ];
+  const lista = q.data ?? [];
   const nome = (no: string) => nomesDosNos[no] ?? no;
   return (
     <div className="flex h-full flex-col border-l border-border bg-surface" data-testid="painel-de-execucoes">
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-        <p className="text-sm font-semibold">{filtroNo ? `${t("Quem passou por")}: ${nome(filtroNo)}` : t("Execuções recentes")}</p>
-        {filtroNo && (
-          <Button size="sm" variant="ghost" onClick={onLimparFiltro}>
-            {t("Ver todas")}
-          </Button>
-        )}
+        <p className="text-sm font-semibold">{t("Execuções recentes")}</p>
       </div>
-      {filtroNo && (
-        <div className="flex border-b border-border text-sm" role="tablist">
-          {ABAS.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              role="tab"
-              aria-selected={aba === a.id}
-              onClick={() => onAba(a.id)}
-              className={cn("flex-1 px-2 py-2", aba === a.id ? "border-b-2 border-accent font-medium text-accent" : "text-muted-foreground hover:text-foreground")}
-            >
-              {a.rotulo}
-            </button>
-          ))}
-        </div>
-      )}
       <ul className="flex-1 space-y-2 overflow-y-auto p-3">
         {lista.length === 0 && <li className="text-sm text-muted-foreground">{t("Ninguém passou por este fluxo ainda.")}</li>}
         {lista.map((e) => (
@@ -187,7 +154,7 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
   const [arestaMenu, setArestaMenu] = useState<{ de: string; porta: string; x: number; y: number } | null>(null);
   const contasDaOrg = useMemo(() => contasQ.data ?? [], [contasQ.data]);
   const mapaDeContas = useMemo(() => Object.fromEntries(contasDaOrg.map((c) => [c.ig_id, c.username])), [contasDaOrg]);
-  const { fitView } = useReactFlow();
+  const { fitView, screenToFlowPosition } = useReactFlow();
   // O menu que abre quando se solta uma ligação no vazio: de qual saída veio e onde aparece na tela.
   const [soltou, setSoltou] = useState<{ de: string; porta: string; x: number; y: number } | null>(null);
 
@@ -237,8 +204,8 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
     setSelecionado(null);
   }, []);
   const contexto = useMemo(
-    () => ({ ligacoes: f.ligacoes, avisos, adicionar, contas: mapaDeContas, gatilhos: f.gatilhos, contadores: contadoresQ.data ?? {}, verLog }),
-    [f.ligacoes, avisos, adicionar, mapaDeContas, f.gatilhos, contadoresQ.data, verLog],
+    () => ({ ligacoes: f.ligacoes, avisos, adicionar, contas: mapaDeContas, gatilhos: f.gatilhos, contadores: contadoresQ.data?.contadores ?? {}, verLog }),
+    [f.ligacoes, avisos, adicionar, mapaDeContas, f.gatilhos, contadoresQ.data?.contadores, verLog],
   );
   const nomesDosNos = useMemo(() => Object.fromEntries(f.nos.map((n) => [n.id, t(VISUAL[n.tipo].rotulo)])), [f.nos, t]);
 
@@ -276,6 +243,18 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
     setSoltou({ de: estado.fromNode.id, porta: estado.fromHandle.id, x: ponto.clientX, y: ponto.clientY });
   }, []);
 
+  const adicionarSolto = useCallback(
+    (tipo: TipoDeNo) => {
+      // No meio da tela, com um deslocamento por passo para dois seguidos não nascerem um em cima do outro.
+      const centro = screenToFlowPosition({ x: window.innerWidth / 2 - 200, y: window.innerHeight / 2 - 120 });
+      const r = adicionarPassoSolto(f, tipo, { x: centro.x + f.nos.length * 18, y: centro.y + f.nos.length * 18 });
+      setF(r.fluxo);
+      setSujo(true);
+      setSelecionado(r.id);
+      setVerExecucoes(false);
+    },
+    [f, screenToFlowPosition],
+  );
   const organizarFluxo = useCallback(() => {
     setF((anterior) => organizar(anterior));
     setSujo(true);
@@ -329,14 +308,20 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
             {naoSalvo ? `${t("Não salvo")}: ${naoSalvo}` : salvar.isPending ? t("Salvando…") : sujo ? t("Alterações não salvas") : t("Salvo")}
           </span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={organizarFluxo} title={t("Organizar o fluxo")} aria-label={t("Organizar o fluxo")} data-testid="organizar-fluxo">
-              <TreeStructure size={16} aria-hidden />
-              <span className="hidden lg:inline">{t("Organizar")}</span>
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => { mudar(adicionarGatilho); setSelecionado(f.gatilhos[0]?.id ?? null); setVerExecucoes(false); }}>
-              <Plus size={14} weight="bold" aria-hidden />
-              <span>{t("Gatilho")}</span>
-            </Button>
+            <EscolhaDoPasso
+              titulo={t("Adicionar ao fluxo")}
+              onEscolher={adicionarSolto}
+              onEscolherGatilho={() => {
+                mudar(adicionarGatilho);
+                setSelecionado(f.gatilhos[0]?.id ?? null);
+                setVerExecucoes(false);
+              }}
+            >
+              <Button variant="outline" size="sm" data-testid="adicionar-ao-fluxo">
+                <Plus size={14} weight="bold" aria-hidden />
+                <span>{t("Adicionar")}</span>
+              </Button>
+            </EscolhaDoPasso>
             <Button variant="outline" size="sm" asChild>
               <a href={`/api/v1/fluxos/${id}/exportar`}>
                 <DownloadSimple size={14} aria-hidden />
@@ -401,13 +386,31 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
               deleteKeyCode={["Backspace", "Delete"]}
             >
               <Background gap={20} />
-              <Controls showInteractive={false} />
+              <Controls showInteractive={false}>
+                <ControlButton onClick={organizarFluxo} title={t("Organizar o fluxo")} aria-label={t("Organizar o fluxo")} data-testid="organizar-fluxo">
+                  <TreeStructure aria-hidden />
+                </ControlButton>
+              </Controls>
               <MiniMap pannable zoomable className="!hidden md:!block" />
             </ReactFlow>
           </div>
           {verExecucoes ? (
-            <div className="w-[340px] shrink-0">
-              <Execucoes id={id} filtroNo={filtroNo} aba={abaDoLog} onAba={setAbaDoLog} nomesDosNos={nomesDosNos} onLimparFiltro={() => setFiltroNo(null)} />
+            <div className="w-[380px] shrink-0">
+              {filtroNo ? (
+                <RelatorioDoNo
+                  fluxoId={id}
+                  no={filtroNo}
+                  titulo={filtroNo === TODOS_OS_GATILHOS ? t("Todos os gatilhos") : (nomesDosNos[filtroNo] ?? f.gatilhos.find((g) => g.id === filtroNo)?.tipo ?? filtroNo)}
+                  aba={abaDoLog}
+                  onAba={setAbaDoLog}
+                  contador={contadoresQ.data?.contadores[filtroNo]}
+                  nomesDosNos={nomesDosNos}
+                  truncado={contadoresQ.data?.truncado ?? false}
+                  onVerTodas={() => setFiltroNo(null)}
+                />
+              ) : (
+                <Execucoes id={id} nomesDosNos={nomesDosNos} />
+              )}
             </div>
           ) : painelAberto ? (
             <div className={gatilhoAberto ? "order-first w-[400px] shrink-0" : "w-[400px] shrink-0"}>
@@ -432,20 +435,22 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
       {arestaMenu && (
         <div className="fixed inset-0 z-50" onClick={() => setArestaMenu(null)} role="presentation">
           <div
-            className="absolute rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
-            style={{ left: Math.min(arestaMenu.x, window.innerWidth - 200), top: Math.min(arestaMenu.y, window.innerHeight - 80) }}
+            className="absolute rounded-full border bg-popover p-1 text-popover-foreground shadow-md"
+            style={{ left: Math.min(arestaMenu.x - 16, window.innerWidth - 48), top: Math.min(arestaMenu.y - 16, window.innerHeight - 48) }}
             onClick={(e) => e.stopPropagation()}
             data-testid="menu-da-conexao"
           >
             <button
               type="button"
-              className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-sm text-error-fg hover:bg-surface-elevated"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-error-fg hover:bg-error-bg"
+              title={t("Excluir conexão")}
+              aria-label={t("Excluir conexão")}
               onClick={() => {
                 mudar((fl) => desligar(fl, arestaMenu.de, arestaMenu.porta));
                 setArestaMenu(null);
               }}
             >
-              {t("Excluir conexão")}
+              <Trash size={16} aria-hidden />
             </button>
           </div>
         </div>

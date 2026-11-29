@@ -21,6 +21,7 @@ import {
   contextoParaJson,
   execucaoEsperando,
   execucaoParadaPorId,
+  fixarMidiaDoGatilho,
   gravarEstado,
   jaPassouPorFluxo,
   listarAtivosDaConta,
@@ -28,7 +29,8 @@ import {
   type ExecucaoParada,
   type NovoEstado,
 } from "./store";
-import type { Fluxo } from "./schema";
+import { MIDIA_PROXIMA, type Fluxo } from "./schema";
+import { atividadesDaRodada, type AtividadeDeFluxo, type FimDaRodada } from "./timeline";
 
 export interface EventoDeEntrada {
   organizationId: string;
@@ -75,6 +77,13 @@ export interface DepsDoDisparo {
   /** O contato VIVO, para retomar: o nome e as etiquetas de agora (a execução não os guarda). */
   contatoPorId(contactId: string): Promise<Omit<ContatoDoDisparo, "contactId">>;
   portas(args: ArgsDasPortas): PortasDoFluxo;
+  /**
+   * Deixa o rastro da rodada na timeline do contato e do negócio. Opcional: o teste do motor não precisa
+   * dela, e uma falha aqui NUNCA muda o resultado do fluxo (a timeline descreve o que já aconteceu).
+   */
+  registrarTimeline?(contactId: string, execucaoId: string, atividades: AtividadeDeFluxo[]): Promise<void>;
+  /** Quando a publicação foi ao ar (Graph). Só é chamada quando um gatilho espera "a próxima publicação". */
+  midiaPublicadaEm?(midiaId: string): Promise<Date | null>;
 }
 
 export type ResultadoDoDisparo = {
@@ -89,6 +98,8 @@ interface Extras {
   participanteId: string;
   comentarioId: string | null;
   ultimaMensagemEm: string | null;
+  /** O gatilho que abriu a execução: o relatório conta por gatilho. `null` nas execuções de antes disto. */
+  gatilhoId: string | null;
 }
 
 function extrasDoJson(j: unknown): Extras {
@@ -97,11 +108,12 @@ function extrasDoJson(j: unknown): Extras {
     participanteId: typeof o._participanteId === "string" ? o._participanteId : "",
     comentarioId: typeof o._comentarioId === "string" ? o._comentarioId : null,
     ultimaMensagemEm: typeof o._ultimaMensagemEm === "string" ? o._ultimaMensagemEm : null,
+    gatilhoId: typeof o._gatilhoId === "string" ? o._gatilhoId : null,
   };
 }
 
 function extrasParaJson(x: Extras): Record<string, unknown> {
-  return { _participanteId: x.participanteId, _comentarioId: x.comentarioId, _ultimaMensagemEm: x.ultimaMensagemEm };
+  return { _participanteId: x.participanteId, _comentarioId: x.comentarioId, _ultimaMensagemEm: x.ultimaMensagemEm, _gatilhoId: x.gatilhoId };
 }
 
 function eventoDoFluxo(e: EventoDeEntrada): EventoDoFluxo {
@@ -114,6 +126,27 @@ function eventoDoFluxo(e: EventoDeEntrada): EventoDoFluxo {
   };
 }
 
+/** Entrega à timeline o que a rodada fez. Nunca lança: a ficha descreve o fluxo, não o governa. */
+async function registrarRodada(
+  deps: DepsDoDisparo,
+  contactId: string,
+  execucaoId: string,
+  fluxo: Pick<Fluxo, "nome" | "nos">,
+  novos: EstadoDaExecucao["historico"],
+  inicio: boolean,
+  fim: FimDaRodada,
+  motivo?: string | null,
+): Promise<void> {
+  if (!deps.registrarTimeline) return;
+  const atividades = atividadesDaRodada({ fluxo, execucaoId, novos, inicio, fim, motivo });
+  if (atividades.length === 0) return;
+  try {
+    await deps.registrarTimeline(contactId, execucaoId, atividades);
+  } catch {
+    // A própria `registrarTimeline` já registra a falha; aqui só se garante que ela não sobe.
+  }
+}
+
 /** Roda o fluxo a partir do estado e grava onde ele parou, terminou ou falhou. */
 async function rodarEGravar(
   deps: DepsDoDisparo,
@@ -124,7 +157,9 @@ async function rodarEGravar(
   extras: Extras,
   entrada?: { porta: string },
   respostaPublica?: { gatilhoId: string; textos: string[] },
+  inicio = false,
 ): Promise<{ fim: "concluida" | "falhou" | "parada"; motivo?: string }> {
+  const jaTinha = estado.historico.length;
   const portas = deps.portas({
     execucaoId,
     contactId,
@@ -143,6 +178,7 @@ async function rodarEGravar(
         ? { esperaPor: "tempo", acordarEm: p.acordarEm }
         : { esperaPor: p.tipo === "esperar_resposta" ? "resposta" : "clique", acordarEm: p.ate };
     await gravarEstado(deps.db, deps.organizationId, execucaoId, { ...base, ...espera, estado: "esperando", noAtual: r.estado.noAtual });
+    await registrarRodada(deps, contactId, execucaoId, fluxo, r.estado.historico.slice(jaTinha), inicio, "parada");
     return { fim: "parada" };
   }
   await gravarEstado(deps.db, deps.organizationId, execucaoId, {
@@ -153,6 +189,7 @@ async function rodarEGravar(
     noAtual: r.fim === "concluida" ? null : r.estado.noAtual,
     motivo: r.motivo ?? null,
   });
+  await registrarRodada(deps, contactId, execucaoId, fluxo, r.estado.historico.slice(jaTinha), inicio, r.fim, r.motivo);
   return r.fim === "falhou" ? { fim: "falhou", motivo: r.motivo } : { fim: "concluida" };
 }
 
@@ -183,6 +220,8 @@ export async function retomarExecucao(
       contexto: (exec.contexto ?? {}) as Record<string, unknown>,
       motivo: "fluxo_desativado",
     });
+    // Fluxo apagado não tem nome para dizer; o rótulo neutro é honesto e a linha continua existindo.
+    await registrarRodada(deps, exec.contactId, exec.id, { nome: atual?.fluxo.nome ?? "removido", nos: [] }, [], false, "cancelada", "fluxo_desativado");
     return { acao: "retomada", execucao: exec.id, fim: "cancelada", motivo: "fluxo_desativado" };
   }
 
@@ -223,8 +262,27 @@ export async function dispararFluxos(deps: DepsDoDisparo, e: EventoDeEntrada): P
 
   const evento = eventoDoFluxo(e);
   const ativos = await listarAtivosDaConta(deps.db, org, e.contaId);
+  // "A próxima publicação" precisa saber QUANDO a publicação deste comentário foi ao ar; sem gatilho assim, nem pergunta.
+  const esperaProxima = e.tipo === "comentario" && e.midiaId && ativos.some((a) => a.fluxo.gatilhos.some((g) => g.midia === MIDIA_PROXIMA));
+  if (esperaProxima && deps.midiaPublicadaEm) {
+    try {
+      evento.midiaEm = await deps.midiaPublicadaEm(e.midiaId!);
+    } catch {
+      // Sem a data não dá para provar que a publicação é nova: o gatilho "próxima" não casa, e os outros seguem.
+      evento.midiaEm = null;
+    }
+  }
   const achou = primeiroFluxoQueCasa(ativos.map((a) => ({ fluxo: a.fluxo, id: a.id, versao: a.versao })), evento);
   if (!achou) return { acao: "nenhum_fluxo" };
+  const gatilhoQueCasou = achou.item.fluxo.gatilhos.find((g) => g.id === achou.gatilhoId);
+  if (gatilhoQueCasou?.midia === MIDIA_PROXIMA && e.midiaId) {
+    // A próxima chegou: dali em diante o gatilho vale só para ela. Falhar em fixar não impede esta execução.
+    try {
+      await fixarMidiaDoGatilho(deps.db, org, achou.item.id, achou.gatilhoId, e.midiaId);
+    } catch {
+      // O comentário seguinte tenta de novo.
+    }
+  }
 
   const c = await contatoDe();
   const primeiraVez = !(await jaPassouPorFluxo(deps.db, org, c.contactId));
@@ -242,6 +300,7 @@ export async function dispararFluxos(deps: DepsDoDisparo, e: EventoDeEntrada): P
     comentarioId: e.comentarioId,
     // Comentário não abre a janela de DM (só a resposta privada, que é a exceção); DM e Story respondida abrem.
     ultimaMensagemEm: e.tipo === "comentario" ? null : e.enviadoEm.toISOString(),
+    gatilhoId: achou.gatilhoId,
   };
   const noInicial = primeiroNo(achou.item.fluxo, achou.gatilhoId);
   const aberta = await abrirExecucao(deps.db, org, {
@@ -260,6 +319,6 @@ export async function dispararFluxos(deps: DepsDoDisparo, e: EventoDeEntrada): P
   const gatilho = achou.item.fluxo.gatilhos.find((g) => g.id === achou.gatilhoId);
   const respostaPublica =
     e.tipo === "comentario" && gatilho && gatilho.resposta_publica.length > 0 ? { gatilhoId: gatilho.id, textos: gatilho.resposta_publica } : undefined;
-  const r = await rodarEGravar(deps, achou.item.fluxo, aberta.id, c.contactId, estado, extras, undefined, respostaPublica);
+  const r = await rodarEGravar(deps, achou.item.fluxo, aberta.id, c.contactId, estado, extras, undefined, respostaPublica, true);
   return { acao: "iniciada", execucao: aberta.id, ...r };
 }

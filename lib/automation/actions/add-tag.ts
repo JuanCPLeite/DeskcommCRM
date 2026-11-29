@@ -63,6 +63,7 @@
  */
 import { originFromAutomationEvent } from "@/lib/atendimento/origem-automacao";
 import { registerAction } from "@/lib/automation/actions";
+import { registrarAtividadeDoContato } from "@/lib/leads/atividade-do-contato";
 import { etiquetasGoogleAds } from "@/lib/automation/etiquetas-google-ads";
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
 
@@ -175,6 +176,21 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
 
   const metadata: Record<string, unknown> = {};
   if (ctx.ruleId) metadata.caused_by_rule = ctx.ruleId;
+  // Etiqueta do CONTATO por regra deixa rastro na ficha ("Automação"); a do card já aparece como edição do negócio.
+  if (target.table === "contacts") {
+    for (const tag of added) {
+      await registrarAtividadeDoContato(ctx.admin, {
+        organizationId: ctx.organizationId,
+        contactId: target.id,
+        type: "tag_added",
+        reason: `Etiqueta "${tag}" adicionada por uma regra`,
+        sourceModule: "automation",
+        sourceId: ctx.ruleId ?? null,
+        ator: { tipo: "automacao" },
+        payload: { etiqueta: tag },
+      });
+    }
+  }
   await ctx.admin.rpc("emit_event", {
     p_event_type: target.event,
     p_entity_kind: target.kind,

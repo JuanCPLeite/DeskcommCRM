@@ -37,9 +37,37 @@ export interface PassoDoCaminho {
 }
 
 export interface ContadorDoNo {
+  /** Todo mundo que tocou o gatilho ou node, esteja em qual situação estiver. */
+  entraram: number;
   passaram: number;
   esperando: number;
   falhas: number;
+}
+
+export interface PessoaDoRelatorio {
+  contact_id: string;
+  nome: string | null;
+  usuario: string | null;
+  /** Quantas vezes passou por ali (execuções distintas). */
+  vezes: number;
+  ultima_em: string | null;
+  estado: string;
+  motivo: string | null;
+  execucao_id: string;
+}
+
+export interface FichaDaPessoa {
+  contato: Record<string, unknown>;
+  execucoes: {
+    id: string;
+    estado: ExecucaoDoFluxo["estado"];
+    no_atual: string | null;
+    motivo: string | null;
+    historico: PassoDoCaminho[];
+    variaveis: Record<string, unknown>;
+    iniciada_em: string | null;
+    atualizada_em: string | null;
+  }[];
 }
 
 export interface ExecucaoDoFluxo {
@@ -156,8 +184,31 @@ export function useContasDoFluxo() {
 export function useContadores(id: string) {
   return useQuery({
     queryKey: ["fluxo", id, "contadores"],
-    queryFn: async () => (await apiClient.get<{ data: { contadores: Record<string, ContadorDoNo> } }>(`/api/v1/fluxos/${id}/contadores`)).data.contadores,
+    queryFn: async () => (await apiClient.get<{ data: { contadores: Record<string, ContadorDoNo>; truncado: boolean } }>(`/api/v1/fluxos/${id}/contadores`)).data,
     refetchInterval: 5000,
+  });
+}
+
+/** Quem passou por um gatilho ou node (`*` = todos os gatilhos juntos), a mesma conta dos números do canvas. */
+export function usePessoasDoNo(id: string, no: string, aba: string, busca: string) {
+  return useQuery({
+    queryKey: ["fluxo", id, "pessoas", no, aba, busca],
+    queryFn: async () => {
+      const qs = new URLSearchParams({ no, aba });
+      if (busca.trim()) qs.set("q", busca.trim());
+      return (await apiClient.get<{ data: { pessoas: PessoaDoRelatorio[]; total: number; truncado: boolean } }>(`/api/v1/fluxos/${id}/pessoas?${qs.toString()}`)).data;
+    },
+    refetchInterval: 5000,
+    placeholderData: (anterior) => anterior,
+  });
+}
+
+/** A ficha de quem passou: todos os campos do contato e cada passagem dele por este fluxo. */
+export function useFichaDaPessoa(id: string, contactId: string | null) {
+  return useQuery({
+    queryKey: ["fluxo", id, "ficha", contactId],
+    enabled: Boolean(contactId),
+    queryFn: async () => (await apiClient.get<{ data: FichaDaPessoa }>(`/api/v1/fluxos/${id}/pessoas/${contactId}`)).data,
   });
 }
 
@@ -168,5 +219,25 @@ export function useReiniciarExecucao(id: string) {
     mutationFn: async (execucaoId: string) => apiClient.post(`/api/v1/fluxos/${id}/execucoes/${execucaoId}/reiniciar`, {}),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["fluxo", id] }),
     onError: showApiError,
+  });
+}
+
+export interface MidiaDaConta {
+  id: string;
+  legenda: string | null;
+  produto: string | null;
+  link: string | null;
+  miniatura: string | null;
+  publicadaEm: string | null;
+  comentarios: number | null;
+}
+
+/** As publicações e Reels mais recentes de uma conta, para o gatilho escolher em qual vale. */
+export function useMidiasDaConta(igId: string | null) {
+  return useQuery({
+    queryKey: ["fluxos", "midias", igId],
+    enabled: Boolean(igId),
+    queryFn: async () => (await apiClient.get<{ data: { midias: MidiaDaConta[] } }>(`/api/v1/fluxos/contas/${igId}/midias`)).data.midias,
+    staleTime: 60_000,
   });
 }

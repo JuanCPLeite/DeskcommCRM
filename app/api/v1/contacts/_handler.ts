@@ -33,6 +33,7 @@ import { camposCpfParaGravar, hashCpf } from "@/lib/contacts/cpf";
 import type { Contact } from "@/lib/types/contacts";
 import { abrirConversaDoContatoNovo, type PortaDaCriacao } from "@/lib/contacts/conversa-ao-criar";
 import { emitLeadActivity } from "@/lib/leads/activity-emitter";
+import { registrarAtividadeDoContato } from "@/lib/leads/atividade-do-contato";
 import { listaLegivel } from "@/lib/leads/activity-vocabulary";
 import { registraFalhaDeAtividade } from "@/lib/leads/activity-write-failure";
 import { atribuirConversaDoCadastroAoCriador } from "@/lib/contacts/conversa-do-criador";
@@ -1127,6 +1128,22 @@ export async function patchContactHandler(
   if (input.tags !== undefined) {
     const prevTags: string[] = (existing as { tags?: string[] }).tags ?? [];
     const addedTags = input.tags.filter((t) => !prevTags.includes(t));
+    const removedTags = prevTags.filter((t) => !input.tags!.includes(t));
+    // O rastro na ficha: quem pôs ou tirou cada etiqueta. Nunca derruba o PATCH (a função não lança).
+    for (const [tags, tipo, verbo] of [[addedTags, "tag_added", "adicionada"], [removedTags, "tag_removed", "removida"]] as const) {
+      for (const tag of tags) {
+        await registrarAtividadeDoContato(createAdminClient(), {
+          organizationId: contact.organization_id,
+          contactId: contact.id,
+          type: tipo,
+          reason: `Etiqueta "${tag}" ${verbo}`,
+          sourceModule: "contacts",
+          sourceId: contact.id,
+          ator: a.actorUserId ? { tipo: "pessoa", userId: a.actorUserId } : { tipo: "automacao" },
+          payload: { etiqueta: tag },
+        });
+      }
+    }
     if (addedTags.length) {
       await createAdminClient()
         .rpc("emit_event", {

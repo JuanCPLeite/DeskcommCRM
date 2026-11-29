@@ -2,7 +2,7 @@
  * O que depende do GRAFO INTEIRO e por isso só é cobrado na publicação (o rascunho pode estar pela metade).
  * Devolve frases para a tela mostrar; lista vazia = pode publicar.
  */
-import { destinoDoGatilho, portasDoNo, type Fluxo, type Gatilho, type NoDoFluxo } from "./schema";
+import { destinoDoGatilho, MIDIA_PROXIMA, portasDoNo, type Fluxo, type Gatilho, type NoDoFluxo } from "./schema";
 
 export function validarGrafo(f: Fluxo): string[] {
   const problemas: string[] = [];
@@ -13,6 +13,10 @@ export function validarGrafo(f: Fluxo): string[] {
     donos.set(x.id, x);
   }
   for (const id of repetidos) problemas.push(`o id "${id}" está repetido (gatilhos e nós dividem o mesmo espaço de ids)`);
+
+  for (const g of f.gatilhos) {
+    if (g.midia === MIDIA_PROXIMA && !g.proxima_a_partir_de) problemas.push(`o gatilho "${g.id}" espera a próxima publicação, mas não tem a data a partir da qual ela vale`);
+  }
 
   const vistas = new Set<string>();
   for (const l of f.ligacoes) {

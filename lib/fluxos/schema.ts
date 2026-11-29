@@ -10,6 +10,9 @@ import { z } from "zod";
 
 export const VERSAO_DO_FORMATO = 1;
 
+/** O valor de `gatilho.midia` que quer dizer "a próxima publicação" (ainda sem id). */
+export const MIDIA_PROXIMA = "proxima";
+
 /** De onde veio o evento. É a variável `origem` que as condições e os textos enxergam. */
 export const ORIGENS = [
   "comentario_post",
@@ -42,8 +45,14 @@ export const gatilhoSchema = z
     palavras: z.array(palavra).max(30).default([]),
     /** `contem`: a palavra aparece INTEIRA no texto. `exata`: o texto todo é a palavra. `qualquer`: toda mensagem. */
     modo: z.enum(["contem", "exata", "qualquer"]).default("contem"),
-    /** Só neste post, Reel, Story ou Live (o id da mídia). Vazio = em todos. */
+    /**
+     * Só neste post, Reel, Story ou Live (o id da mídia). Vazio = em todos. `proxima` = SÓ a próxima publicação
+     * (a primeira publicada depois de `proxima_a_partir_de`): no primeiro comentário nela, o gatilho se fixa
+     * no id dela e deixa de ser "próxima".
+     */
     midia: z.string().trim().max(60).nullish(),
+    /** Quando "a próxima publicação" foi escolhida: só vale mídia publicada a partir deste instante. */
+    proxima_a_partir_de: z.string().datetime().nullish(),
     /** Só nesta conta conectada (`social_account_id`). Vazio = em todas as contas da organização. */
     conta: z.string().trim().max(60).nullish(),
     /**

@@ -45,6 +45,7 @@
  * etiqueta não é cortada, e a chave inteira basta.
  */
 import { registerAction } from "@/lib/automation/actions";
+import { registrarAtividadeDoContato } from "@/lib/leads/atividade-do-contato";
 import { normalizarTags } from "@/lib/contacts/tag-normalizada";
 import type { ActionCtx, ActionResultDetail } from "@/lib/automation/types";
 
@@ -109,6 +110,20 @@ async function execute(ctx: ActionCtx, config: Record<string, unknown>): Promise
   if (target.foto) target.foto.tags = lista(retorno.tags);
   const removed = lista(retorno.removidas);
   const rastro = { removed, alvo: target.table, alvo_id: target.id };
+  if (target.table === "contacts") {
+    for (const tag of removed) {
+      await registrarAtividadeDoContato(ctx.admin, {
+        organizationId: ctx.organizationId,
+        contactId: target.id,
+        type: "tag_removed",
+        reason: `Etiqueta "${tag}" removida por uma regra`,
+        sourceModule: "automation",
+        sourceId: ctx.ruleId ?? null,
+        ator: { tipo: "automacao" },
+        payload: { etiqueta: tag },
+      });
+    }
+  }
   return {
     type: "remove_tag",
     status: "success",

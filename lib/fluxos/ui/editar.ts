@@ -229,7 +229,8 @@ export function alturaEstimada(no: Gatilho | NoDoFluxo): number {
     corpo += no.conteudos.length * 52 + no.conteudos.reduce((s, c) => s + c.botoes.length * 30, 0) + 18;
   }
   if (!ehGatilho(no) && no.tipo === "responder_comentario") corpo += 36;
-  return 44 + corpo + portas * 32 + 24;
+  // +40: a faixa de números (entraram, sucessos, esperando, erros) que todo cartão mostra.
+  return 44 + corpo + portas * 32 + 24 + 40;
 }
 
 /**
@@ -239,43 +240,72 @@ export function alturaEstimada(no: Gatilho | NoDoFluxo): number {
  */
 export function organizar(f: Fluxo): Fluxo {
   // Só o primeiro gatilho é node na tela: os outros vivem dentro dele.
+  const raiz = f.gatilhos[0]?.id;
   const todos: (Gatilho | NoDoFluxo)[] = [...f.gatilhos.slice(0, 1), ...f.nos];
   const porId = new Map(todos.map((x) => [x.id, x]));
+  const ligacoes = f.ligacoes.filter((l) => l.para !== null && porId.has(l.de) && porId.has(l.para!));
 
-  // Profundidade: busca em largura a partir dos gatilhos (um ciclo não a faz girar: cada nó entra uma vez).
-  const profundidade = new Map<string, number>();
-  const fila: string[] = f.gatilhos.slice(0, 1).map((g) => g.id);
-  fila.forEach((id) => profundidade.set(id, 0));
-  while (fila.length > 0) {
-    const atual = fila.shift()!;
-    for (const l of f.ligacoes) {
-      if (l.de === atual && l.para && !profundidade.has(l.para)) {
-        profundidade.set(l.para, profundidade.get(atual)! + 1);
-        fila.push(l.para);
-      }
+  // A ordem das saídas de um nó é a ordem em que ele as mostra, com a de ERRO por último: o caminho principal
+  // fica em cima e o desvio de erro embaixo, nunca o contrário.
+  const rankDaPorta = (de: string, porta: string): number => {
+    if (porta === "erro") return 1e6;
+    const no = porId.get(de);
+    const i = no ? portasDoNo(no).filter((x) => x !== "erro").indexOf(porta) : 0;
+    return i < 0 ? 0 : i;
+  };
+
+  // Ligações que VOLTAM (fecham um ciclo) não decidem coluna nenhuma: senão o laço empurraria o início para a direita.
+  const saem = new Map<string, { para: string; porta: string }[]>();
+  for (const l of ligacoes) saem.set(l.de, [...(saem.get(l.de) ?? []), { para: l.para!, porta: l.porta }]);
+  const voltas = new Set<string>();
+  const estado = new Map<string, 1 | 2>();
+  const visitar = (id: string) => {
+    estado.set(id, 1);
+    for (const e of saem.get(id) ?? []) {
+      if (estado.get(e.para) === 1) voltas.add(`${id}>${e.para}>${e.porta}`);
+      else if (!estado.has(e.para)) visitar(e.para);
     }
-  }
+    estado.set(id, 2);
+  };
+  if (raiz) visitar(raiz);
+  const ehVolta = (de: string, para: string, porta: string) => voltas.has(`${de}>${para}>${porta}`);
+
+  // Profundidade = o CAMINHO MAIS LONGO até o nó: quem junta dois caminhos fica depois do mais comprido deles,
+  // e toda seta vai da esquerda para a direita (a busca em largura deixava a junção antes de um dos pais).
+  const profundidade = new Map<string, number>();
+  const memo = (id: string): number => {
+    const ja = profundidade.get(id);
+    if (ja !== undefined) return ja;
+    profundidade.set(id, 0); // trava ciclos que não passam pela raiz
+    const pais = ligacoes.filter((l) => l.para === id && !ehVolta(l.de, id, l.porta) && (l.de === raiz || estado.has(l.de)));
+    const d = pais.length === 0 ? 0 : Math.max(...pais.map((l) => memo(l.de) + 1));
+    profundidade.set(id, d);
+    return d;
+  };
+  for (const x of todos) if (estado.has(x.id)) memo(x.id);
   // Quem ninguém alcança vai para uma coluna depois da última, para ficar visível em vez de escondido.
   const ultima = Math.max(0, ...profundidade.values());
-  for (const x of todos) if (!profundidade.has(x.id)) profundidade.set(x.id, ultima + 1);
+  for (const x of todos) if (!estado.has(x.id)) profundidade.set(x.id, ultima + 1);
 
   const colunas = new Map<number, string[]>();
   for (const x of todos) colunas.set(profundidade.get(x.id)!, [...(colunas.get(profundidade.get(x.id)!) ?? []), x.id]);
 
   const topo = new Map<string, number>();
-  const layout: Record<string, Posicao> = {};
   const ESPACO = 36;
-  for (const coluna of [...colunas.keys()].sort((a, b) => a - b)) {
+  /** Quanto abaixo do topo do pai nasce o filho de cada saída: o cabeçalho e as saídas anteriores. */
+  const DESCE_POR_SAIDA = 110;
+  for (const coluna of [...colunas.keys()].sort((x, y) => x - y)) {
     const ids = colunas.get(coluna)!;
-    // O topo que cada um "quer": o topo médio dos pais (que já foram colocados), então uma corrente fica
-    // alinhada pelo alto; sem pai, a ordem de aparição.
     const desejado = new Map<string, number>();
+    const rank = new Map<string, number>();
     ids.forEach((id, i) => {
-      const pais = f.ligacoes.filter((l) => l.para === id && topo.has(l.de) && profundidade.get(l.de)! < coluna).map((l) => l.de);
-      const topos = pais.map((p) => topo.get(p)!);
-      desejado.set(id, topos.length > 0 ? topos.reduce((s, c) => s + c, 0) / topos.length : i * 1e-3);
+      const entradas = ligacoes.filter((l) => l.para === id && !ehVolta(l.de, id, l.porta) && topo.has(l.de) && profundidade.get(l.de)! < coluna);
+      const alvos = entradas.map((l) => topo.get(l.de)! + Math.min(rankDaPorta(l.de, l.porta), 8) * DESCE_POR_SAIDA);
+      desejado.set(id, alvos.length > 0 ? alvos.reduce((acc, c) => acc + c, 0) / alvos.length : i * 1e-3);
+      rank.set(id, entradas.length > 0 ? Math.min(...entradas.map((l) => rankDaPorta(l.de, l.porta))) : 0);
     });
-    const ordem = [...ids].sort((a, b) => desejado.get(a)! - desejado.get(b)!);
+    // Pela altura que o pai pede e, no empate, pela ordem das saídas do pai: "sim" antes de "não", erro por último.
+    const ordem = [...ids].sort((x, y) => desejado.get(x)! - desejado.get(y)! || rank.get(x)! - rank.get(y)!);
     let proximoLivre = -Infinity;
     for (const id of ordem) {
       const h = alturaEstimada(porId.get(id)!);
@@ -286,6 +316,14 @@ export function organizar(f: Fluxo): Fluxo {
   }
   // Normaliza: o cartão mais alto da tela fica em y = 0, e cada coluna tem x fixo.
   const menor = Math.min(...topo.values());
+  const layout: Record<string, Posicao> = {};
   for (const x of todos) layout[x.id] = { x: profundidade.get(x.id)! * LARGURA_DA_COLUNA, y: Math.round(topo.get(x.id)! - menor) };
   return { ...f, layout };
+}
+
+/** Um passo SOLTO, sem ligação nenhuma: o que o botão "Adicionar" do canvas cria, no ponto pedido (coordenadas do canvas). */
+export function adicionarPassoSolto(f: Fluxo, tipo: TipoDeNo, em: Posicao): { fluxo: Fluxo; id: string } {
+  const id = proximoId(f, "n");
+  const fluxo: Fluxo = { ...f, nos: [...f.nos, novoNo(tipo, id)], layout: { ...posicoes(f), ...(f.layout ?? {}), [id]: { x: Math.round(em.x), y: Math.round(em.y) } } };
+  return { fluxo, id };
 }

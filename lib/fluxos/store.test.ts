@@ -5,7 +5,6 @@ import {
   abrirExecucao,
   arquivar,
   assumirExecucao,
-  contarPorNo,
   reabrirParaRepetir,
   listarExecucoes,
   encerrarTravadas,
@@ -280,23 +279,6 @@ describe("encerrarTravadas (a execução que caiu no meio não fica 'rodando' pa
     expect(linhas.find((l) => l.id === velha.id)).toMatchObject({ estado: "falhou", motivo: "interrompida" });
     expect(linhas.find((l) => l.id === nova.id)!.estado).toBe("rodando");
     expect(linhas.find((l) => l.id === espera.id)!.estado).toBe("esperando");
-  });
-});
-
-describe("contarPorNo (o contador de cada node)", () => {
-  const h = (no: string, estado: "feito" | "falhou" | "esperando") => ({ no, tipo: "etiquetar" as const, estado, em: "x" });
-  it("conta quem passou (feito), quem falhou e quem está parado ali agora", () => {
-    const c = contarPorNo([
-      { estado: "concluida", noAtual: null, historico: [h("n1", "feito"), h("n2", "feito")] },
-      { estado: "falhou", noAtual: "n2", historico: [h("n1", "feito"), h("n2", "falhou")] },
-      { estado: "esperando", noAtual: "n3", historico: [h("n1", "feito"), h("n3", "esperando")] },
-    ]);
-    expect(c.n1).toEqual({ passaram: 3, esperando: 0, falhas: 0 });
-    expect(c.n2).toEqual({ passaram: 1, esperando: 0, falhas: 1 });
-    expect(c.n3).toEqual({ passaram: 0, esperando: 1, falhas: 0 });
-  });
-  it("histórico que não é lista (linha antiga) não quebra", () => {
-    expect(contarPorNo([{ estado: "concluida", noAtual: null, historico: null as never }])).toEqual({});
   });
 });
 

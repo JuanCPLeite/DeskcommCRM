@@ -12,6 +12,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { lerFluxo, type Fluxo } from "./schema";
 import { validarGrafo } from "./validar";
 import type { PassoDoHistorico } from "./executor";
+import { contarPorNo, type ContadorDoNo, type ExecucaoLida } from "./relatorio";
 import type { ContextoDoFluxo } from "./variaveis";
 
 export interface LinhaDeFluxo {
@@ -417,47 +418,78 @@ export async function encerrarTravadas(db: SupabaseClient, agora: Date, minutos:
   return ((data as unknown[] | null) ?? []).length;
 }
 
-export interface ContadorDoNo {
-  passaram: number;
-  esperando: number;
-  falhas: number;
-}
+/** O tamanho do que o relatório lê: acima disto o número vira "pelo menos" (`truncado`), nunca um número errado calado. */
+export const TETO_DE_EXECUCOES_NO_RELATORIO = 50_000;
+const PAGINA_DO_RELATORIO = 1000;
 
 /**
- * Os contadores de cada node a partir das execuções: quantas passaram por ele (passo `feito` no histórico),
- * quantas falharam ali e quantas estão PARADAS nele agora. Puro: o que lê o banco é `contadoresDoFluxo`.
+ * TODAS as execuções de um fluxo (até o teto), da mais nova para a mais antiga, em páginas: o contador e a lista
+ * de pessoas leem daqui, e por isso mostram o REAL e não as últimas 500.
  */
-export function contarPorNo(execucoes: { estado: string; noAtual: string | null; historico: PassoDoHistorico[] }[]): Record<string, ContadorDoNo> {
-  const saida: Record<string, ContadorDoNo> = {};
-  const de = (no: string) => (saida[no] ??= { passaram: 0, esperando: 0, falhas: 0 });
-  for (const e of execucoes) {
-    if (!Array.isArray(e.historico)) continue;
-    for (const p of e.historico) {
-      if (p.estado === "feito") de(p.no).passaram += 1;
-      else if (p.estado === "falhou") de(p.no).falhas += 1;
+export async function lerExecucoesDoFluxo(db: SupabaseClient, org: string, fluxoId: string): Promise<{ execucoes: ExecucaoLida[]; truncado: boolean }> {
+  const execucoes: ExecucaoLida[] = [];
+  for (let de = 0; de < TETO_DE_EXECUCOES_NO_RELATORIO; de += PAGINA_DO_RELATORIO) {
+    const { data, error } = await db
+      .from("fluxo_execucoes")
+      .select("id, contact_id, estado, no_atual, motivo, historico, contexto, created_at, updated_at")
+      .eq("organization_id", org)
+      .eq("fluxo_id", fluxoId)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(de, de + PAGINA_DO_RELATORIO - 1);
+    if (error) throw falha("Não foi possível ler as execuções", error);
+    const linhas = (data ?? []) as Record<string, unknown>[];
+    for (const r of linhas) {
+      execucoes.push({
+        id: r.id as string,
+        contactId: r.contact_id as string,
+        estado: r.estado as string,
+        noAtual: (r.no_atual as string | null) ?? null,
+        motivo: (r.motivo as string | null) ?? null,
+        historico: Array.isArray(r.historico) ? (r.historico as PassoDoHistorico[]) : [],
+        contexto: r.contexto && typeof r.contexto === "object" ? (r.contexto as Record<string, unknown>) : null,
+        criadaEm: (r.created_at as string | null) ?? null,
+        atualizadaEm: (r.updated_at as string | null) ?? null,
+      });
     }
-    if (e.estado === "esperando" && e.noAtual) de(e.noAtual).esperando += 1;
+    if (linhas.length < PAGINA_DO_RELATORIO) return { execucoes, truncado: false };
   }
-  return saida;
+  return { execucoes, truncado: true };
 }
 
-/** Os contadores de um fluxo, sobre as 500 execuções mais recentes. */
-export async function contadoresDoFluxo(db: SupabaseClient, org: string, fluxoId: string): Promise<Record<string, ContadorDoNo>> {
+/** As passagens de UMA pessoa por UM fluxo, da mais nova para a mais antiga: a ficha dela mostra cada uma. */
+export async function listarExecucoesDoContato(db: SupabaseClient, org: string, fluxoId: string, contactId: string, limite: number): Promise<ExecucaoLida[]> {
   const { data, error } = await db
     .from("fluxo_execucoes")
-    .select("estado, no_atual, historico")
+    .select("id, contact_id, estado, no_atual, motivo, historico, contexto, created_at, updated_at")
     .eq("organization_id", org)
     .eq("fluxo_id", fluxoId)
+    .eq("contact_id", contactId)
     .order("created_at", { ascending: false })
-    .limit(500);
-  if (error) throw falha("Não foi possível contar as execuções", error);
-  return contarPorNo(
-    ((data ?? []) as Record<string, unknown>[]).map((r) => ({
-      estado: r.estado as string,
-      noAtual: (r.no_atual as string | null) ?? null,
-      historico: r.historico as PassoDoHistorico[],
-    })),
-  );
+    .limit(limite);
+  if (error) throw falha("Não foi possível ler as execuções do contato", error);
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+    id: r.id as string,
+    contactId: r.contact_id as string,
+    estado: r.estado as string,
+    noAtual: (r.no_atual as string | null) ?? null,
+    motivo: (r.motivo as string | null) ?? null,
+    historico: Array.isArray(r.historico) ? (r.historico as PassoDoHistorico[]) : [],
+    contexto: r.contexto && typeof r.contexto === "object" ? (r.contexto as Record<string, unknown>) : null,
+    criadaEm: (r.created_at as string | null) ?? null,
+    atualizadaEm: (r.updated_at as string | null) ?? null,
+  }));
+}
+
+/** Os contadores de cada node e de cada gatilho de um fluxo, sobre todas as execuções. */
+export async function contadoresDoFluxo(
+  db: SupabaseClient,
+  org: string,
+  fluxoId: string,
+  gatilhoIds: readonly string[],
+): Promise<{ contadores: Record<string, ContadorDoNo>; truncado: boolean }> {
+  const { execucoes, truncado } = await lerExecucoesDoFluxo(db, org, fluxoId);
+  return { contadores: contarPorNo(execucoes, gatilhoIds), truncado };
 }
 
 /**
@@ -476,4 +508,27 @@ export async function reabrirParaRepetir(db: SupabaseClient, org: string, fluxoI
   if (error) throw falha("Não foi possível reabrir a execução", error);
   const linha = ((data as Record<string, unknown>[] | null) ?? [])[0];
   return linha ? paraExecucao(linha) : null;
+}
+
+/**
+ * "A próxima publicação" chegou: o gatilho passa a valer SÓ para ela. Troca `midia: "proxima"` pelo id nos dois
+ * lugares em que o gatilho mora (o rascunho que a tela edita e o publicado que o motor roda) e apaga a data.
+ * Só mexe em gatilho que AINDA é "proxima": duas entregas do mesmo comentário não se atropelam.
+ */
+export async function fixarMidiaDoGatilho(db: SupabaseClient, org: string, fluxoId: string, gatilhoId: string, midiaId: string): Promise<void> {
+  const { data, error } = await db.from("fluxos").select("rascunho, publicado").eq("organization_id", org).eq("id", fluxoId).maybeSingle();
+  if (error) throw falha("Não foi possível ler o fluxo", error);
+  if (!data) return;
+  const fixar = (fonte: unknown): unknown => {
+    const f = fonte as { gatilhos?: Record<string, unknown>[] } | null;
+    if (!f || !Array.isArray(f.gatilhos)) return fonte;
+    return { ...f, gatilhos: f.gatilhos.map((g) => (g.id === gatilhoId && g.midia === "proxima" ? { ...g, midia: midiaId, proxima_a_partir_de: null } : g)) };
+  };
+  const linha = data as { rascunho: unknown; publicado: unknown };
+  const { error: erro } = await db
+    .from("fluxos")
+    .update({ rascunho: fixar(linha.rascunho), publicado: linha.publicado ? fixar(linha.publicado) : linha.publicado })
+    .eq("organization_id", org)
+    .eq("id", fluxoId);
+  if (erro) throw falha("Não foi possível fixar a publicação do gatilho", erro);
 }

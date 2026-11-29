@@ -16,6 +16,7 @@ import { Plus, Trash, X } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 import { PreviewDeCelular } from "./PreviewDeCelular";
+import { SeletorDeMidia } from "./SeletorDeMidia";
 import { ROTULO_DA_ORIGEM, ROTULO_DO_GATILHO, VISUAL } from "./visual";
 
 const selectClasse = "h-9 rounded-md border border-border bg-surface px-2 text-sm font-medium text-accent";
@@ -196,8 +197,9 @@ function PainelDoGatilho({ g, contas, onChange }: { g: Gatilho; contas: ContaDoF
         </select>
       </Rotulo>
       {(g.tipo === "comentario" || g.tipo === "live") && <RespostaPublica g={g} onChange={onChange} />}
-      {(g.tipo === "comentario" || g.tipo === "live" || g.tipo === "resposta_story") && (
-        <Rotulo texto={t("Só neste post, Reel ou Story (opcional — deixe vazio para valer em todos)")}>
+      {(g.tipo === "comentario" || g.tipo === "live") && <SeletorDeMidia g={g} contas={contas} onChange={onChange} />}
+      {g.tipo === "resposta_story" && (
+        <Rotulo texto={t("Só neste Story (opcional — deixe vazio para valer em todos)")}>
           <Input
             value={g.midia ?? ""}
             maxLength={60}

@@ -382,3 +382,45 @@ describe("tentar de novo (repetir o nó que falhou)", () => {
     expect(c.chamadas).toEqual(["etiqueta:adicionar:segundo"]);
   });
 });
+
+describe("a timeline do contato recebe o rastro do fluxo", () => {
+  function comTimeline() {
+    const c = cenario();
+    const linhas: { contactId: string; execucaoId: string; tipos: string[]; razoes: string[] }[] = [];
+    c.deps.registrarTimeline = async (contactId, execucaoId, atividades) => {
+      linhas.push({ contactId, execucaoId, tipos: atividades.map((a) => a.type), razoes: atividades.map((a) => a.reason) });
+    };
+    return { c, linhas };
+  }
+
+  it("a primeira rodada deixa 'entrou' e as duas ações; o clique deixa a etiqueta e o fim", async () => {
+    const { c, linhas } = comTimeline();
+    await c.preparar();
+    await dispararFluxos(c.deps, comentario());
+    expect(linhas[0]).toMatchObject({ contactId: "contato-pessoa-1", tipos: ["flow_started", "flow_action", "flow_action"] });
+
+    const execId = c.b.tabelas.fluxo_execucoes![0]!.id as string;
+    await dispararFluxos(c.deps, { ...comentario(), tipo: "postback", texto: "Quero", comentarioId: null, midiaId: null, produto: null, mid: "pb-1", payload: `fluxo:${execId}:b1` });
+    expect(linhas[1]!.tipos).toEqual(["tag_added", "flow_finished"]);
+    expect(linhas[1]!.razoes[0]).toBe('Etiqueta "quer-molde" adicionada pelo fluxo "Molde"');
+  });
+
+  it("o mesmo comentário entregue duas vezes não repete a linha", async () => {
+    const { c, linhas } = comTimeline();
+    await c.preparar();
+    await dispararFluxos(c.deps, comentario());
+    await dispararFluxos(c.deps, comentario());
+    expect(linhas).toHaveLength(1);
+  });
+
+  it("a timeline quebrada não muda o resultado do fluxo", async () => {
+    const c = cenario();
+    c.deps.registrarTimeline = async () => {
+      throw new Error("banco fora");
+    };
+    await c.preparar();
+    const r = await dispararFluxos(c.deps, comentario());
+    expect(r.acao).toBe("iniciada");
+    expect(c.chamadas).toHaveLength(2);
+  });
+});

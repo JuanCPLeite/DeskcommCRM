@@ -22,7 +22,7 @@ beforeEach(() => {
       { id: "s2", organization_id: "org-A", provider: "meta_social", social_account_id: "ig-2", display_name: "Instagram · outra", archived_at: null, created_at: "2026-01-02" },
       { id: "s3", organization_id: "org-A", provider: "meta_social", social_account_id: "ig-3", display_name: "Instagram · velha", archived_at: "2026-02-01", created_at: "2026-01-03" },
       { id: "s4", organization_id: "org-B", provider: "meta_social", social_account_id: "ig-9", display_name: "Instagram · alheia", archived_at: null, created_at: "2026-01-04" },
-      { id: "s5", organization_id: "org-A", provider: "waha", social_account_id: null, display_name: "WhatsApp", archived_at: null, created_at: "2026-01-05" },
+      { id: "s5", organization_id: "org-A", provider: "outro_canal", social_account_id: null, display_name: "WhatsApp", archived_at: null, created_at: "2026-01-05" },
     ],
   });
 });

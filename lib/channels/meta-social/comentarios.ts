@@ -191,3 +191,53 @@ export async function enviarMensagem(
 export async function responderPorDm(conta: ContaDaMeta, comentarioId: string, texto: string) {
   return enviarMensagem(conta, { comment_id: comentarioId }, { texto, botoes: [] });
 }
+
+/** Uma publicação da conta, como o seletor do gatilho a mostra. */
+export interface MidiaDaConta {
+  id: string;
+  legenda: string | null;
+  /** `REELS`, `FEED`, `STORY`, `AD`… como a Meta devolveu. */
+  produto: string | null;
+  link: string | null;
+  miniatura: string | null;
+  publicadaEm: string | null;
+  comentarios: number | null;
+}
+
+interface MidiaCompletaDaGraph {
+  id: string;
+  caption?: string;
+  media_type?: string;
+  media_product_type?: string;
+  permalink?: string;
+  thumbnail_url?: string;
+  media_url?: string;
+  timestamp?: string;
+  comments_count?: number;
+}
+
+/** As publicações e Reels mais recentes da conta, do mais novo para o mais antigo (o que o gatilho pode escolher). */
+export async function listarMidias(conta: ContaDaMeta, limite = 24): Promise<MidiaDaConta[]> {
+  const q = new URLSearchParams({
+    fields: "id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,comments_count",
+    limit: String(Math.min(Math.max(limite, 1), 50)),
+  });
+  const corpo = (await chamar(conta, `${encodeURIComponent(conta.igId)}/media?${q.toString()}`)) as { data?: MidiaCompletaDaGraph[] };
+  return (corpo.data ?? []).map((m) => ({
+    id: m.id,
+    legenda: m.caption ?? null,
+    produto: m.media_product_type ?? null,
+    link: m.permalink ?? null,
+    // Vídeo e Reel têm `thumbnail_url`; foto só tem `media_url`.
+    miniatura: m.thumbnail_url ?? (m.media_type === "VIDEO" ? null : (m.media_url ?? null)),
+    publicadaEm: m.timestamp ?? null,
+    comentarios: typeof m.comments_count === "number" ? m.comments_count : null,
+  }));
+}
+
+/** Quando a publicação foi ao ar, ou `null` se a Meta não disser. É o que decide se o comentário é de uma publicação NOVA. */
+export async function midiaPublicadaEm(conta: ContaDaMeta, midiaId: string): Promise<Date | null> {
+  const corpo = (await chamar(conta, `${encodeURIComponent(midiaId)}?fields=timestamp`)) as { timestamp?: string };
+  const t = corpo.timestamp ? new Date(corpo.timestamp) : null;
+  return t && !Number.isNaN(t.getTime()) ? t : null;
+}

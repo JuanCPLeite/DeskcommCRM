@@ -14,6 +14,8 @@ import type { NoDoCanvas } from "@/lib/fluxos/ui/grafo-para-canvas";
 import { Plus, Warning } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
+import { TODOS_OS_GATILHOS } from "@/lib/fluxos/relatorio";
+
 import { ContextoDoCanvasCtx, type AbaDoLog } from "./contexto";
 import { EscolhaDoPasso } from "./EscolhaDoPasso";
 import { ROTULO_DA_ORIGEM, ROTULO_DO_GATILHO, VISUAL } from "./visual";
@@ -40,6 +42,11 @@ function Resumo({ no, contas, gatilhos }: { no: Gatilho | NoDoFluxo; contas: Rec
               <p className="rounded-md bg-info-bg px-2 py-1 text-xs text-info-fg">{t("Responde o comentário em público")}</p>
             )}
             <p className="text-[11px] text-muted-foreground">{g.conta ? `@${contas[g.conta] ?? g.conta}` : t("Todas as contas")}</p>
+            {gatilhos.length > 1 && (
+              <div className="-mx-3 pt-1">
+                <FaixaDeNumeros no={g.id} />
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -84,6 +91,44 @@ function Resumo({ no, contas, gatilhos }: { no: Gatilho | NoDoFluxo; contas: Rec
   }
 }
 
+/**
+ * Os quatro números de um gatilho ou node — quem entrou, quem passou (com a eficácia), quem está parado ali e quem
+ * falhou —, cada um clicável: abre o relatório de pessoas por trás dele. Aparece mesmo com zeros: zero é um dado.
+ * `*` é o total de todos os gatilhos juntos.
+ */
+function FaixaDeNumeros({ no }: { no: string }) {
+  const t = useT();
+  const ctx = useContext(ContextoDoCanvasCtx);
+  if (!ctx) return null;
+  const c = ctx.contadores[no];
+  const entraram = c?.entraram ?? 0;
+  const passaram = c?.passaram ?? 0;
+  const esperando = c?.esperando ?? 0;
+  const falhas = c?.falhas ?? 0;
+  const celulas: { aba: AbaDoLog; rotulo: string; n: number; extra?: string; classe?: string }[] = [
+    { aba: "entraram", rotulo: t("Entraram"), n: entraram },
+    { aba: "sucessos", rotulo: t("Sucessos"), n: passaram, extra: entraram > 0 ? `${Math.round((passaram / entraram) * 100)}%` : undefined },
+    { aba: "esperando", rotulo: t("Esperando"), n: esperando, classe: esperando > 0 ? "text-info-fg" : "" },
+    { aba: "erros", rotulo: t("Erros"), n: falhas, classe: falhas > 0 ? "text-error-fg" : "" },
+  ];
+  return (
+    <div className="grid grid-cols-4 divide-x divide-border border-y border-border text-center" data-testid={`contador-${no}`}>
+      {celulas.map((x) => (
+        <button
+          key={x.aba}
+          type="button"
+          onClick={() => ctx.verLog(no, x.aba)}
+          className={cn("nodrag px-1 py-1 hover:bg-surface-elevated", x.classe)}
+          aria-label={`${x.rotulo}: ${x.n}`}
+        >
+          <span className="block text-sm font-semibold leading-tight">{x.n}</span>
+          <span className="block text-[10px] leading-tight text-muted-foreground">{x.extra ? `${x.rotulo} · ${x.extra}` : x.rotulo}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
   const t = useT();
   const ctx = useContext(ContextoDoCanvasCtx);
@@ -104,35 +149,7 @@ export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
         <v.Icone size={16} aria-hidden />
         <span className="truncate">{t(v.rotulo)}</span>
       </header>
-      {(() => {
-        const c = ctx.contadores[id];
-        if (!c) return null;
-        const entraram = c.passaram + c.esperando + c.falhas;
-        if (entraram === 0) return null;
-        const eficacia = Math.round((c.passaram / entraram) * 100);
-        const celulas: { aba: AbaDoLog; rotulo: string; n: number; extra?: string; classe?: string }[] = [
-          { aba: "entraram", rotulo: t("Entraram"), n: entraram },
-          { aba: "sucessos", rotulo: t("Sucessos"), n: c.passaram, extra: `${eficacia}%` },
-          { aba: "esperando", rotulo: t("Esperando"), n: c.esperando, classe: c.esperando > 0 ? "text-info-fg" : "" },
-          { aba: "erros", rotulo: t("Erros"), n: c.falhas, classe: c.falhas > 0 ? "text-error-fg" : "" },
-        ];
-        return (
-          <div className="grid grid-cols-4 divide-x divide-border border-b border-border text-center" data-testid={`contador-${id}`}>
-            {celulas.map((x) => (
-              <button
-                key={x.aba}
-                type="button"
-                onClick={() => ctx.verLog(id, x.aba)}
-                className={cn("nodrag px-1 py-1 hover:bg-surface-elevated", x.classe)}
-                aria-label={`${x.rotulo}: ${x.n}`}
-              >
-                <span className="block text-sm font-semibold leading-tight">{x.n}</span>
-                <span className="block text-[10px] leading-tight text-muted-foreground">{x.extra ? `${x.rotulo} · ${x.extra}` : x.rotulo}</span>
-              </button>
-            ))}
-          </div>
-        );
-      })()}
+      <FaixaDeNumeros no={ehGatilho ? TODOS_OS_GATILHOS : id} />
       <div className="px-3 py-2 text-sm">
         <Resumo no={data.ref} contas={ctx.contas} gatilhos={ctx.gatilhos} />
       </div>

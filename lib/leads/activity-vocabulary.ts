@@ -273,6 +273,18 @@ export type ActivityType =
    * própria fila é a memória dela, com trecho e decisão por proposta.
    */
   | "document_attached"
+  /**
+   * A AUTOMAÇÃO (Fluxos) ENTROU, AGIU E SAIU. Três tipos e não um: "entrou" e "terminou" delimitam a
+   * passagem, e "agiu" é cada efeito visível à pessoa (mensagem, resposta pública). Sem estas linhas, uma
+   * DM que o cliente recebeu sozinha não tem origem na ficha dele. Nunca levam o TEXTO da mensagem: só o
+   * que foi feito e por qual fluxo.
+   */
+  | "flow_started"
+  | "flow_action"
+  | "flow_finished"
+  /** Etiqueta posta ou tirada do CONTATO, por quem for (pessoa, regra ou fluxo). O nome vai no `reason`. */
+  | "tag_added"
+  | "tag_removed"
   | "cold_call_result";
 
 export const ACTIVITY_LABELS: Record<ActivityType, string> = {
@@ -404,6 +416,11 @@ export const ACTIVITY_LABELS: Record<ActivityType, string> = {
   // quem lê a timeline do negócio precisa saber é que um documento entrou; qual
   // campo e qual arquivo saem do payload (`field_key`/`file_name`).
   document_attached: "Documento anexado ao negócio",
+  flow_started: "Entrou num fluxo de automação",
+  flow_action: "Ação de um fluxo de automação",
+  flow_finished: "Fluxo de automação terminou",
+  tag_added: "Etiqueta adicionada",
+  tag_removed: "Etiqueta removida",
 };
 
 /** Quando o tipo é legado/desconhecido, a linha ainda é honesta — sem jargão. */

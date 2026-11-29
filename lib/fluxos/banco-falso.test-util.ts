@@ -49,6 +49,7 @@ export function bancoFalso(inicial: Record<string, Linha[]> = {}): BancoFalso {
     let corpo: Linha | Linha[] | null = null;
     let ordem: { col: string; asc: boolean } | null = null;
     let teto: number | null = null;
+    let faixa: [number, number] | null = null;
     let unico: "single" | "maybe" | null = null;
     let devolve = false;
 
@@ -90,6 +91,7 @@ export function bancoFalso(inicial: Record<string, Linha[]> = {}): BancoFalso {
         const { col, asc } = ordem;
         alvo = [...alvo].sort((a, b) => (String(a[col] ?? "") < String(b[col] ?? "") ? (asc ? -1 : 1) : String(a[col] ?? "") > String(b[col] ?? "") ? (asc ? 1 : -1) : 0));
       }
+      if (faixa) alvo = alvo.slice(faixa[0], faixa[1] + 1);
       if (teto !== null) alvo = alvo.slice(0, teto);
       if (unico === "single") return alvo.length === 1 ? { data: alvo[0], error: null } : { data: null, error: { code: "PGRST116", message: "não achou" } };
       if (unico === "maybe") return { data: alvo[0] ?? null, error: null };
@@ -123,6 +125,11 @@ export function bancoFalso(inicial: Record<string, Linha[]> = {}): BancoFalso {
       },
       limit: (n: number) => {
         teto = n;
+        return q;
+      },
+      // `.range(de, ate)` do PostgREST: as linhas de `de` a `ate`, as duas pontas incluídas.
+      range: (de: number, ate: number) => {
+        faixa = [de, ate];
         return q;
       },
       single: () => {

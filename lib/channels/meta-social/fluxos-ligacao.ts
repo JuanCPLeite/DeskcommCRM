@@ -10,10 +10,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { dispararFluxos, retomarExecucao, type ContatoDoDisparo, type DepsDoDisparo, type EventoDeEntrada, type ResultadoDoDisparo } from "@/lib/fluxos/disparar";
 import type { ExecucaoParada } from "@/lib/fluxos/store";
+import { registrarAtividadeDoContato } from "@/lib/leads/atividade-do-contato";
 import { logger } from "@/lib/logger";
 
 import { contatoDoParticipanteSocial } from "../zernio/ingest";
-import { contaDaOrganizacao, type ContaDaMeta } from "./comentarios";
+import { contaDaOrganizacao, midiaPublicadaEm, type ContaDaMeta } from "./comentarios";
 import { paraSocialMessage } from "./ingest";
 import { baseDaGraph, modoDaSessao, perfilDoParticipante } from "./instagram-login";
 import { criarPortasMeta } from "./portas-do-fluxo";
@@ -95,6 +96,24 @@ export async function depsDoDisparoMeta(db: SupabaseClient, organizationId: stri
     },
 
     contatoPorId: (contactId) => lerContato(db, organizationId, contactId),
+
+    midiaPublicadaEm: (midiaId) => midiaPublicadaEm(conta, midiaId),
+
+    async registrarTimeline(contactId, execucaoId, atividades) {
+      // Em sequência e não em paralelo: a ordem das linhas é a ordem em que o fluxo agiu.
+      for (const a of atividades) {
+        await registrarAtividadeDoContato(db, {
+          organizationId,
+          contactId,
+          type: a.type,
+          reason: a.reason,
+          sourceModule: "fluxos",
+          sourceId: execucaoId,
+          ator: { tipo: "automacao" },
+          payload: a.payload,
+        });
+      }
+    },
 
     portas: (args) =>
       criarPortasMeta({
