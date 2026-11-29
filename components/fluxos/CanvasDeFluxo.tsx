@@ -44,8 +44,9 @@ import {
 } from "@/lib/fluxos/ui/editar";
 import { fluxoParaCanvas, type NoDoCanvas } from "@/lib/fluxos/ui/grafo-para-canvas";
 import { ArrowLeft, DownloadSimple, Plus, TreeStructure } from "@/lib/ui/icons";
+import { cn } from "@/lib/utils";
 
-import { ContextoDoCanvasCtx } from "./contexto";
+import { ContextoDoCanvasCtx, type AbaDoLog } from "./contexto";
 import { ListaDePassos } from "./EscolhaDoPasso";
 import { NoDoFluxo } from "./NoDoFluxo";
 import { VISUAL } from "./visual";
@@ -76,14 +77,28 @@ const ROTULO_DO_ESTADO: Record<string, string> = {
   cancelada: "Cancelada",
 };
 
-function Execucoes({ id, filtroNo, nomesDosNos, onLimparFiltro }: { id: string; filtroNo: string | null; nomesDosNos: Record<string, string>; onLimparFiltro(): void }) {
+function Execucoes({ id, filtroNo, aba, onAba, nomesDosNos, onLimparFiltro }: { id: string; filtroNo: string | null; aba: AbaDoLog; onAba(a: AbaDoLog): void; nomesDosNos: Record<string, string>; onLimparFiltro(): void }) {
   const t = useT();
   const q = useExecucoes(id);
   const reiniciar = useReiniciarExecucao(id);
   const [aberta, setAberta] = useState<string | null>(null);
   const todas = q.data ?? [];
   // Filtrar por node: as pessoas que passaram por ele, falharam ali ou estão paradas nele.
-  const lista = filtroNo ? todas.filter((e) => e.no_atual === filtroNo || e.historico.some((p) => p.no === filtroNo)) : todas;
+  const doNo = (e: (typeof todas)[number], a: AbaDoLog) => {
+    if (!filtroNo) return true;
+    const passos = e.historico.filter((p) => p.no === filtroNo);
+    if (a === "sucessos") return passos.some((p) => p.estado === "feito");
+    if (a === "erros") return passos.some((p) => p.estado === "falhou");
+    if (a === "esperando") return e.estado === "esperando" && e.no_atual === filtroNo;
+    return passos.length > 0 || e.no_atual === filtroNo;
+  };
+  const lista = todas.filter((e) => doNo(e, aba));
+  const ABAS: { id: AbaDoLog; rotulo: string }[] = [
+    { id: "entraram", rotulo: t("Entraram") },
+    { id: "sucessos", rotulo: t("Sucessos") },
+    { id: "esperando", rotulo: t("Esperando") },
+    { id: "erros", rotulo: t("Erros") },
+  ];
   const nome = (no: string) => nomesDosNos[no] ?? no;
   return (
     <div className="flex h-full flex-col border-l border-border bg-surface" data-testid="painel-de-execucoes">
@@ -95,6 +110,22 @@ function Execucoes({ id, filtroNo, nomesDosNos, onLimparFiltro }: { id: string; 
           </Button>
         )}
       </div>
+      {filtroNo && (
+        <div className="flex border-b border-border text-sm" role="tablist">
+          {ABAS.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              role="tab"
+              aria-selected={aba === a.id}
+              onClick={() => onAba(a.id)}
+              className={cn("flex-1 px-2 py-2", aba === a.id ? "border-b-2 border-accent font-medium text-accent" : "text-muted-foreground hover:text-foreground")}
+            >
+              {a.rotulo}
+            </button>
+          ))}
+        </div>
+      )}
       <ul className="flex-1 space-y-2 overflow-y-auto p-3">
         {lista.length === 0 && <li className="text-sm text-muted-foreground">{t("Ninguém passou por este fluxo ainda.")}</li>}
         {lista.map((e) => (
@@ -151,6 +182,7 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
   const contasQ = useContasDoFluxo();
   const contadoresQ = useContadores(id);
   const [filtroNo, setFiltroNo] = useState<string | null>(null);
+  const [abaDoLog, setAbaDoLog] = useState<AbaDoLog>("entraram");
   // O menu da linha clicada: excluir a conexão entre dois nodes.
   const [arestaMenu, setArestaMenu] = useState<{ de: string; porta: string; x: number; y: number } | null>(null);
   const contasDaOrg = useMemo(() => contasQ.data ?? [], [contasQ.data]);
@@ -198,8 +230,9 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
     },
     [f],
   );
-  const verLog = useCallback((no: string) => {
+  const verLog = useCallback((no: string, aba: AbaDoLog = "entraram") => {
     setFiltroNo(no);
+    setAbaDoLog(aba);
     setVerExecucoes(true);
     setSelecionado(null);
   }, []);
@@ -374,7 +407,7 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
           </div>
           {verExecucoes ? (
             <div className="w-[340px] shrink-0">
-              <Execucoes id={id} filtroNo={filtroNo} nomesDosNos={nomesDosNos} onLimparFiltro={() => setFiltroNo(null)} />
+              <Execucoes id={id} filtroNo={filtroNo} aba={abaDoLog} onAba={setAbaDoLog} nomesDosNos={nomesDosNos} onLimparFiltro={() => setFiltroNo(null)} />
             </div>
           ) : painelAberto ? (
             <div className={gatilhoAberto ? "order-first w-[400px] shrink-0" : "w-[400px] shrink-0"}>

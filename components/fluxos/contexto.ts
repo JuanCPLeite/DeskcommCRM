@@ -5,6 +5,9 @@ import { createContext } from "react";
 import type { ContadorDoNo } from "@/hooks/fluxos/useFluxos";
 import type { Gatilho, Ligacao, TipoDeNo } from "@/lib/fluxos/schema";
 
+/** As abas do log de um node. */
+export type AbaDoLog = "entraram" | "sucessos" | "esperando" | "erros";
+
 /** O que o cartão do canvas precisa saber do canvas, sem prop-drilling pelo React Flow. */
 export interface ContextoDoCanvas {
   ligacoes: Ligacao[];
@@ -16,7 +19,7 @@ export interface ContextoDoCanvas {
   /** O contador de cada node, pelo id. */
   contadores: Record<string, ContadorDoNo>;
   /** Abre o log de quem passou por este node. */
-  verLog(no: string): void;
+  verLog(no: string, aba?: AbaDoLog): void;
   /** Cria um passo ligado à porta (`de`, `porta`). */
   adicionar(de: string, porta: string, tipo: TipoDeNo): void;
 }

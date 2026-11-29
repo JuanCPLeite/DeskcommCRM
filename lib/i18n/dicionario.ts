@@ -13203,6 +13203,10 @@ export const DICIONARIO: Traducoes = {
   "Ainda sem passos.": { es: "Todavía sin pasos." },
   "Excluir conexão": { es: "Eliminar conexión" },
   "Só dá para tentar de novo uma execução que falhou.": { es: "Solo se puede intentar de nuevo una ejecución que falló." },
+  // ─── Fluxos: faixa de resultados ───
+  "Entraram": { es: "Entraron" },
+  "Sucessos": { es: "Éxitos" },
+  "Erros": { es: "Errores" },
   // ─── A aba Instagram em Conexões (conexão direta com a Meta) ───
   "Instagram pela Meta": { es: "Instagram con Meta" },
   "Conecte contas do Instagram direto pelo app Meta da instalação. As conversas chegam na Caixa de Entrada.": { es: "Conecta cuentas de Instagram directamente con la app de Meta de la instalación. Las conversaciones llegan a la Bandeja de entrada." },

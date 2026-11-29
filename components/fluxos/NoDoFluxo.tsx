@@ -14,7 +14,7 @@ import type { NoDoCanvas } from "@/lib/fluxos/ui/grafo-para-canvas";
 import { Plus, Warning } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
-import { ContextoDoCanvasCtx } from "./contexto";
+import { ContextoDoCanvasCtx, type AbaDoLog } from "./contexto";
 import { EscolhaDoPasso } from "./EscolhaDoPasso";
 import { ROTULO_DA_ORIGEM, ROTULO_DO_GATILHO, VISUAL } from "./visual";
 
@@ -104,22 +104,38 @@ export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
         <v.Icone size={16} aria-hidden />
         <span className="truncate">{t(v.rotulo)}</span>
       </header>
+      {(() => {
+        const c = ctx.contadores[id];
+        if (!c) return null;
+        const entraram = c.passaram + c.esperando + c.falhas;
+        if (entraram === 0) return null;
+        const eficacia = Math.round((c.passaram / entraram) * 100);
+        const celulas: { aba: AbaDoLog; rotulo: string; n: number; extra?: string; classe?: string }[] = [
+          { aba: "entraram", rotulo: t("Entraram"), n: entraram },
+          { aba: "sucessos", rotulo: t("Sucessos"), n: c.passaram, extra: `${eficacia}%` },
+          { aba: "esperando", rotulo: t("Esperando"), n: c.esperando, classe: c.esperando > 0 ? "text-info-fg" : "" },
+          { aba: "erros", rotulo: t("Erros"), n: c.falhas, classe: c.falhas > 0 ? "text-error-fg" : "" },
+        ];
+        return (
+          <div className="grid grid-cols-4 divide-x divide-border border-b border-border text-center" data-testid={`contador-${id}`}>
+            {celulas.map((x) => (
+              <button
+                key={x.aba}
+                type="button"
+                onClick={() => ctx.verLog(id, x.aba)}
+                className={cn("nodrag px-1 py-1 hover:bg-surface-elevated", x.classe)}
+                aria-label={`${x.rotulo}: ${x.n}`}
+              >
+                <span className="block text-sm font-semibold leading-tight">{x.n}</span>
+                <span className="block text-[10px] leading-tight text-muted-foreground">{x.extra ? `${x.rotulo} · ${x.extra}` : x.rotulo}</span>
+              </button>
+            ))}
+          </div>
+        );
+      })()}
       <div className="px-3 py-2 text-sm">
         <Resumo no={data.ref} contas={ctx.contas} gatilhos={ctx.gatilhos} />
       </div>
-      {ctx.contadores[id] && ctx.contadores[id]!.passaram + ctx.contadores[id]!.esperando + ctx.contadores[id]!.falhas > 0 && (
-        <button
-          type="button"
-          onClick={() => ctx.verLog(id)}
-          className="nodrag mx-3 mb-2 flex w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-3 rounded-md bg-surface-elevated px-2 py-1 text-left text-xs hover:bg-accent-soft"
-          aria-label={t("Ver quem passou por este passo")}
-          data-testid={`contador-${id}`}
-        >
-          <span>{`${ctx.contadores[id]!.passaram} ${t("passaram")}`}</span>
-          {ctx.contadores[id]!.esperando > 0 && <span className="text-info-fg">{`${ctx.contadores[id]!.esperando} ${t("esperando")}`}</span>}
-          {ctx.contadores[id]!.falhas > 0 && <span className="text-error-fg">{`${ctx.contadores[id]!.falhas} ${t("com erro")}`}</span>}
-        </button>
-      )}
       {avisos.length > 0 && (
         <div className="mx-3 mb-2 flex gap-1.5 rounded-md bg-warning-bg px-2 py-1.5 text-xs text-warning-fg" role="status">
           <Warning size={14} className="mt-0.5 shrink-0" aria-hidden />
