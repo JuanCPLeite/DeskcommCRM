@@ -351,3 +351,36 @@ export async function jaPassouPorFluxo(db: SupabaseClient, org: string, contactI
   if (error) throw falha("Não foi possível consultar o histórico da pessoa", error);
   return ((data as unknown[] | null) ?? []).length > 0;
 }
+
+export interface LinhaDeExecucao {
+  id: string;
+  estado: string;
+  noAtual: string | null;
+  motivo: string | null;
+  contactId: string;
+  eventoChave: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+/** As últimas execuções de um fluxo (a tela mostra quem passou e onde parou). */
+export async function listarExecucoes(db: SupabaseClient, org: string, fluxoId: string, limite = 50): Promise<LinhaDeExecucao[]> {
+  const { data, error } = await db
+    .from("fluxo_execucoes")
+    .select("id, estado, no_atual, motivo, contact_id, evento_chave, created_at, updated_at")
+    .eq("organization_id", org)
+    .eq("fluxo_id", fluxoId)
+    .order("created_at", { ascending: false })
+    .limit(limite);
+  if (error) throw falha("Não foi possível listar as execuções", error);
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+    id: r.id as string,
+    estado: r.estado as string,
+    noAtual: (r.no_atual as string | null) ?? null,
+    motivo: (r.motivo as string | null) ?? null,
+    contactId: r.contact_id as string,
+    eventoChave: r.evento_chave as string,
+    createdAt: (r.created_at as string | null) ?? null,
+    updatedAt: (r.updated_at as string | null) ?? null,
+  }));
+}

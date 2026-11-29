@@ -13052,6 +13052,14 @@ export const DICIONARIO: Traducoes = {
   },
   "Falta cadastrar o aplicativo do Google desta instalação. Leva um minuto e você faz por aqui mesmo.": { es: "Falta registrar la aplicación de Google de esta instalación. Toma un minuto y lo haces aquí mismo." },
 
+  // ─── Fluxos (automação em grafo): mensagens da API ───
+  "Não foi possível carregar os fluxos.": { es: "No fue posible cargar los flujos." },
+  "Confira os dados do fluxo.": { es: "Revisa los datos del flujo." },
+  "O fluxo tem problemas.": { es: "El flujo tiene problemas." },
+  "Não foi possível salvar o fluxo.": { es: "No fue posible guardar el flujo." },
+  "Publique o fluxo antes de ativá-lo.": { es: "Publica el flujo antes de activarlo." },
+  "Esse arquivo não é um fluxo válido.": { es: "Ese archivo no es un flujo válido." },
+  "Não foi possível carregar as execuções.": { es: "No fue posible cargar las ejecuciones." },
   // ─── A aba Instagram em Conexões (conexão direta com a Meta) ───
   "Instagram pela Meta": { es: "Instagram con Meta" },
   "Conecte contas do Instagram direto pelo app Meta da instalação. As conversas chegam na Caixa de Entrada.": { es: "Conecta cuentas de Instagram directamente con la app de Meta de la instalación. Las conversaciones llegan a la Bandeja de entrada." },

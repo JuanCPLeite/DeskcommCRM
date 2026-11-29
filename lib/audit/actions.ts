@@ -1747,6 +1747,14 @@ export const AUDIT_ACTIONS = [
   // nunca a observação, que é texto livre.
   "venda.registrada",
   "venda.apagada",
+  // Fluxos (automação em grafo): criar, editar o rascunho, publicar, ligar e desligar, importar, arquivar.
+  "fluxo.created",
+  "fluxo.updated",
+  "fluxo.published",
+  "fluxo.activated",
+  "fluxo.deactivated",
+  "fluxo.imported",
+  "fluxo.archived",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */
