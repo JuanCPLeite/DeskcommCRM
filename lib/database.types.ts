@@ -9103,6 +9103,147 @@ export type Database = {
           },
         ];
       };
+      fluxo_execucoes: {
+        Row: {
+          acordar_em: string | null;
+          contact_id: string;
+          contexto: Json;
+          created_at: string;
+          espera_por: string | null;
+          estado: string;
+          evento_chave: string;
+          fluxo_id: string;
+          fluxo_versao: number;
+          historico: Json;
+          id: string;
+          motivo: string | null;
+          no_atual: string | null;
+          organization_id: string;
+          social_account_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          acordar_em?: string | null;
+          contact_id: string;
+          contexto?: Json;
+          created_at?: string;
+          espera_por?: string | null;
+          estado?: string;
+          evento_chave: string;
+          fluxo_id: string;
+          fluxo_versao: number;
+          historico?: Json;
+          id?: string;
+          motivo?: string | null;
+          no_atual?: string | null;
+          organization_id: string;
+          social_account_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          acordar_em?: string | null;
+          contact_id?: string;
+          contexto?: Json;
+          created_at?: string;
+          espera_por?: string | null;
+          estado?: string;
+          evento_chave?: string;
+          fluxo_id?: string;
+          fluxo_versao?: number;
+          historico?: Json;
+          id?: string;
+          motivo?: string | null;
+          no_atual?: string | null;
+          organization_id?: string;
+          social_account_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fluxo_execucoes_contact_id_fkey";
+            columns: ["contact_id"];
+            isOneToOne: false;
+            referencedRelation: "contacts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fluxo_execucoes_fluxo_id_fkey";
+            columns: ["fluxo_id"];
+            isOneToOne: false;
+            referencedRelation: "fluxos";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fluxo_execucoes_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      fluxos: {
+        Row: {
+          archived_at: string | null;
+          ativo: boolean;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          nome: string;
+          organization_id: string;
+          publicado: Json | null;
+          publicado_em: string | null;
+          rascunho: Json;
+          updated_at: string;
+          versao: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          archived_at?: string | null;
+          ativo?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          nome: string;
+          organization_id: string;
+          publicado?: Json | null;
+          publicado_em?: string | null;
+          rascunho?: Json;
+          updated_at?: string;
+          versao?: number;
+        };
+        Update: {
+          archived_at?: string | null;
+          ativo?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          nome?: string;
+          organization_id?: string;
+          publicado?: Json | null;
+          publicado_em?: string | null;
+          rascunho?: Json;
+          updated_at?: string;
+          versao?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fluxos_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fluxos_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       flywheel_distiller_proposals: {
         Row: {
           applied_at: string | null;
