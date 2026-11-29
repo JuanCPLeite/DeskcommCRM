@@ -123,6 +123,7 @@ async function rodarEGravar(
   estado: EstadoDaExecucao,
   extras: Extras,
   entrada?: { porta: string },
+  respostaPublica?: { gatilhoId: string; textos: string[] },
 ): Promise<{ fim: "concluida" | "falhou" | "parada"; motivo?: string }> {
   const portas = deps.portas({
     execucaoId,
@@ -131,7 +132,7 @@ async function rodarEGravar(
     comentarioId: extras.comentarioId,
     ultimaMensagemEm: extras.ultimaMensagemEm ? new Date(extras.ultimaMensagemEm) : null,
   });
-  const r = await executar(fluxo, estado, portas, entrada);
+  const r = await executar(fluxo, estado, portas, entrada, { respostaPublica });
   const contexto = { ...contextoParaJson(r.estado.contexto), ...extrasParaJson(extras) };
   const base: Pick<NovoEstado, "historico" | "contexto"> = { historico: r.estado.historico, contexto };
 
@@ -254,6 +255,10 @@ export async function dispararFluxos(deps: DepsDoDisparo, e: EventoDeEntrada): P
   if (!aberta.criada) return { acao: "duplicado" };
 
   const estado: EstadoDaExecucao = { noAtual: noInicial, contexto: ctx, historico: [], passos: 0 };
-  const r = await rodarEGravar(deps, achou.item.fluxo, aberta.id, c.contactId, estado, extras);
+  // A resposta pública é do GATILHO que casou, e só vale para comentário (em post, Reel ou Live).
+  const gatilho = achou.item.fluxo.gatilhos.find((g) => g.id === achou.gatilhoId);
+  const respostaPublica =
+    e.tipo === "comentario" && gatilho && gatilho.resposta_publica.length > 0 ? { gatilhoId: gatilho.id, textos: gatilho.resposta_publica } : undefined;
+  const r = await rodarEGravar(deps, achou.item.fluxo, aberta.id, c.contactId, estado, extras, undefined, respostaPublica);
   return { acao: "iniciada", execucao: aberta.id, ...r };
 }

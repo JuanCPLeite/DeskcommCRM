@@ -170,3 +170,20 @@ describe("comentário traz o tipo da mídia (Reel, post, anúncio)", () => {
     expect(parseMetaSocialWebhook(entrega({ id: "m-1" }))[0]).toMatchObject({ produto: null });
   });
 });
+
+describe("Reel, post ou Story compartilhado na DM (link, não documento)", () => {
+  const entrega = (attachments: unknown[], text?: string) => ({
+    object: "instagram",
+    entry: [{ id: "conta-1", time: 1_700_000_000, messaging: [{ sender: { id: "pessoa-1" }, recipient: { id: "conta-1" }, timestamp: 1_700_000_000_000, message: { mid: "m-1", text, attachments } }] }],
+  });
+
+  it("o endereço vira o texto da mensagem e não sobra anexo (o núcleo não o chama de documento)", () => {
+    const [ev] = parseMetaSocialWebhook(entrega([{ type: "ig_reel", payload: { url: "https://www.instagram.com/reel/ABC/" } }]));
+    expect(ev).toMatchObject({ tipo: "mensagem", texto: "https://www.instagram.com/reel/ABC/", anexos: [] });
+  });
+
+  it("com texto junto, o texto da pessoa vale; imagem de verdade continua anexo", () => {
+    const [ev] = parseMetaSocialWebhook(entrega([{ type: "share", payload: { url: "https://www.instagram.com/p/XYZ/" }, }, { type: "image", payload: { url: "https://cdn/x.jpg" } }], "olha isso"));
+    expect(ev).toMatchObject({ texto: "olha isso", anexos: [{ tipo: "image", url: "https://cdn/x.jpg" }] });
+  });
+});

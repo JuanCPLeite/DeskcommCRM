@@ -2,7 +2,10 @@
  * Que fluxo dispara para um evento: casa o GATILHO (tipo + palavras + mídia) e devolve a ORIGEM do evento.
  * Puro: não toca em banco nem em rede.
  */
-import type { Fluxo, Origem, TipoDeGatilho } from "./schema";
+import type { Gatilho, Origem, TipoDeGatilho } from "./schema";
+
+/** O que o casamento lê de um gatilho (o resto, como a resposta pública, é do disparo). */
+type GatilhoParaCasar = Pick<Gatilho, "id" | "tipo" | "palavras" | "modo"> & Partial<Pick<Gatilho, "midia">>;
 
 export interface EventoDoFluxo {
   /** `comentario`: comentário em post, Reel, anúncio ou Live. `dm`: mensagem direta. `resposta_story`: DM que responde a um Story. */
@@ -44,14 +47,16 @@ export function origemDoEvento(e: EventoDoFluxo): Origem {
 }
 
 /** O gatilho do tipo certo que casa com o evento, e a palavra que casou. */
-export function gatilhoQueCasa(fluxo: Pick<Fluxo, "gatilhos">, e: EventoDoFluxo): { palavra: string | null; gatilhoId: string } | null {
+export function gatilhoQueCasa(fluxo: { gatilhos: GatilhoParaCasar[] }, e: EventoDoFluxo): { palavra: string | null; gatilhoId: string } | null {
   const tipoDoEvento: TipoDeGatilho = e.tipo === "comentario" && e.aoVivo ? "live" : e.tipo;
   const texto = normalizar(e.texto);
   for (const g of fluxo.gatilhos) {
     // O gatilho de comentário também serve ao comentário em Live, a menos que haja um `live` próprio.
     const serve = g.tipo === tipoDoEvento || (g.tipo === "comentario" && tipoDoEvento === "live");
     if (!serve) continue;
-    if (g.midia && g.midia !== e.midiaId) continue;
+    // A mídia só filtra onde existe mídia (comentário, Live, Story). Uma DM não tem: o gatilho de DM com a
+    // mídia preenchida (valor que sobrou de quando era outro tipo) não pode se tornar um gatilho que nunca casa.
+    if (g.midia && g.tipo !== "dm" && g.midia !== e.midiaId) continue;
     if (g.modo === "qualquer") return { palavra: null, gatilhoId: g.id };
     const palavras = g.palavras.map(normalizar).filter(Boolean);
     for (const p of palavras) {
@@ -62,7 +67,7 @@ export function gatilhoQueCasa(fluxo: Pick<Fluxo, "gatilhos">, e: EventoDoFluxo)
 }
 
 /** Entre os fluxos ativos, o primeiro que casa (a ordem é a da lista). Um evento dispara UM fluxo. */
-export function primeiroFluxoQueCasa<T extends { fluxo: Pick<Fluxo, "gatilhos"> }>(
+export function primeiroFluxoQueCasa<T extends { fluxo: { gatilhos: GatilhoParaCasar[] } }>(
   fluxos: T[],
   e: EventoDoFluxo,
 ): { item: T; palavra: string | null; gatilhoId: string } | null {

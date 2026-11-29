@@ -161,7 +161,7 @@ export function adicionarGatilho(f: Fluxo): Fluxo {
   const abaixo = Math.max(0, ...f.gatilhos.map((g) => posicoes(f)[g.id]?.y ?? 0)) + ALTURA_DA_LINHA * 1.4;
   return {
     ...f,
-    gatilhos: [...f.gatilhos, { id, tipo: "dm", palavras: [], modo: "qualquer" }],
+    gatilhos: [...f.gatilhos, { id, tipo: "dm", palavras: [], modo: "qualquer", resposta_publica: [] }],
     layout: { ...posicoes(f), ...(f.layout ?? {}), [id]: { x: 0, y: abaixo } },
   };
 }
@@ -212,4 +212,72 @@ export function avisosDoFluxo(f: Fluxo): Record<string, string[]> {
     }
   }
   return avisos;
+}
+
+/** A altura aproximada do cartão no canvas: cabeçalho, resumo e uma linha por saída. Só para o alinhamento. */
+export function alturaEstimada(no: Gatilho | NoDoFluxo): number {
+  const portas = portasDoNo(no).length;
+  let corpo = 56;
+  if (!ehGatilho(no) && no.tipo === "mensagem") {
+    corpo += no.conteudos.length * 52 + no.conteudos.reduce((s, c) => s + c.botoes.length * 30, 0) + 18;
+  }
+  if (!ehGatilho(no) && no.tipo === "responder_comentario") corpo += 36;
+  return 44 + corpo + portas * 32 + 24;
+}
+
+/**
+ * ALINHA o fluxo: uma coluna por profundidade (o gatilho à esquerda, cada passo à direita do que o liga) e, em
+ * cada coluna, os cartões empilhados perto da média das linhas dos seus pais, sem nenhum cobrir outro. Só mexe
+ * no `layout`: ligações e passos ficam exatamente como estavam. É o ícone de "organizar" do canvas.
+ */
+export function organizar(f: Fluxo): Fluxo {
+  const todos: (Gatilho | NoDoFluxo)[] = [...f.gatilhos, ...f.nos];
+  const porId = new Map(todos.map((x) => [x.id, x]));
+
+  // Profundidade: busca em largura a partir dos gatilhos (um ciclo não a faz girar: cada nó entra uma vez).
+  const profundidade = new Map<string, number>();
+  const fila: string[] = f.gatilhos.map((g) => g.id);
+  fila.forEach((id) => profundidade.set(id, 0));
+  while (fila.length > 0) {
+    const atual = fila.shift()!;
+    for (const l of f.ligacoes) {
+      if (l.de === atual && l.para && !profundidade.has(l.para)) {
+        profundidade.set(l.para, profundidade.get(atual)! + 1);
+        fila.push(l.para);
+      }
+    }
+  }
+  // Quem ninguém alcança vai para uma coluna depois da última, para ficar visível em vez de escondido.
+  const ultima = Math.max(0, ...profundidade.values());
+  for (const x of todos) if (!profundidade.has(x.id)) profundidade.set(x.id, ultima + 1);
+
+  const colunas = new Map<number, string[]>();
+  for (const x of todos) colunas.set(profundidade.get(x.id)!, [...(colunas.get(profundidade.get(x.id)!) ?? []), x.id]);
+
+  const topo = new Map<string, number>();
+  const layout: Record<string, Posicao> = {};
+  const ESPACO = 36;
+  for (const coluna of [...colunas.keys()].sort((a, b) => a - b)) {
+    const ids = colunas.get(coluna)!;
+    // O topo que cada um "quer": o topo médio dos pais (que já foram colocados), então uma corrente fica
+    // alinhada pelo alto; sem pai, a ordem de aparição.
+    const desejado = new Map<string, number>();
+    ids.forEach((id, i) => {
+      const pais = f.ligacoes.filter((l) => l.para === id && topo.has(l.de) && profundidade.get(l.de)! < coluna).map((l) => l.de);
+      const topos = pais.map((p) => topo.get(p)!);
+      desejado.set(id, topos.length > 0 ? topos.reduce((s, c) => s + c, 0) / topos.length : i * 1e-3);
+    });
+    const ordem = [...ids].sort((a, b) => desejado.get(a)! - desejado.get(b)!);
+    let proximoLivre = -Infinity;
+    for (const id of ordem) {
+      const h = alturaEstimada(porId.get(id)!);
+      const y = Math.max(desejado.get(id)!, proximoLivre);
+      topo.set(id, y);
+      proximoLivre = y + h + ESPACO;
+    }
+  }
+  // Normaliza: o cartão mais alto da tela fica em y = 0, e cada coluna tem x fixo.
+  const menor = Math.min(...topo.values());
+  for (const x of todos) layout[x.id] = { x: profundidade.get(x.id)! * LARGURA_DA_COLUNA, y: Math.round(topo.get(x.id)! - menor) };
+  return { ...f, layout };
 }

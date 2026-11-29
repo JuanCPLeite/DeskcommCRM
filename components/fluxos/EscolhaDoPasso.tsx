@@ -13,41 +13,52 @@ import { cn } from "@/lib/utils";
 
 import { GRUPOS_DE_PASSOS, VISUAL } from "./visual";
 
-export function EscolhaDoPasso({ children, onEscolher }: { children: ReactNode; onEscolher(tipo: TipoDeNo): void }) {
+/** A lista de passos agrupada, sem moldura: serve ao + de uma saída (popover) e ao soltar de uma ligação (menu). */
+export function ListaDePassos({ onEscolher }: { onEscolher(tipo: TipoDeNo): void }) {
   const t = useT();
+  return (
+    <div data-testid="escolha-do-passo">
+      <p className="px-2 pb-1 pt-1 text-sm font-semibold">{t("Escolha o próximo passo")}</p>
+      {GRUPOS_DE_PASSOS.map((g) => (
+        <div key={g.titulo} className="mt-1">
+          <p className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t(g.titulo)}</p>
+          {g.tipos.map((tipo) => {
+            const v = VISUAL[tipo];
+            return (
+              <button
+                key={tipo}
+                type="button"
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-surface-elevated focus-visible:bg-surface-elevated focus-visible:outline-none"
+                onClick={() => onEscolher(tipo)}
+              >
+                <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-md", v.chip)}>
+                  <v.Icone size={16} aria-hidden />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">{t(v.rotulo)}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{t(v.descricao)}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function EscolhaDoPasso({ children, onEscolher }: { children: ReactNode; onEscolher(tipo: TipoDeNo): void }) {
   const [aberto, setAberto] = useState(false);
   return (
     <Popover open={aberto} onOpenChange={setAberto}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align="start" className="nodrag nowheel w-72 p-2" data-testid="escolha-do-passo">
-        <p className="px-2 pb-1 pt-1 text-sm font-semibold">{t("Escolha o próximo passo")}</p>
-        {GRUPOS_DE_PASSOS.map((g) => (
-          <div key={g.titulo} className="mt-1">
-            <p className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{t(g.titulo)}</p>
-            {g.tipos.map((tipo) => {
-              const v = VISUAL[tipo];
-              return (
-                <button
-                  key={tipo}
-                  type="button"
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-surface-elevated focus-visible:bg-surface-elevated focus-visible:outline-none"
-                  onClick={() => {
-                    setAberto(false);
-                    onEscolher(tipo);
-                  }}
-                >
-                  <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-md", v.chip)}>
-                    <v.Icone size={16} aria-hidden />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium">{t(v.rotulo)}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{t(v.descricao)}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        ))}
+      <PopoverContent align="start" className="nodrag nowheel w-72 p-2">
+        <ListaDePassos
+          onEscolher={(tipo) => {
+            setAberto(false);
+            onEscolher(tipo);
+          }}
+        />
       </PopoverContent>
     </Popover>
   );

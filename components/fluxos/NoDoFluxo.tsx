@@ -25,7 +25,7 @@ function unidadeDeTempo(segundos: number): string {
   return `${segundos} s`;
 }
 
-function Resumo({ no }: { no: Gatilho | NoDoFluxo }) {
+function Resumo({ no, contas }: { no: Gatilho | NoDoFluxo; contas: Record<string, string> }) {
   const t = useT();
   if ((TIPOS_DE_GATILHO as readonly string[]).includes(no.tipo)) {
     const g = no as Gatilho;
@@ -35,6 +35,10 @@ function Resumo({ no }: { no: Gatilho | NoDoFluxo }) {
         <p className="text-xs text-muted-foreground">
           {g.modo === "qualquer" ? t("com qualquer texto") : `${g.modo === "exata" ? t("exatamente") : t("com a palavra")}: ${g.palavras.join(", ") || "—"}`}
         </p>
+        {(g.tipo === "comentario" || g.tipo === "live") && g.resposta_publica.length > 0 && (
+          <p className="rounded-md bg-info-bg px-2 py-1 text-xs text-info-fg">{t("Responde o comentário em público")}</p>
+        )}
+        <p className="text-[11px] text-muted-foreground">{g.conta ? `@${contas[g.conta] ?? g.conta}` : t("Todas as contas")}</p>
       </div>
     );
   }
@@ -98,7 +102,7 @@ export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
         <span className="truncate">{t(v.rotulo)}</span>
       </header>
       <div className="px-3 py-2 text-sm">
-        <Resumo no={data.ref} />
+        <Resumo no={data.ref} contas={ctx.contas} />
       </div>
       {avisos.length > 0 && (
         <div className="mx-3 mb-2 flex gap-1.5 rounded-md bg-warning-bg px-2 py-1.5 text-xs text-warning-fg" role="status">

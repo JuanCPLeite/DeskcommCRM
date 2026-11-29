@@ -11,6 +11,8 @@ import {
   MiniMap,
   ReactFlow,
   ReactFlowProvider,
+  useReactFlow,
+  type FinalConnectionState,
   type Connection,
   type EdgeChange,
   type NodeChange,
@@ -24,7 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { useAtivarFluxo, useExecucoes, usePublicarFluxo, useSalvarRascunho } from "@/hooks/fluxos/useFluxos";
+import { useAtivarFluxo, useContasDoFluxo, useExecucoes, usePublicarFluxo, useSalvarRascunho } from "@/hooks/fluxos/useFluxos";
 import { useT } from "@/hooks/i18n/useT";
 import { ApiError } from "@/lib/api/types";
 import { lerFluxo, type Fluxo, type TipoDeNo } from "@/lib/fluxos/schema";
@@ -37,12 +39,14 @@ import {
   desligar,
   ligar,
   moverNo,
+  organizar,
   removerNo,
 } from "@/lib/fluxos/ui/editar";
 import { fluxoParaCanvas, type NoDoCanvas } from "@/lib/fluxos/ui/grafo-para-canvas";
-import { ArrowLeft, DownloadSimple, Plus } from "@/lib/ui/icons";
+import { ArrowLeft, DownloadSimple, Plus, TreeStructure } from "@/lib/ui/icons";
 
 import { ContextoDoCanvasCtx } from "./contexto";
+import { ListaDePassos } from "./EscolhaDoPasso";
 import { NoDoFluxo } from "./NoDoFluxo";
 import { PainelDoNo } from "./PainelDoNo";
 
@@ -105,6 +109,12 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
   const salvar = useSalvarRascunho(id);
   const publicarM = usePublicarFluxo(id);
   const ativarM = useAtivarFluxo();
+  const contasQ = useContasDoFluxo();
+  const contasDaOrg = useMemo(() => contasQ.data ?? [], [contasQ.data]);
+  const mapaDeContas = useMemo(() => Object.fromEntries(contasDaOrg.map((c) => [c.ig_id, c.username])), [contasDaOrg]);
+  const { fitView } = useReactFlow();
+  // O menu que abre quando se solta uma ligação no vazio: de qual saída veio e onde aparece na tela.
+  const [soltou, setSoltou] = useState<{ de: string; porta: string; x: number; y: number } | null>(null);
 
   const mudar = useCallback((fn: (anterior: Fluxo) => Fluxo) => {
     setF((anterior) => fn(anterior));
@@ -145,7 +155,7 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
     },
     [f],
   );
-  const contexto = useMemo(() => ({ ligacoes: f.ligacoes, avisos, adicionar }), [f.ligacoes, avisos, adicionar]);
+  const contexto = useMemo(() => ({ ligacoes: f.ligacoes, avisos, adicionar, contas: mapaDeContas }), [f.ligacoes, avisos, adicionar, mapaDeContas]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange<NoDoCanvas>[]) => {
@@ -172,6 +182,21 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
     },
     [mudar],
   );
+
+  // Puxar a ligação de uma saída e soltar no vazio abre a escolha do passo ali mesmo (o mesmo menu do +).
+  const onConnectEnd = useCallback((evento: MouseEvent | TouchEvent, estado: FinalConnectionState) => {
+    if (estado.isValid || !estado.fromNode || estado.fromHandle?.type !== "source" || !estado.fromHandle.id) return;
+    const ponto = "changedTouches" in evento ? evento.changedTouches[0] : evento;
+    if (!ponto) return;
+    setSoltou({ de: estado.fromNode.id, porta: estado.fromHandle.id, x: ponto.clientX, y: ponto.clientY });
+  }, []);
+
+  const organizarFluxo = useCallback(() => {
+    setF((anterior) => organizar(anterior));
+    setSujo(true);
+    // Depois que os cartões chegam ao lugar novo, o enquadramento acompanha.
+    setTimeout(() => void fitView({ padding: 0.25, maxZoom: 1, duration: 300 }), 60);
+  }, [fitView]);
 
   async function publicar() {
     setProblemas(null);
@@ -218,6 +243,10 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
             {naoSalvo ? `${t("Não salvo")}: ${naoSalvo}` : salvar.isPending ? t("Salvando…") : sujo ? t("Alterações não salvas") : t("Salvo")}
           </span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={organizarFluxo} title={t("Organizar o fluxo")} aria-label={t("Organizar o fluxo")} data-testid="organizar-fluxo">
+              <TreeStructure size={16} aria-hidden />
+              <span className="hidden lg:inline">{t("Organizar")}</span>
+            </Button>
             <Button variant="outline" size="sm" onClick={() => mudar(adicionarGatilho)}>
               <Plus size={14} weight="bold" aria-hidden />
               <span>{t("Gatilho")}</span>
@@ -268,6 +297,7 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
               onConnect={onConnect}
+              onConnectEnd={onConnectEnd}
               onNodeClick={(_e, n) => {
                 setSelecionado(n.id);
                 setVerExecucoes(false);
@@ -301,11 +331,29 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
                 }}
                 onFechar={() => setSelecionado(null)}
                 podeRemover={!gatilhoAberto || f.gatilhos.length > 1}
+                contas={contasDaOrg}
               />
             </div>
           ) : null}
         </div>
       </div>
+      {soltou && (
+        <div className="fixed inset-0 z-50" onClick={() => setSoltou(null)} onKeyDown={(e) => e.key === "Escape" && setSoltou(null)} role="presentation">
+          <div
+            className="absolute w-72 rounded-md border bg-popover p-2 text-popover-foreground shadow-md"
+            style={{ left: Math.min(soltou.x, window.innerWidth - 300), top: Math.min(soltou.y, window.innerHeight - 380) }}
+            onClick={(e) => e.stopPropagation()}
+            data-testid="menu-de-soltar"
+          >
+            <ListaDePassos
+              onEscolher={(tipo) => {
+                adicionar(soltou.de, soltou.porta, tipo);
+                setSoltou(null);
+              }}
+            />
+          </div>
+        </div>
+      )}
     </ContextoDoCanvasCtx.Provider>
   );
 }

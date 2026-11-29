@@ -64,6 +64,13 @@ function instante(...candidatos: unknown[]): Date {
   return new Date();
 }
 
+/**
+ * Anexos que são LINK, não arquivo: um Reel, post ou Story compartilhado na conversa chega como anexo com o
+ * endereço da publicação. Tratado como anexo, o núcleo o classifica como "documento"; é um link, e aparece como
+ * texto da mensagem.
+ */
+const ANEXOS_QUE_SAO_LINK = new Set(["share", "ig_reel", "ig_post", "ig_story", "reel", "story_mention"]);
+
 function anexos(message: Obj): { tipo: string; url: string }[] {
   const lista = Array.isArray(message.attachments) ? message.attachments : [];
   const saida: { tipo: string; url: string }[] = [];
@@ -71,9 +78,20 @@ function anexos(message: Obj): { tipo: string; url: string }[] {
     const a = obj(item);
     const url = texto(obj(a?.payload)?.url);
     const tipo = texto(a?.type);
-    if (a && tipo && url) saida.push({ tipo, url });
+    if (a && tipo && url && !ANEXOS_QUE_SAO_LINK.has(tipo)) saida.push({ tipo, url });
   }
   return saida;
+}
+
+/** O endereço de um Reel, post ou Story compartilhado, para virar o texto da mensagem. */
+function linkCompartilhado(message: Obj): string | null {
+  for (const item of Array.isArray(message.attachments) ? message.attachments : []) {
+    const a = obj(item);
+    const tipo = texto(a?.type);
+    const url = texto(obj(a?.payload)?.url);
+    if (tipo && url && ANEXOS_QUE_SAO_LINK.has(tipo)) return url;
+  }
+  return null;
 }
 
 function doItemDeMensagem(contaId: string, entradaTime: unknown, item: unknown): MetaSocialEvento | null {
@@ -95,7 +113,7 @@ function doItemDeMensagem(contaId: string, entradaTime: unknown, item: unknown):
       contaId,
       participanteId: participante,
       mid,
-      texto: texto(message.text),
+      texto: texto(message.text) ?? linkCompartilhado(message),
       anexos: anexos(message),
       enviadoEm: quando,
       replyToStory: id(obj(obj(message.reply_to)?.story)?.id),

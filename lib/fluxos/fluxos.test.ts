@@ -240,6 +240,13 @@ describe("casamento dos gatilhos", () => {
     expect(r!.gatilhoId).toBe("g1");
   });
 
+  it("o gatilho de DM ignora a mídia (valor que sobrou de outro tipo não o torna um gatilho que nunca casa)", () => {
+    const dm = { gatilhos: [{ id: "g1", tipo: "dm" as const, palavras: ["TesteEagleFlow123"], modo: "exata" as const, midia: "TesteEagleFlow123" }] };
+    expect(gatilhoQueCasa(dm, evento({ tipo: "dm", texto: "testeeagleflow123", midiaId: null }))).toMatchObject({ palavra: "testeeagleflow123" });
+    const comentario = { gatilhos: [{ id: "g1", tipo: "comentario" as const, palavras: ["x"], modo: "contem" as const, midia: "m9" }] };
+    expect(gatilhoQueCasa(comentario, evento({ texto: "x", midiaId: "m1" }))).toBeNull();
+  });
+
   it("origem do evento: Reel, post, anúncio, Live, Story e DM", () => {
     expect(origemDoEvento(evento({ produto: "REELS" }))).toBe("comentario_reel");
     expect(origemDoEvento(evento({ produto: "FEED" }))).toBe("comentario_post");
@@ -282,5 +289,21 @@ describe("preencher e condicaoVale", () => {
     expect(condicaoVale({ campo: "hora", op: "entre", valor: ["9", "18"] }, ctx({ hora: 14 }))).toBe(true);
     expect(condicaoVale({ campo: "hora", op: "entre", valor: ["22", "6"] }, ctx({ hora: 23 }))).toBe(true);
     expect(condicaoVale({ campo: "hora", op: "entre", valor: ["22", "6"] }, ctx({ hora: 14 }))).toBe(false);
+  });
+});
+
+describe("resposta pública como opção do gatilho de comentário", () => {
+  it("o gatilho aceita `resposta_publica` (variações) e, sem ela, é uma lista vazia", () => {
+    const sem = lerFluxo(EXEMPLO);
+    expect(sem.ok && sem.fluxo.gatilhos[0]!.resposta_publica).toEqual([]);
+    const com = lerFluxo({ ...clone(EXEMPLO), gatilhos: [{ ...EXEMPLO.gatilhos[0]!, resposta_publica: ["Te mandei no privado!", "Olha seu direct 💌"] }] });
+    expect(com.ok && com.fluxo.gatilhos[0]!.resposta_publica).toHaveLength(2);
+  });
+
+  it("recusa variação vazia, grande demais e mais de 10", () => {
+    const g = (resposta_publica: unknown) => lerFluxo({ ...clone(EXEMPLO), gatilhos: [{ ...EXEMPLO.gatilhos[0]!, resposta_publica }] });
+    expect(g([""]).ok).toBe(false);
+    expect(g(["x".repeat(301)]).ok).toBe(false);
+    expect(g(Array.from({ length: 11 }, (_, i) => `v${i}`)).ok).toBe(false);
   });
 });

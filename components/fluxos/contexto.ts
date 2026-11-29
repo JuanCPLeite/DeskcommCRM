@@ -8,6 +8,8 @@ import type { Ligacao, TipoDeNo } from "@/lib/fluxos/schema";
 export interface ContextoDoCanvas {
   ligacoes: Ligacao[];
   avisos: Record<string, string[]>;
+  /** @ de cada conta conectada, pelo id: o gatilho mostra em qual conta vale. */
+  contas: Record<string, string>;
   /** Cria um passo ligado à porta (`de`, `porta`). */
   adicionar(de: string, porta: string, tipo: TipoDeNo): void;
 }

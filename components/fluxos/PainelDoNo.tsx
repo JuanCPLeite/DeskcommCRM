@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useT } from "@/hooks/i18n/useT";
 import { ORIGENS, TIPOS_DE_GATILHO, type Botao, type Condicao, type ConteudoDeMensagem, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
+import type { ContaDoFluxo } from "@/hooks/fluxos/useFluxos";
 import { Plus, Trash, X } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
@@ -70,7 +71,52 @@ function Duracao({ segundos, onChange, rotulo }: { segundos: number; onChange(s:
 
 /* ─────────────────────────────  gatilho  ───────────────────────────── */
 
-function PainelDoGatilho({ g, onChange }: { g: Gatilho; onChange(m: (g: Gatilho) => Gatilho): void }) {
+/**
+ * A resposta pública ao comentário é OPÇÃO do gatilho, não um passo: acontece uma vez, na hora em que o
+ * comentário casa, antes do primeiro passo. Se falhar, o fluxo segue (a DM é o que importa).
+ */
+function RespostaPublica({ g, onChange }: { g: Gatilho; onChange(m: (g: Gatilho) => Gatilho): void }) {
+  const t = useT();
+  const ligada = g.resposta_publica.length > 0;
+  const mudar = (i: number, v: string) => onChange((x) => ({ ...x, resposta_publica: x.resposta_publica.map((o, k) => (k === i ? v : o)) }));
+  return (
+    <div className="space-y-2 rounded-lg border border-border p-3" data-testid="resposta-publica">
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input type="checkbox" checked={ligada} onChange={(e) => onChange((x) => ({ ...x, resposta_publica: e.target.checked ? ["Te mandei no privado! 💌"] : [] }))} />
+        <span>{t("Responder o comentário em público")}</span>
+      </label>
+      {ligada && (
+        <>
+          <p className="text-xs text-muted-foreground">
+            {t("Responde embaixo do comentário, uma vez, antes do primeiro passo. Com mais de uma variação, uma é sorteada a cada vez — o Instagram não gosta de respostas todas iguais.")}
+          </p>
+          {g.resposta_publica.map((tx, i) => (
+            <div key={i} className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">{`${t("Variação")} ${i + 1}`}</span>
+                {g.resposta_publica.length > 1 && (
+                  <Button type="button" variant="ghost" size="icon" aria-label={t("Remover variação")} onClick={() => onChange((x) => ({ ...x, resposta_publica: x.resposta_publica.filter((_, k) => k !== i) }))}>
+                    <Trash size={14} aria-hidden />
+                  </Button>
+                )}
+              </div>
+              <Textarea rows={2} maxLength={300} value={tx} aria-label={`${t("Variação")} ${i + 1}`} onChange={(e) => mudar(i, e.target.value)} />
+            </div>
+          ))}
+          {g.resposta_publica.length < 10 && (
+            <Button type="button" variant="outline" size="sm" onClick={() => onChange((x) => ({ ...x, resposta_publica: [...x.resposta_publica, ""] }))}>
+              <Plus size={14} aria-hidden />
+              <span>{t("Adicionar variação")}</span>
+            </Button>
+          )}
+          <p className="text-[11px] text-muted-foreground">{t("Use {{nome}}, {{usuario}}, {{palavra}} para personalizar.")}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function PainelDoGatilho({ g, contas, onChange }: { g: Gatilho; contas: ContaDoFluxo[]; onChange(m: (g: Gatilho) => Gatilho): void }) {
   const t = useT();
   const [novaPalavra, setNovaPalavra] = useState("");
   const adicionar = () => {
@@ -83,7 +129,7 @@ function PainelDoGatilho({ g, onChange }: { g: Gatilho; onChange(m: (g: Gatilho)
     <div className="space-y-4">
       <Frase>
         <span>{t("Quando")}</span>
-        <select className={selectClasse} value={g.tipo} aria-label={t("Tipo de gatilho")} onChange={(e) => onChange((x) => ({ ...x, tipo: e.target.value as Gatilho["tipo"] }))}>
+        <select className={selectClasse} value={g.tipo} aria-label={t("Tipo de gatilho")} onChange={(e) => onChange((x) => ({ ...x, tipo: e.target.value as Gatilho["tipo"], midia: e.target.value === "dm" ? null : x.midia }))}>
           {TIPOS_DE_GATILHO.map((tp) => (
             <option key={tp} value={tp}>
               {t(ROTULO_DO_GATILHO[tp] ?? tp)}
@@ -116,6 +162,7 @@ function PainelDoGatilho({ g, onChange }: { g: Gatilho; onChange(m: (g: Gatilho)
               value={novaPalavra}
               maxLength={60}
               placeholder={t("Digite uma palavra e tecle Enter")}
+              autoComplete="off"
               aria-label={t("Nova palavra")}
               onChange={(e) => setNovaPalavra(e.target.value)}
               onKeyDown={(e) => {
@@ -132,12 +179,30 @@ function PainelDoGatilho({ g, onChange }: { g: Gatilho; onChange(m: (g: Gatilho)
           <p className="text-xs text-muted-foreground">{t("A palavra precisa aparecer inteira: \"molde\" pega \"quero o molde!\" e não pega \"moldeira\". Acento e maiúscula não importam.")}</p>
         </div>
       )}
+      <Rotulo texto={t("Em qual conta")}>
+        <select
+          className={cn(selectClasse, "w-full")}
+          value={g.conta ?? ""}
+          aria-label={t("Em qual conta")}
+          onChange={(e) => onChange((x) => ({ ...x, conta: e.target.value === "" ? null : e.target.value }))}
+        >
+          <option value="">{t("Todas as contas")}</option>
+          {contas.map((c) => (
+            <option key={c.ig_id} value={c.ig_id}>
+              {`@${c.username}`}
+            </option>
+          ))}
+          {g.conta && !contas.some((c) => c.ig_id === g.conta) && <option value={g.conta}>{t("Conta desconectada")}</option>}
+        </select>
+      </Rotulo>
+      {(g.tipo === "comentario" || g.tipo === "live") && <RespostaPublica g={g} onChange={onChange} />}
       {(g.tipo === "comentario" || g.tipo === "live" || g.tipo === "resposta_story") && (
-        <Rotulo texto={t("Só neste post, Reel ou Story (opcional)")}>
+        <Rotulo texto={t("Só neste post, Reel ou Story (opcional — deixe vazio para valer em todos)")}>
           <Input
             value={g.midia ?? ""}
             maxLength={60}
             placeholder={t("ID da mídia; vazio = em todos")}
+            autoComplete="off"
             onChange={(e) => onChange((x) => ({ ...x, midia: e.target.value.trim() === "" ? null : e.target.value.trim() }))}
           />
         </Rotulo>
@@ -535,9 +600,11 @@ export interface PropsDoPainel {
   onFechar(): void;
   /** O último gatilho não se remove. */
   podeRemover: boolean;
+  /** As contas do Instagram conectadas, para o gatilho escolher. */
+  contas: ContaDoFluxo[];
 }
 
-export function PainelDoNo({ alvo, onNo, onGatilho, onRemover, onFechar, podeRemover }: PropsDoPainel) {
+export function PainelDoNo({ alvo, onNo, onGatilho, onRemover, onFechar, podeRemover, contas }: PropsDoPainel) {
   const t = useT();
   const [confirmando, setConfirmando] = useState(false);
   const id = alvo.tipo === "gatilho" ? alvo.g.id : alvo.n.id;
@@ -556,7 +623,7 @@ export function PainelDoNo({ alvo, onNo, onGatilho, onRemover, onFechar, podeRem
         </Button>
       </header>
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
-        {alvo.tipo === "gatilho" && <PainelDoGatilho g={alvo.g} onChange={(m) => onGatilho(id, m)} />}
+        {alvo.tipo === "gatilho" && <PainelDoGatilho g={alvo.g} contas={contas} onChange={(m) => onGatilho(id, m)} />}
         {alvo.tipo === "no" && alvo.n.tipo === "mensagem" && <PainelDaMensagem n={alvo.n} onChange={mudarNo} />}
         {alvo.tipo === "no" && alvo.n.tipo === "responder_comentario" && <PainelDaResposta n={alvo.n} onChange={mudarNo} />}
         {alvo.tipo === "no" && alvo.n.tipo === "condicao" && <PainelDaCondicao n={alvo.n} onChange={mudarNo} />}

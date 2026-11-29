@@ -64,7 +64,7 @@
 **Interfaces:**
 - Produces (banco):
   - `channel_sessions.provider` aceita `'meta_social'` (reescrever `channel_sessions_provider_check` e `channel_sessions_provider_ref_check` em **um bloco** cada).
-  - `channel_sessions.social_account_id text` + `meta_social_token_encrypted text` + `meta_social_token_expires_at timestamptz`; índice **único parcial** em `social_account_id where provider = 'meta_social' and archived_at is null`.
+  - `channel_sessions.social_account_id text` + `social_token_encrypted text` + `social_token_expires_at timestamptz`; índice **único parcial** em `social_account_id where provider = 'meta_social' and archived_at is null`.
   - Tabela `platform_meta_social_app` (singleton `id smallint primary key check (id = 1)`): `app_id text`, `login_config_id text`, `app_secret_encrypted text`, `verify_token_encrypted text`, `updated_at`. RLS ligada, sem policy, só `service_role`.
   - `ref_check`: `(provider = 'meta_social' and social_account_id is not null)`.
 

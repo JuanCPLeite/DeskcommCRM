@@ -279,3 +279,43 @@ describe("executar", () => {
     expect(chamadas).toEqual([]);
   });
 });
+
+describe("resposta pública do gatilho (opção, não passo)", () => {
+  const f = () => fluxo([{ id: "n2", tipo: "etiquetar", etiqueta: "x" }], []);
+
+  it("roda ANTES do primeiro passo, com as variáveis preenchidas, e fica no histórico", async () => {
+    const flx = f();
+    const { p, chamadas } = portas();
+    const r = await executar(flx, estadoInicial(flx), p, undefined, { respostaPublica: { gatilhoId: "g1", textos: ["Te mandei, {{nome}}!"] } });
+    expect(chamadas).toEqual(["publico:Te mandei, Maria!", "etiqueta:adicionar:x"]);
+    expect(r.estado.historico[0]).toMatchObject({ no: "g1", tipo: "responder_comentario", estado: "feito" });
+  });
+
+  it("se a resposta pública falha, o fluxo SEGUE (a DM é o que importa) e o histórico diz o motivo", async () => {
+    const flx = f();
+    const { p, chamadas } = portas();
+    p.responderComentario = async () => {
+      throw new Error("A Meta recusou.");
+    };
+    const r = await executar(flx, estadoInicial(flx), p, undefined, { respostaPublica: { gatilhoId: "g1", textos: ["x"] } });
+    expect(chamadas).toEqual(["etiqueta:adicionar:x"]);
+    expect(r.fim).toBe("concluida");
+    expect(r.estado.historico[0]).toMatchObject({ no: "g1", estado: "falhou", detalhe: "A Meta recusou." });
+  });
+
+  it("não roda de novo ao RETOMAR uma execução (só no começo)", async () => {
+    const flx = fluxo([{ id: "e1", tipo: "esperar", espera: { tipo: "tempo", segundos: 60 } }, { id: "n2", tipo: "etiquetar", etiqueta: "x" }], [{ de: "e1", porta: "saida", para: "n2" }]);
+    const { p, chamadas } = portas();
+    const parou = await executar(flx, estadoInicial(flx), p, undefined, { respostaPublica: { gatilhoId: "g1", textos: ["oi"] } });
+    chamadas.length = 0;
+    await executar(flx, parou.estado, p, { porta: "saida" }, { respostaPublica: { gatilhoId: "g1", textos: ["oi"] } });
+    expect(chamadas).toEqual(["etiqueta:adicionar:x"]);
+  });
+
+  it("sem textos não chama a Meta", async () => {
+    const flx = f();
+    const { p, chamadas } = portas();
+    await executar(flx, estadoInicial(flx), p, undefined, { respostaPublica: { gatilhoId: "g1", textos: [] } });
+    expect(chamadas).toEqual(["etiqueta:adicionar:x"]);
+  });
+});

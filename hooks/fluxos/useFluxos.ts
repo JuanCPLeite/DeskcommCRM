@@ -120,3 +120,17 @@ export function usePublicarFluxo(id: string) {
     onSuccess: () => invalidar(id),
   });
 }
+
+export interface ContaDoFluxo {
+  ig_id: string;
+  username: string;
+}
+
+/** As contas do Instagram conectadas: o gatilho escolhe em qual delas vale. */
+export function useContasDoFluxo() {
+  return useQuery({
+    queryKey: ["fluxos", "contas"],
+    queryFn: async () => (await apiClient.get<{ data: { contas: ContaDoFluxo[] } }>("/api/v1/fluxos/contas")).data.contas,
+    staleTime: 60_000,
+  });
+}

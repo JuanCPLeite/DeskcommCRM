@@ -30,7 +30,7 @@ export const VISUAL: Record<TipoVisual, Visual> = {
 
 /** Os grupos da escolha do próximo passo, na ordem em que aparecem. */
 export const GRUPOS_DE_PASSOS: { titulo: string; tipos: TipoDeNo[] }[] = [
-  { titulo: "Conteúdo", tipos: ["mensagem", "responder_comentario"] },
+  { titulo: "Conteúdo", tipos: ["mensagem"] },
   { titulo: "Lógica", tipos: ["condicao", "esperar", "randomizador"] },
   { titulo: "Ações", tipos: ["etiquetar"] },
 ];

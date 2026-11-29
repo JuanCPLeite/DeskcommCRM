@@ -121,9 +121,23 @@ export async function executar(
   inicial: EstadoDaExecucao,
   portas: PortasDoFluxo,
   entrada?: { porta: string },
+  /** A resposta pública do gatilho: roda SÓ no começo (nunca na retomada) e, se falhar, o fluxo segue. */
+  opcoes?: { respostaPublica?: { gatilhoId: string; textos: string[] } },
 ): Promise<ResultadoDaExecucao> {
   const nos = new Map(fluxo.nos.map((n) => [n.id, n]));
   const estado: EstadoDaExecucao = { ...inicial, historico: [...inicial.historico], contexto: { ...inicial.contexto } };
+
+  const rp = opcoes?.respostaPublica;
+  if (!entrada && rp && rp.textos.length > 0) {
+    const texto = rp.textos[Math.min(rp.textos.length - 1, Math.floor(portas.aleatorio() * rp.textos.length))]!;
+    try {
+      await portas.responderComentario(preencher(texto, estado.contexto));
+      estado.historico.push({ no: rp.gatilhoId, tipo: "responder_comentario", estado: "feito", em: portas.agora().toISOString() });
+    } catch (err) {
+      const detalhe = (err instanceof Error ? err.message : String(err)).slice(0, 200);
+      estado.historico.push({ no: rp.gatilhoId, tipo: "responder_comentario", estado: "falhou", detalhe, em: portas.agora().toISOString() });
+    }
+  }
 
   let atual: string | null = estado.noAtual;
   if (entrada && atual) {

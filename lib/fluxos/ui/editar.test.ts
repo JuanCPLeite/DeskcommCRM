@@ -9,6 +9,8 @@ import {
   avisosDoFluxo,
   ligar,
   moverNo,
+  organizar,
+  alturaEstimada,
   posicoes,
   proximoId,
   removerNo,
@@ -145,5 +147,62 @@ describe("rótulos das portas", () => {
     expect(rotuloDaPorta(c, "nao")).toBe("Não");
     const e = adicionarPasso(base(), "g1", "saida", "etiquetar").fluxo.nos[0]!;
     expect(rotuloDaPorta(e, "saida")).toBe("Próximo passo");
+  });
+});
+
+describe("organizar (o ícone que alinha o fluxo)", () => {
+  function comRamo(): Fluxo {
+    const a = adicionarPasso(base(), "g1", "saida", "condicao");
+    const sim = adicionarPasso(a.fluxo, a.id, "sim", "etiquetar");
+    const nao = adicionarPasso(sim.fluxo, a.id, "nao", "mensagem");
+    return nao.fluxo;
+  }
+
+  it("uma corrente fica numa linha só, uma coluna por passo", () => {
+    const a = adicionarPasso(base(), "g1", "saida", "etiquetar");
+    const b = adicionarPasso(a.fluxo, a.id, "saida", "etiquetar");
+    const bagunca = moverNo(moverNo(b.fluxo, a.id, 13, 400), b.id, 700, -90);
+    const pos = posicoes(organizar(bagunca));
+    expect(pos[a.id]!.y).toBe(pos.g1!.y);
+    expect(pos[b.id]!.y).toBe(pos.g1!.y);
+    expect(pos[a.id]!.x).toBeGreaterThan(pos.g1!.x);
+    expect(pos[b.id]!.x).toBeGreaterThan(pos[a.id]!.x);
+  });
+
+  it("os dois caminhos de uma condição ficam em linhas diferentes e nenhum cartão cobre o outro", () => {
+    const f = organizar(comRamo());
+    const pos = posicoes(f);
+    const filhos = f.ligacoes.filter((l) => l.de === "n1" && l.para).map((l) => l.para!);
+    expect(filhos).toHaveLength(2);
+    const [x, y] = filhos.map((id) => ({ id, ...pos[id]! }));
+    expect(x!.x).toBe(y!.x);
+    const [cima, baixo] = x!.y < y!.y ? [x!, y!] : [y!, x!];
+    const noCima = f.nos.find((n) => n.id === cima.id)!;
+    expect(baixo.y - cima.y).toBeGreaterThanOrEqual(alturaEstimada(noCima));
+  });
+
+  it("é idempotente e dá posição a todo gatilho e nó, inclusive o que ninguém alcança", () => {
+    const f = comRamo();
+    const solto = adicionarPasso(f, "g1", "saida", "etiquetar");
+    const semLigar = { ...solto.fluxo, ligacoes: solto.fluxo.ligacoes.filter((l) => l.para !== solto.id) };
+    const uma = organizar(semLigar);
+    const duas = organizar(uma);
+    expect(duas.layout).toEqual(uma.layout);
+    for (const x of [...uma.gatilhos, ...uma.nos]) expect(uma.layout?.[x.id]).toBeDefined();
+  });
+
+  it("não mexe no que o fluxo faz: mesmas ligações e mesmos nós", () => {
+    const f = comRamo();
+    const o = organizar(f);
+    expect(o.ligacoes).toEqual(f.ligacoes);
+    expect(o.nos).toEqual(f.nos);
+    expect(validarGrafo(o)).toEqual(validarGrafo(f));
+  });
+
+  it("dois gatilhos ficam um embaixo do outro, sem se cobrir", () => {
+    const f = organizar(adicionarGatilho(base()));
+    const pos = posicoes(f);
+    expect(pos.g2!.x).toBe(pos.g1!.x);
+    expect(Math.abs(pos.g2!.y - pos.g1!.y)).toBeGreaterThanOrEqual(alturaEstimada(f.gatilhos[0]!));
   });
 });

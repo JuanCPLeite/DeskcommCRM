@@ -46,6 +46,11 @@ export const gatilhoSchema = z
     midia: z.string().trim().max(60).nullish(),
     /** Só nesta conta conectada (`social_account_id`). Vazio = em todas as contas da organização. */
     conta: z.string().trim().max(60).nullish(),
+    /**
+     * Só nos gatilhos de comentário e de Live: as variações da resposta PÚBLICA ao comentário. Vazio = não responde.
+     * É opção do gatilho, não um passo: acontece uma vez, na hora em que o comentário casa, antes do primeiro passo.
+     */
+    resposta_publica: z.array(z.string().trim().min(1).max(300)).max(10).default([]),
   });
 
 export const condicaoSchema = z.strictObject({

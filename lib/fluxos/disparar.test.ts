@@ -324,3 +324,42 @@ describe("a execução não guarda dado da pessoa", () => {
     expect(c.chamadas).toEqual(["publico:Oi Maria"]);
   });
 });
+
+describe("resposta pública configurada no gatilho de comentário", () => {
+  const SO_MENSAGEM = {
+    ...FLUXO_MOLDE,
+    gatilhos: [{ id: "g1", tipo: "comentario", palavras: ["molde"], modo: "contem", resposta_publica: ["Te mandei no privado, {{nome}}!"] }],
+    nos: [{ id: "n2", tipo: "mensagem", envio: "resposta_privada", conteudos: [{ tipo: "texto", texto: "Oi!", botoes: [] }] }],
+    ligacoes: [{ de: "g1", porta: "saida", para: "n2" }],
+  };
+
+  it("responde em público uma vez, ANTES da DM", async () => {
+    const c = cenario();
+    await c.preparar(SO_MENSAGEM);
+    await dispararFluxos(c.deps, comentario());
+    expect(c.chamadas).toEqual(["publico:Te mandei no privado, Maria!", "dm:resposta_privada:Oi!:exec=ok"]);
+  });
+
+  it("o gatilho que casou é o que decide: outro gatilho do mesmo fluxo, sem a opção, não responde", async () => {
+    const c = cenario();
+    await c.preparar({
+      ...SO_MENSAGEM,
+      gatilhos: [
+        { id: "g1", tipo: "comentario", palavras: ["molde"], modo: "contem", resposta_publica: ["só o g1 responde"] },
+        { id: "g2", tipo: "comentario", palavras: ["tecido"], modo: "contem" },
+      ],
+      ligacoes: [{ de: "g1", porta: "saida", para: "n2" }, { de: "g2", porta: "saida", para: "n2" }],
+    });
+    await dispararFluxos(c.deps, comentario({ texto: "quero o tecido", mid: "com-7", comentarioId: "com-7" }));
+    expect(c.chamadas).toEqual(["dm:resposta_privada:Oi!:exec=ok"]);
+  });
+
+  it("falha na resposta pública não impede a DM", async () => {
+    const c = cenario();
+    await c.preparar(SO_MENSAGEM);
+    c.falhas.responder = true;
+    const r = await dispararFluxos(c.deps, comentario());
+    expect(r).toMatchObject({ acao: "iniciada", fim: "parada" === r.fim ? "parada" : "concluida" });
+    expect(c.chamadas).toEqual(["dm:resposta_privada:Oi!:exec=ok"]);
+  });
+});
