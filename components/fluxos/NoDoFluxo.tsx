@@ -4,14 +4,14 @@
  * mensagem aparece como aparece no celular, não como um ícone com nome) e, embaixo, uma linha por SAÍDA. Saída
  * sem ligação mostra o + que abre a escolha do próximo passo; a saída de erro vem em vermelho, discreta.
  */
-import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { Handle, NodeToolbar, Position, type NodeProps } from "@xyflow/react";
 import { useContext } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
 import { portasDoNo, TIPOS_DE_GATILHO, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
 import { rotuloDaPorta } from "@/lib/fluxos/ui/editar";
 import type { NoDoCanvas } from "@/lib/fluxos/ui/grafo-para-canvas";
-import { Plus, Warning } from "@/lib/ui/icons";
+import { Plus, Trash, Warning } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 import { TODOS_OS_GATILHOS } from "@/lib/fluxos/relatorio";
@@ -193,6 +193,20 @@ export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
       data-testid={`no-${id}`}
       data-tipo={data.tipoDoNo}
     >
+      {!ehGatilho && (
+        <NodeToolbar isVisible={selected} position={Position.Top} offset={8} className="nodrag nopan">
+          <button
+            type="button"
+            title={t("Excluir passo")}
+            aria-label={t("Excluir passo")}
+            data-testid={`excluir-no-${id}`}
+            onClick={() => ctx.remover(id)}
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-popover text-error-fg shadow-md hover:bg-error-bg"
+          >
+            <Trash size={16} aria-hidden />
+          </button>
+        </NodeToolbar>
+      )}
       {!ehGatilho && <Handle type="target" position={Position.Left} id="entrada" className="!h-3 !w-3 !border-2 !border-surface !bg-text-muted" />}
       <header className={cn("flex items-center gap-2 rounded-t-xl px-3 py-2 text-sm font-medium", v.chip)}>
         <v.Icone size={16} aria-hidden />

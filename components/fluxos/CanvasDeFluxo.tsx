@@ -10,6 +10,7 @@ import {
   ControlButton,
   Controls,
   MiniMap,
+  Panel,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
@@ -206,6 +207,13 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
     },
     [f],
   );
+  const remover = useCallback(
+    (rid: string) => {
+      mudar((fl) => removerNo(fl, rid));
+      setSelecionado(null);
+    },
+    [mudar],
+  );
   const verLog = useCallback((no: string, aba: AbaDoLog = "entraram") => {
     setFiltroNo(no);
     setAbaDoLog(aba);
@@ -213,8 +221,8 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
     setSelecionado(null);
   }, []);
   const contexto = useMemo(
-    () => ({ ligacoes: f.ligacoes, avisos, adicionar, contas: mapaDeContas, gatilhos: f.gatilhos, canaisDoFluxo: canaisAtuais, canalDaConta, contadores: contadoresQ.data?.contadores ?? {}, verLog }),
-    [f.ligacoes, avisos, adicionar, mapaDeContas, f.gatilhos, canaisAtuais, canalDaConta, contadoresQ.data?.contadores, verLog],
+    () => ({ ligacoes: f.ligacoes, avisos, adicionar, contas: mapaDeContas, gatilhos: f.gatilhos, canaisDoFluxo: canaisAtuais, canalDaConta, remover, contadores: contadoresQ.data?.contadores ?? {}, verLog }),
+    [f.ligacoes, avisos, adicionar, mapaDeContas, f.gatilhos, canaisAtuais, canalDaConta, remover, contadoresQ.data?.contadores, verLog],
   );
   const nomesDosNos = useMemo(() => Object.fromEntries(f.nos.map((n) => [n.id, t(VISUAL[n.tipo].rotulo)])), [f.nos, t]);
 
@@ -317,21 +325,6 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
             {naoSalvo ? `${t("Não salvo")}: ${naoSalvo}` : salvar.isPending ? t("Salvando…") : sujo ? t("Alterações não salvas") : t("Salvo")}
           </span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <EscolhaDoPasso
-              canais={canaisAtuais}
-              titulo={t("Adicionar ao fluxo")}
-              onEscolher={adicionarSolto}
-              onEscolherGatilho={() => {
-                mudar(adicionarGatilho);
-                setSelecionado(f.gatilhos[0]?.id ?? null);
-                setVerExecucoes(false);
-              }}
-            >
-              <Button variant="outline" size="sm" data-testid="adicionar-ao-fluxo">
-                <Plus size={14} weight="bold" aria-hidden />
-                <span>{t("Adicionar")}</span>
-              </Button>
-            </EscolhaDoPasso>
             <Button variant="outline" size="sm" onClick={() => setTestando(true)} data-testid="testar-fluxo">
               <Play size={14} aria-hidden />
               <span>{t("Testar")}</span>
@@ -391,6 +384,8 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
               onPaneClick={() => {
                 setSelecionado(null);
                 setArestaMenu(null);
+                setSoltou(null);
+                setVerExecucoes(false);
               }}
               onEdgeClick={(e, aresta) => aresta.sourceHandle && setArestaMenu({ de: aresta.source, porta: aresta.sourceHandle, x: e.clientX, y: e.clientY })}
               fitView
@@ -400,7 +395,29 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
               deleteKeyCode={["Backspace", "Delete"]}
             >
               <Background gap={20} />
-              <Controls showInteractive={false}>
+              <Panel position="top-right">
+                <EscolhaDoPasso
+                  canais={canaisAtuais}
+                  titulo={t("Adicionar ao fluxo")}
+                  onEscolher={adicionarSolto}
+                  onEscolherGatilho={() => {
+                    mudar(adicionarGatilho);
+                    setSelecionado(f.gatilhos[0]?.id ?? null);
+                    setVerExecucoes(false);
+                  }}
+                >
+                  <button
+                    type="button"
+                    title={t("Adicionar ao fluxo")}
+                    aria-label={t("Adicionar ao fluxo")}
+                    data-testid="adicionar-ao-fluxo"
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-border bg-popover text-accent shadow-md hover:bg-surface-elevated"
+                  >
+                    <Plus size={20} weight="bold" aria-hidden />
+                  </button>
+                </EscolhaDoPasso>
+              </Panel>
+              <Controls showInteractive={false} position="top-right" style={{ top: "50%", bottom: "auto", transform: "translateY(-50%)" }}>
                 <ControlButton onClick={organizarFluxo} title={t("Organizar o fluxo")} aria-label={t("Organizar o fluxo")} data-testid="organizar-fluxo">
                   <TreeStructure aria-hidden />
                 </ControlButton>

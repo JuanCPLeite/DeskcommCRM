@@ -11171,6 +11171,7 @@ export const DICIONARIO: Traducoes = {
   // ─── Contacts: vocabulário da timeline (lib/leads/activity-vocabulary.ts) ───
   "Entrou no funil": { es: "Entró al embudo" },
   "Entrou num fluxo de automação": { es: "Entró en un flujo de automatización" },
+  "Excluir passo": { es: "Eliminar paso" },
   "O que faz o fluxo começar": { es: "Qué hace que el flujo empiece" },
   "Não existe no": { es: "No existe en" },
   "Só existe em": { es: "Solo existe en" },

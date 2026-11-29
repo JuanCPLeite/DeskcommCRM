@@ -25,6 +25,8 @@ export interface ContextoDoCanvas {
   contadores: Record<string, ContadorDoNo>;
   /** Abre o log de quem passou por este node. */
   verLog(no: string, aba?: AbaDoLog): void;
+  /** Exclui o passo (a lixeira que aparece acima do node selecionado). */
+  remover(id: string): void;
   /** Cria um passo ligado à porta (`de`, `porta`). */
   adicionar(de: string, porta: string, tipo: TipoDeNo): void;
 }
