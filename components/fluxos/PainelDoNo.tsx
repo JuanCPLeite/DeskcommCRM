@@ -13,7 +13,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { VARIAVEIS_DISPONIVEIS } from "@/lib/fluxos/variaveis";
 import { dividirIgual } from "@/lib/fluxos/ui/editar";
 import { GATILHOS_SEM_TEXTO, ORIGENS, TIPOS_DE_GATILHO, type Acao, type Botao, type Condicao, type ConteudoDeMensagem, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
-import type { ContaDoFluxo } from "@/hooks/fluxos/useFluxos";
+import { useFluxos, type ContaDoFluxo } from "@/hooks/fluxos/useFluxos";
 import { Plus, Trash, X } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
@@ -643,6 +643,7 @@ const TIPOS_DE_ACAO: { id: Acao["tipo"]; rotulo: string }[] = [
   { id: "definir_campo", rotulo: "Definir campo personalizado" },
   { id: "limpar_campo", rotulo: "Limpar campo personalizado" },
   { id: "definir_variavel", rotulo: "Definir variável do fluxo" },
+  { id: "iniciar_fluxo", rotulo: "Iniciar outro fluxo" },
 ];
 
 function acaoNova(tipo: Acao["tipo"]): Acao {
@@ -656,7 +657,28 @@ function acaoNova(tipo: Acao["tipo"]): Acao {
       return { tipo, campo: "meu_campo" };
     case "definir_variavel":
       return { tipo, nome: "minha_variavel", valor: "" };
+    case "iniciar_fluxo":
+      return { tipo, fluxo_id: "00000000-0000-4000-8000-000000000000" };
   }
+}
+
+/** O fluxo a começar em seguida: qualquer outro fluxo da organização (ele precisa ter o gatilho "Execução manual" e estar no ar). */
+function SeletorDeOutroFluxo({ valor, onChange }: { valor: string; onChange(v: string): void }) {
+  const t = useT();
+  const { data } = useFluxos();
+  return (
+    <div className="space-y-1">
+      <select className={cn(selectClasse, "w-full")} value={valor} aria-label={t("Qual fluxo iniciar")} onChange={(e) => onChange(e.target.value)}>
+        <option value="00000000-0000-4000-8000-000000000000">{t("Escolher um fluxo…")}</option>
+        {(data ?? []).map((f) => (
+          <option key={f.id} value={f.id}>
+            {f.nome}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs text-muted-foreground">{t("O outro fluxo precisa estar no ar e ter o gatilho \"Execução manual\".")}</p>
+    </div>
+  );
 }
 
 function PainelDasAcoes({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "acoes" }>; onChange(m: (n: NoDoFluxo) => NoDoFluxo): void }) {
@@ -684,6 +706,7 @@ function PainelDasAcoes({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "acoes"
           </div>
           {(a.tipo === "adicionar_etiqueta" || a.tipo === "remover_etiqueta") && <SeletorDeEtiqueta valor={a.etiqueta} remover={a.tipo === "remover_etiqueta"} onChange={(v) => trocar(i, { ...a, etiqueta: v })} />}
           {(a.tipo === "definir_campo" || a.tipo === "limpar_campo") && <SeletorDeCampo valor={a.campo} limpar={a.tipo === "limpar_campo"} onChange={(v) => trocar(i, { ...a, campo: v })} />}
+          {a.tipo === "iniciar_fluxo" && <SeletorDeOutroFluxo valor={a.fluxo_id} onChange={(v) => trocar(i, { ...a, fluxo_id: v })} />}
           {a.tipo === "definir_variavel" && <Input value={a.nome} maxLength={60} aria-label={t("Nome da variável")} onChange={(e) => trocar(i, { ...a, nome: e.target.value })} />}
           {(a.tipo === "definir_campo" || a.tipo === "definir_variavel") && <Input value={a.valor} maxLength={300} placeholder={t("Valor, com variáveis")} aria-label={t("Valor")} onChange={(e) => trocar(i, { ...a, valor: e.target.value })} />}
         </div>

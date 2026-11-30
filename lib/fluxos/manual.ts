@@ -17,7 +17,7 @@ export type ResultadoManual =
   | { ok: true; execucao: string | undefined; fim: string | undefined }
   | { ok: false; motivo: "fluxo_nao_encontrado" | "fluxo_desligado" | "sem_gatilho_manual" | "gatilho_sem_numero_de_whatsapp" | "contato_nao_encontrado" | "contato_bloqueado" | "nao_iniciou" };
 
-export async function executarManual(db: SupabaseClient, organizationId: string, fluxoId: string, contactId: string, agora: Date = new Date()): Promise<ResultadoManual> {
+export async function executarManual(db: SupabaseClient, organizationId: string, fluxoId: string, contactId: string, agora: Date = new Date(), vars?: Record<string, unknown>): Promise<ResultadoManual> {
   const { data: linha } = await db.from("fluxos").select("id, ativo, publicado").eq("organization_id", organizationId).eq("id", fluxoId).is("archived_at", null).maybeSingle();
   const f = linha as { id: string; ativo: boolean; publicado: unknown } | null;
   if (!f) return { ok: false, motivo: "fluxo_nao_encontrado" };
@@ -47,6 +47,7 @@ export async function executarManual(db: SupabaseClient, organizationId: string,
     mid: randomUUID(),
     payload: null,
     enviadoEm: agora,
+    vars,
   });
   if (r.acao !== "iniciada") return { ok: false, motivo: "nao_iniciou" };
   return { ok: true, execucao: r.execucao, fim: r.fim };

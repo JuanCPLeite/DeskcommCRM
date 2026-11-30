@@ -94,6 +94,20 @@ export function limparCampoDoContato(db: SupabaseClient, org: string, contactId:
   };
 }
 
-export function portasDoCrm(db: SupabaseClient, org: string, contactId: string): Pick<PortasDoFluxo, "chamarHttp" | "definirCampo" | "limparCampo"> {
-  return { chamarHttp: chamarHttpSeguro(), definirCampo: definirCampoDoContato(db, org, contactId), limparCampo: limparCampoDoContato(db, org, contactId) };
+/** Quantos fluxos podem começar um ao outro em cadeia: A inicia B inicia C... Passou disso, é laço, e o passo falha com motivo. */
+export const LIMITE_DE_FLUXOS_ENCADEADOS = 3;
+
+export function portasDoCrm(db: SupabaseClient, org: string, contactId: string): Pick<PortasDoFluxo, "chamarHttp" | "definirCampo" | "limparCampo" | "iniciarFluxo"> {
+  return {
+    chamarHttp: chamarHttpSeguro(),
+    definirCampo: definirCampoDoContato(db, org, contactId),
+    limparCampo: limparCampoDoContato(db, org, contactId),
+    async iniciarFluxo(fluxoId, profundidade) {
+      if (profundidade >= LIMITE_DE_FLUXOS_ENCADEADOS) throw new Error(`fluxos encadeados demais (limite ${LIMITE_DE_FLUXOS_ENCADEADOS}): provável laço entre fluxos`);
+      // Import tardio: a execução manual importa a ligação do WhatsApp, que importa estas portas.
+      const { executarManual } = await import("./manual");
+      const r = await executarManual(db, org, fluxoId, contactId, new Date(), { _profundidade: profundidade + 1 });
+      if (!r.ok) throw new Error(`não deu para iniciar o outro fluxo: ${r.motivo}`);
+    },
+  };
 }

@@ -104,3 +104,38 @@ describe("limpar campo", () => {
     expect(b.tabelas.contacts![1]!.custom_fields).toEqual({ a: "x" });
   });
 });
+
+describe("ação Iniciar outro fluxo", () => {
+  const OUTRO = "11111111-1111-4111-8111-111111111111";
+  const f = fluxo(
+    [
+      { id: "n1", tipo: "acoes", lista: [{ tipo: "iniciar_fluxo", fluxo_id: OUTRO }] },
+      { id: "n2", tipo: "etiquetar", etiqueta: "seguiu" },
+      { id: "n3", tipo: "etiquetar", etiqueta: "erro" },
+    ],
+    [{ de: "n1", porta: "saida", para: "n2" }, { de: "n1", porta: "erro", para: "n3" }],
+  );
+
+  it("chama a porta com o fluxo escolhido e a profundidade atual, e o fluxo segue", async () => {
+    const chamadas: [string, number][] = [];
+    const etiquetas: string[] = [];
+    const r = await executar(f, comeco(ctx({ vars: { _profundidade: 2 } })), portas({ iniciarFluxo: async (id, p) => void chamadas.push([id, p]), etiquetar: async (e) => void etiquetas.push(e) }));
+    expect(chamadas).toEqual([[OUTRO, 2]]);
+    expect(etiquetas).toEqual(["seguiu"]);
+    expect(r.fim).toBe("concluida");
+  });
+
+  it("sem a porta do canal, falha com motivo e segue por 'Se der erro'", async () => {
+    const etiquetas: string[] = [];
+    await executar(f, comeco(), portas({ etiquetar: async (e) => void etiquetas.push(e) }));
+    expect(etiquetas).toEqual(["erro"]);
+  });
+});
+
+describe("portasDoCrm.iniciarFluxo", () => {
+  it("recusa o encadeamento acima do limite (laço entre fluxos) antes de iniciar qualquer coisa", async () => {
+    const { portasDoCrm, LIMITE_DE_FLUXOS_ENCADEADOS } = await import("./portas-do-crm");
+    const p = portasDoCrm({} as never, "org", "c1");
+    await expect(p.iniciarFluxo!("11111111-1111-4111-8111-111111111111", LIMITE_DE_FLUXOS_ENCADEADOS)).rejects.toThrow(/encadeados demais/);
+  });
+});

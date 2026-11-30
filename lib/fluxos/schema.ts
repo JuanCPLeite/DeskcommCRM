@@ -138,6 +138,8 @@ export const acaoSchema = z.discriminatedUnion("tipo", [
   z.strictObject({ tipo: z.literal("limpar_campo"), campo: chaveDeCampo }),
   /** Uma variável DO FLUXO: vale até o fim da execução e se usa como {{var.nome}}. */
   z.strictObject({ tipo: z.literal("definir_variavel"), nome: chaveDeCampo, valor: z.string().max(300) }),
+  /** Começa OUTRO fluxo para o mesmo contato (pelo gatilho "Execução manual" dele). Ao terminar aqui, este segue. */
+  z.strictObject({ tipo: z.literal("iniciar_fluxo"), fluxo_id: z.string().uuid() }),
 ]);
 export type Acao = z.infer<typeof acaoSchema>;
 
