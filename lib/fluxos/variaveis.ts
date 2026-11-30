@@ -14,6 +14,8 @@ export interface ContextoDoFluxo {
   usuario: string | null;
   /** Hora local do atendimento (0 a 23). */
   hora: number;
+  /** O que a pessoa escreveu (só no começo da execução; não é guardado). */
+  texto?: string;
   /** O que os passos anteriores guardaram: a resposta de cada bloco HTTP, pelo id dele (`{{n3.campo}}`). */
   vars?: Record<string, unknown>;
 }
@@ -42,9 +44,39 @@ export function preencherCorpo(texto: string, ctx: ContextoDoFluxo): string {
 }
 
 /** `{{nome}}`, `{{usuario}}`, `{{palavra}}`, `{{origem}}`: o que não existe vira vazio, nunca o texto `undefined`. */
+const FUSO_BRASILIA_MS = -3 * 3600_000;
+function emBrasilia(agora: Date): Date {
+  return new Date(agora.getTime() + FUSO_BRASILIA_MS);
+}
+const DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+
+/** As variáveis que se pode usar em qualquer texto do fluxo. A tela mostra esta lista; o motor resolve cada uma. */
+export const VARIAVEIS_DISPONIVEIS: { chave: string; descricao: string }[] = [
+  { chave: "nome", descricao: "Primeiro nome da pessoa" },
+  { chave: "nome_completo", descricao: "Nome completo" },
+  { chave: "sobrenome", descricao: "O resto do nome, depois do primeiro" },
+  { chave: "usuario", descricao: "O @ da pessoa" },
+  { chave: "texto", descricao: "O que a pessoa escreveu para começar" },
+  { chave: "palavra", descricao: "A palavra do gatilho que casou" },
+  { chave: "origem", descricao: "De onde veio (comentário, DM, Story…)" },
+  { chave: "data", descricao: "A data de hoje (dd/mm/aaaa)" },
+  { chave: "hora_atual", descricao: "A hora agora (HH:MM)" },
+  { chave: "dia_da_semana", descricao: "O dia da semana de hoje" },
+  { chave: "var.nome", descricao: "Uma variável que você definiu num passo de Ações" },
+  { chave: "n3.campo", descricao: "Um dado da resposta de um passo Chamar uma URL (pelo id do passo)" },
+];
+
 function valorDaVariavel(chave: string, ctx: ContextoDoFluxo): string {
+  const partes = (ctx.nome ?? "").trim().split(/\s+/).filter(Boolean);
+  const agoraBr = emBrasilia(new Date());
   const valores: Record<string, string> = {
-    nome: (ctx.nome ?? "").trim().split(" ")[0] ?? "",
+    nome: partes[0] ?? "",
+    nome_completo: partes.join(" "),
+    sobrenome: partes.slice(1).join(" "),
+    texto: ctx.texto ?? "",
+    data: `${String(agoraBr.getUTCDate()).padStart(2, "0")}/${String(agoraBr.getUTCMonth() + 1).padStart(2, "0")}/${agoraBr.getUTCFullYear()}`,
+    hora_atual: `${String(agoraBr.getUTCHours()).padStart(2, "0")}:${String(agoraBr.getUTCMinutes()).padStart(2, "0")}`,
+    dia_da_semana: DIAS[agoraBr.getUTCDay()] ?? "",
     usuario: ctx.usuario ? `@${ctx.usuario.replace(/^@/, "")}` : "",
     palavra: ctx.palavra ?? "",
     origem: ctx.origem,

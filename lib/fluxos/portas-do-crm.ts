@@ -82,6 +82,18 @@ export function definirCampoDoContato(db: SupabaseClient, org: string, contactId
   };
 }
 
-export function portasDoCrm(db: SupabaseClient, org: string, contactId: string): Pick<PortasDoFluxo, "chamarHttp" | "definirCampo"> {
-  return { chamarHttp: chamarHttpSeguro(), definirCampo: definirCampoDoContato(db, org, contactId) };
+/** Apaga `campo` de `contacts.custom_fields`, só na organização do fluxo. */
+export function limparCampoDoContato(db: SupabaseClient, org: string, contactId: string): NonNullable<PortasDoFluxo["limparCampo"]> {
+  return async (campo) => {
+    const { data, error } = await db.from("contacts").select("custom_fields").eq("organization_id", org).eq("id", contactId).maybeSingle();
+    if (error) throw new Error(`não foi possível ler o contato: ${error.code ?? error.message}`);
+    if (!data) throw new Error("o contato não existe mais");
+    const { [campo]: _apagado, ...resto } = ((data as { custom_fields?: Record<string, unknown> | null }).custom_fields ?? {}) as Record<string, unknown>;
+    const { error: erro } = await db.from("contacts").update({ custom_fields: resto }).eq("organization_id", org).eq("id", contactId);
+    if (erro) throw new Error(`não foi possível limpar o campo: ${erro.code ?? erro.message}`);
+  };
+}
+
+export function portasDoCrm(db: SupabaseClient, org: string, contactId: string): Pick<PortasDoFluxo, "chamarHttp" | "definirCampo" | "limparCampo"> {
+  return { chamarHttp: chamarHttpSeguro(), definirCampo: definirCampoDoContato(db, org, contactId), limparCampo: limparCampoDoContato(db, org, contactId) };
 }

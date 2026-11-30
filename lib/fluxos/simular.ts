@@ -70,6 +70,7 @@ function portasFalsas(linhas: LinhaSimulada[]): PortasDoFluxo {
     },
     etiquetar: async (etiqueta, acao) => void linhas.push({ tipo: "etiqueta", texto: etiqueta, acao }),
     definirCampo: async (campo, valor) => void linhas.push({ tipo: "campo", campo, valor }),
+    limparCampo: async (campo) => void linhas.push({ tipo: "campo", campo, valor: "" }),
     // A URL de verdade NUNCA é chamada no teste: responde como se tivesse dado certo, com um corpo vazio.
     chamarHttp: async (req) => {
       linhas.push({ tipo: "http", metodo: req.metodo, url: req.url, corpo: req.corpo });

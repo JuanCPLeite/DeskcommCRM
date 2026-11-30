@@ -29,7 +29,8 @@ export const VISUAL: Record<TipoVisual, Visual> = {
   agente_ia: { rotulo: "Passar ao agente de IA", descricao: "O fluxo termina e o agente atende dali em diante.", Icone: Robot, chip: "bg-success-bg text-success-fg" },
   definir_campo: { rotulo: "Definir campo", descricao: "Grava um dado no cadastro do contato.", Icone: PencilSimple, chip: "bg-accent-soft text-accent" },
   http: { rotulo: "Chamar uma URL", descricao: "Envia dados a outro sistema e usa a resposta.", Icone: WebhooksLogo, chip: "bg-surface-elevated text-text-muted" },
-  randomizador: { rotulo: "Sorteio", descricao: "Divide as pessoas entre os caminhos.", Icone: GitBranch, chip: "bg-info-bg text-info-fg" },
+  acoes: { rotulo: "Ações", descricao: "Várias ações de uma vez: etiquetas, campos e variáveis.", Icone: Tag, chip: "bg-accent-soft text-accent" },
+  randomizador: { rotulo: "Randomizar", descricao: "Divide as pessoas entre os caminhos.", Icone: GitBranch, chip: "bg-info-bg text-info-fg" },
 };
 
 /** Os grupos da escolha do próximo passo, na ordem em que aparecem. */
@@ -37,7 +38,7 @@ export const GRUPOS_DE_PASSOS: { titulo: string; tipos: TipoDeNo[] }[] = [
   { titulo: "Conteúdo", tipos: ["mensagem"] },
   { titulo: "IA", tipos: ["agente_ia"] },
   { titulo: "Lógica", tipos: ["condicao", "esperar", "randomizador"] },
-  { titulo: "Ações", tipos: ["etiquetar", "definir_campo", "http"] },
+  { titulo: "Ações", tipos: ["acoes", "http"] },
 ];
 
 /** A cara de cada tipo de gatilho: o que é, em palavras de quem usa, e o ícone dele. */

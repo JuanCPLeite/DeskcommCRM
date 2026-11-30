@@ -38,6 +38,8 @@ export function novoNo(tipo: TipoDeNo, id: string): NoDoFluxo {
       return { id, tipo, etiqueta: "nova-etiqueta", acao: "adicionar" };
     case "agente_ia":
       return { id, tipo };
+    case "acoes":
+      return { id, tipo, lista: [{ tipo: "adicionar_etiqueta", etiqueta: "nova-etiqueta" }] };
     case "definir_campo":
       return { id, tipo, campo: "meu_campo", valor: "{{nome}}" };
     case "http":
@@ -332,4 +334,12 @@ export function adicionarPassoSolto(f: Fluxo, tipo: TipoDeNo, em: Posicao): { fl
   const id = proximoId(f, "n");
   const fluxo: Fluxo = { ...f, nos: [...f.nos, novoNo(tipo, id)], layout: { ...posicoes(f), ...(f.layout ?? {}), [id]: { x: Math.round(em.x), y: Math.round(em.y) } } };
   return { fluxo, id };
+}
+
+/** Divide 100% em `qtd` partes inteiras e o mais iguais possível (7 caminhos: 15, 15, 14, 14, 14, 14, 14). */
+export function dividirIgual(qtd: number): number[] {
+  if (qtd <= 0) return [];
+  const base = Math.floor(100 / qtd);
+  const sobra = 100 - base * qtd;
+  return Array.from({ length: qtd }, (_, i) => base + (i < sobra ? 1 : 0));
 }

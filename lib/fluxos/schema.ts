@@ -108,7 +108,24 @@ const esperaSchema = z.discriminatedUnion("tipo", [
   z.strictObject({ tipo: z.literal("tempo"), segundos: z.number().int().min(1).max(365 * 24 * 3600) }),
   /** Até a pessoa responder ou clicar; vencido o prazo, sai por `tempo_esgotado`. `null` = sem prazo (não recomendado). */
   z.strictObject({ tipo: z.literal("resposta"), limite_segundos: z.number().int().min(1).max(365 * 24 * 3600).nullable() }),
+  /** Até uma data e hora exatas (com fuso, ex.: 2026-12-24T09:30:00-03:00). Já passou = segue na hora. */
+  z.strictObject({ tipo: z.literal("ate_data"), quando: z.string().datetime({ offset: true }) }),
+  /** Até a próxima vez em que for esse horário (HH:MM, fuso de Brasília): hoje se ainda não passou, senão amanhã. */
+  z.strictObject({ tipo: z.literal("ate_horario"), hora: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "use o formato HH:MM") }),
 ]);
+
+const chaveDeCampo = z.string().trim().regex(/^[a-z0-9_]{1,60}$/i, "use só letras, números e _ (até 60)");
+const etiquetaDaAcao = z.string().trim().min(1).max(40);
+/** As ações de um passo de Ações: cada uma é uma coisa que se faz com o contato ou com o próprio fluxo. */
+export const acaoSchema = z.discriminatedUnion("tipo", [
+  z.strictObject({ tipo: z.literal("adicionar_etiqueta"), etiqueta: etiquetaDaAcao }),
+  z.strictObject({ tipo: z.literal("remover_etiqueta"), etiqueta: etiquetaDaAcao }),
+  z.strictObject({ tipo: z.literal("definir_campo"), campo: chaveDeCampo, valor: z.string().max(300) }),
+  z.strictObject({ tipo: z.literal("limpar_campo"), campo: chaveDeCampo }),
+  /** Uma variável DO FLUXO: vale até o fim da execução e se usa como {{var.nome}}. */
+  z.strictObject({ tipo: z.literal("definir_variavel"), nome: chaveDeCampo, valor: z.string().max(300) }),
+]);
+export type Acao = z.infer<typeof acaoSchema>;
 
 export const noSchema = z.discriminatedUnion("tipo", [
   z.strictObject({
@@ -138,6 +155,8 @@ export const noSchema = z.discriminatedUnion("tipo", [
    * continua valendo, porque é decisão de quem atende.
    */
   z.strictObject({ id: idCurto, tipo: z.literal("agente_ia") }),
+  /** VÁRIAS ações num passo só (etiquetas, campos, variáveis), na ordem; falhou uma, sai por "Se der erro". */
+  z.strictObject({ id: idCurto, tipo: z.literal("acoes"), lista: z.array(acaoSchema).min(1).max(20) }),
   z.strictObject({
     id: idCurto,
     tipo: z.literal("definir_campo"),
@@ -168,7 +187,7 @@ export const noSchema = z.discriminatedUnion("tipo", [
     ramos: z
       .array(ramoSchema)
       .min(2)
-      .max(5)
+      .max(30)
       .refine((r) => r.reduce((s, x) => s + x.percentual, 0) === 100, "os percentuais dos ramos precisam somar 100"),
   }),
 ]);
@@ -224,6 +243,7 @@ export function portasDoNo(no: NoDoFluxo | Gatilho): string[] {
     case "responder_comentario":
     case "etiquetar":
     case "definir_campo":
+    case "acoes":
     case "http":
       return ["saida", "erro"];
     case "agente_ia":

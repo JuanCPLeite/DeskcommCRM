@@ -4,7 +4,7 @@
  * passo nasce da saída do anterior, sem paleta solta nem arrastar de uma lista. Agrupado em Conteúdo, Lógica e
  * Ações, com a cor e o ícone que o passo terá no canvas.
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useT } from "@/hooks/i18n/useT";
@@ -73,6 +73,17 @@ export function ListaDePassos({ onEscolher, titulo, onEscolherGatilho, canais }:
 
 export function EscolhaDoPasso({ children, onEscolher, titulo, onEscolherGatilho, canais }: { children: ReactNode; onEscolher(tipo: TipoDeNo): void; titulo?: string; onEscolherGatilho?: () => void; canais?: readonly Canal[] }) {
   const [aberto, setAberto] = useState(false);
+  // O canvas segura os cliques no fundo (arrastar e zoom) e o Radix não os vê: o clique FORA fecha por aqui, na captura.
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: PointerEvent) => {
+      const alvo = e.target as Element | null;
+      if (alvo?.closest?.("[data-radix-popper-content-wrapper]") || alvo?.closest?.('[aria-expanded="true"]')) return;
+      setAberto(false);
+    };
+    document.addEventListener("pointerdown", fora, true);
+    return () => document.removeEventListener("pointerdown", fora, true);
+  }, [aberto]);
   return (
     <Popover open={aberto} onOpenChange={setAberto}>
       <PopoverTrigger asChild>{children}</PopoverTrigger>

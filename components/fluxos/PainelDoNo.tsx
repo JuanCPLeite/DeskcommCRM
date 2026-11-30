@@ -10,7 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useT } from "@/hooks/i18n/useT";
-import { ORIGENS, TIPOS_DE_GATILHO, type Botao, type Condicao, type ConteudoDeMensagem, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
+import { VARIAVEIS_DISPONIVEIS } from "@/lib/fluxos/variaveis";
+import { dividirIgual } from "@/lib/fluxos/ui/editar";
+import { ORIGENS, TIPOS_DE_GATILHO, type Acao, type Botao, type Condicao, type ConteudoDeMensagem, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
 import type { ContaDoFluxo } from "@/hooks/fluxos/useFluxos";
 import { Plus, Trash, X } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -476,13 +478,42 @@ function PainelDaEspera({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "espera
           className={selectClasse}
           value={n.espera.tipo}
           aria-label={t("Tipo de espera")}
-          onChange={(e) => set(e.target.value === "tempo" ? { tipo: "tempo", segundos: 3600 } : { tipo: "resposta", limite_segundos: 3600 })}
+          onChange={(e) =>
+            set(
+              e.target.value === "tempo"
+                ? { tipo: "tempo", segundos: 3600 }
+                : e.target.value === "ate_data"
+                  ? { tipo: "ate_data", quando: new Date(Date.now() + 24 * 3600_000).toISOString() }
+                  : e.target.value === "ate_horario"
+                    ? { tipo: "ate_horario", hora: "09:00" }
+                    : { tipo: "resposta", limite_segundos: 3600 },
+            )
+          }
         >
           <option value="tempo">{t("um tempo")}</option>
+          <option value="ate_data">{t("uma data e hora")}</option>
+          <option value="ate_horario">{t("um horário do dia")}</option>
           <option value="resposta">{t("a pessoa responder")}</option>
         </select>
       </Frase>
-      {n.espera.tipo === "tempo" ? (
+      {n.espera.tipo === "ate_data" ? (
+        <div className="space-y-1">
+          <span className="text-xs text-muted-foreground">{t("Dia, hora e minuto (horário de Brasília)")}</span>
+          <Input
+            type="datetime-local"
+            value={new Date(new Date(n.espera.quando).getTime() - 3 * 3600_000).toISOString().slice(0, 16)}
+            aria-label={t("Data e hora")}
+            onChange={(e) => e.target.value && set({ tipo: "ate_data", quando: `${e.target.value}:00-03:00` })}
+          />
+          <p className="text-[11px] text-muted-foreground">{t("Se a data já tiver passado quando o fluxo chegar aqui, ele segue na hora.")}</p>
+        </div>
+      ) : n.espera.tipo === "ate_horario" ? (
+        <div className="space-y-1">
+          <span className="text-xs text-muted-foreground">{t("Hora e minuto (horário de Brasília)")}</span>
+          <Input type="time" value={n.espera.hora} aria-label={t("Horário")} onChange={(e) => e.target.value && set({ tipo: "ate_horario", hora: e.target.value })} />
+          <p className="text-[11px] text-muted-foreground">{t("Espera até a próxima vez que for esse horário: hoje, se ainda não passou; senão, amanhã.")}</p>
+        </div>
+      ) : n.espera.tipo === "tempo" ? (
         <Duracao rotulo={t("Tempo de espera")} segundos={n.espera.segundos} onChange={(s) => set({ tipo: "tempo", segundos: s })} />
       ) : (
         <div className="space-y-2">
@@ -582,6 +613,84 @@ function PainelDoHttp({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "http" }>
   );
 }
 
+function AjudaDeVariaveis() {
+  const t = useT();
+  return (
+    <details className="rounded-md border border-border px-3 py-2 text-xs" data-testid="ajuda-de-variaveis">
+      <summary className="cursor-pointer font-medium text-muted-foreground">{t("Variáveis que você pode usar")}</summary>
+      <ul className="mt-2 space-y-1">
+        {VARIAVEIS_DISPONIVEIS.map((v) => (
+          <li key={v.chave}>
+            <code className="rounded-md bg-surface-elevated px-1">{`{{${v.chave}}}`}</code> <span className="text-muted-foreground">{t(v.descricao)}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+const TIPOS_DE_ACAO: { id: Acao["tipo"]; rotulo: string }[] = [
+  { id: "adicionar_etiqueta", rotulo: "Adicionar etiqueta" },
+  { id: "remover_etiqueta", rotulo: "Remover etiqueta" },
+  { id: "definir_campo", rotulo: "Definir campo personalizado" },
+  { id: "limpar_campo", rotulo: "Limpar campo personalizado" },
+  { id: "definir_variavel", rotulo: "Definir variável do fluxo" },
+];
+
+function acaoNova(tipo: Acao["tipo"]): Acao {
+  switch (tipo) {
+    case "adicionar_etiqueta":
+    case "remover_etiqueta":
+      return { tipo, etiqueta: "etiqueta" };
+    case "definir_campo":
+      return { tipo, campo: "meu_campo", valor: "" };
+    case "limpar_campo":
+      return { tipo, campo: "meu_campo" };
+    case "definir_variavel":
+      return { tipo, nome: "minha_variavel", valor: "" };
+  }
+}
+
+function PainelDasAcoes({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "acoes" }>; onChange(m: (n: NoDoFluxo) => NoDoFluxo): void }) {
+  const t = useT();
+  const mudar = (fn: (l: Acao[]) => Acao[]) => onChange((x) => (x.tipo === "acoes" ? { ...x, lista: fn(x.lista) } : x));
+  const trocar = (i: number, a: Acao) => mudar((l) => l.map((o, j) => (j === i ? a : o)));
+  return (
+    <div className="space-y-3">
+      <p className="text-sm">{t("Faz tudo isto, nesta ordem. Se uma ação falhar, as seguintes não rodam e o fluxo segue por \"Se der erro\".")}</p>
+      {n.lista.map((a, i) => (
+        <div key={i} className="space-y-2 rounded-lg border border-border p-3" data-testid={`acao-${i}`}>
+          <div className="flex items-center gap-2">
+            <select className={cn(selectClasse, "flex-1")} value={a.tipo} aria-label={t("Tipo de ação")} onChange={(e) => trocar(i, acaoNova(e.target.value as Acao["tipo"]))}>
+              {TIPOS_DE_ACAO.map((ta) => (
+                <option key={ta.id} value={ta.id}>
+                  {t(ta.rotulo)}
+                </option>
+              ))}
+            </select>
+            {n.lista.length > 1 && (
+              <Button type="button" variant="ghost" size="icon" aria-label={t("Tirar a ação")} onClick={() => mudar((l) => l.filter((_, j) => j !== i))}>
+                <Trash size={14} aria-hidden />
+              </Button>
+            )}
+          </div>
+          {(a.tipo === "adicionar_etiqueta" || a.tipo === "remover_etiqueta") && <Input value={a.etiqueta} maxLength={40} aria-label={t("Etiqueta")} onChange={(e) => trocar(i, { ...a, etiqueta: e.target.value })} />}
+          {(a.tipo === "definir_campo" || a.tipo === "limpar_campo") && <Input value={a.campo} maxLength={60} aria-label={t("Campo do contato")} onChange={(e) => trocar(i, { ...a, campo: e.target.value })} />}
+          {a.tipo === "definir_variavel" && <Input value={a.nome} maxLength={60} aria-label={t("Nome da variável")} onChange={(e) => trocar(i, { ...a, nome: e.target.value })} />}
+          {(a.tipo === "definir_campo" || a.tipo === "definir_variavel") && <Input value={a.valor} maxLength={300} placeholder={t("Valor, com variáveis")} aria-label={t("Valor")} onChange={(e) => trocar(i, { ...a, valor: e.target.value })} />}
+        </div>
+      ))}
+      {n.lista.length < 20 && (
+        <Button type="button" variant="outline" size="sm" onClick={() => mudar((l) => [...l, acaoNova("adicionar_etiqueta")])}>
+          <Plus size={14} aria-hidden />
+          <span>{t("Adicionar ação")}</span>
+        </Button>
+      )}
+      <AjudaDeVariaveis />
+    </div>
+  );
+}
+
 function PainelDoSorteio({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "randomizador" }>; onChange(m: (n: NoDoFluxo) => NoDoFluxo): void }) {
   const t = useT();
   const soma = n.ramos.reduce((s, r) => s + r.percentual, 0);
@@ -589,14 +698,21 @@ function PainelDoSorteio({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "rando
     onChange((x) => (x.tipo === "randomizador" ? { ...x, ramos: x.ramos.map((r) => (r.id === id ? { ...r, ...p } : r)) } : x));
   return (
     <div className="space-y-3">
-      <p className="text-sm">{t("Divide as pessoas entre os caminhos, ao acaso, na proporção que você escolher.")}</p>
+      <p className="text-sm">{t("Divide as pessoas entre os caminhos, ao acaso. Ao adicionar um caminho, os 100% se dividem por igual; depois você ajusta.")}</p>
       {n.ramos.map((r) => (
         <div key={r.id} className="flex items-center gap-2">
           <Input value={r.nome} maxLength={40} aria-label={t("Nome do caminho")} onChange={(e) => mudar(r.id, { nome: e.target.value })} />
           <Input type="number" min={0} max={100} className="w-20" value={r.percentual} aria-label={`${t("Percentual")} ${r.nome}`} onChange={(e) => mudar(r.id, { percentual: Math.min(100, Math.max(0, Math.round(Number(e.target.value) || 0))) })} />
           <span className="text-sm">%</span>
           {n.ramos.length > 2 && (
-            <Button type="button" variant="ghost" size="icon" aria-label={t("Remover caminho")} onClick={() => onChange((x) => (x.tipo === "randomizador" ? { ...x, ramos: x.ramos.filter((o) => o.id !== r.id) } : x))}>
+            <Button type="button" variant="ghost" size="icon" aria-label={t("Remover caminho")} onClick={() =>
+                onChange((x) => {
+                  if (x.tipo !== "randomizador") return x;
+                  const resto = x.ramos.filter((o) => o.id !== r.id);
+                  const partes = dividirIgual(resto.length);
+                  return { ...x, ramos: resto.map((o, i) => ({ ...o, percentual: partes[i]! })) };
+                })
+              }>
               <Trash size={14} aria-hidden />
             </Button>
           )}
@@ -605,7 +721,7 @@ function PainelDoSorteio({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "rando
       <p className={cn("text-xs", soma === 100 ? "text-muted-foreground" : "text-error-fg")} role="status">
         {soma === 100 ? t("Somam 100%.") : `${t("Precisam somar 100%; hoje somam")} ${soma}%.`}
       </p>
-      {n.ramos.length < 5 && (
+      {n.ramos.length < 30 && (
         <Button
           type="button"
           variant="outline"
@@ -616,7 +732,10 @@ function PainelDoSorteio({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "rando
               const usados = new Set(x.ramos.map((r) => r.id));
               let k = 1;
               while (usados.has(`r${k}`)) k++;
-              return { ...x, ramos: [...x.ramos, { id: `r${k}`, nome: String.fromCharCode(65 + x.ramos.length), percentual: 0 }] };
+              // Cada caminho novo divide os 100% por igual entre todos; o ajuste fino fica com a pessoa.
+              const novos = [...x.ramos, { id: `r${k}`, nome: x.ramos.length < 26 ? String.fromCharCode(65 + x.ramos.length) : `Caminho ${x.ramos.length + 1}`, percentual: 0 }];
+              const partes = dividirIgual(novos.length);
+              return { ...x, ramos: novos.map((r, i) => ({ ...r, percentual: partes[i]! })) };
             })
           }
         >
@@ -693,6 +812,7 @@ export function PainelDoNo({ alvo, onNo, onGatilho, onAdicionarGatilho, onRemove
         {alvo.tipo === "no" && alvo.n.tipo === "esperar" && <PainelDaEspera n={alvo.n} onChange={mudarNo} />}
         {alvo.tipo === "no" && alvo.n.tipo === "etiquetar" && <PainelDaEtiqueta n={alvo.n} onChange={mudarNo} />}
         {alvo.tipo === "no" && alvo.n.tipo === "randomizador" && <PainelDoSorteio n={alvo.n} onChange={mudarNo} />}
+        {alvo.tipo === "no" && alvo.n.tipo === "acoes" && <PainelDasAcoes n={alvo.n} onChange={mudarNo} />}
         {alvo.tipo === "no" && alvo.n.tipo === "definir_campo" && <PainelDoCampo n={alvo.n} onChange={mudarNo} />}
         {alvo.tipo === "no" && alvo.n.tipo === "http" && <PainelDoHttp n={alvo.n} onChange={mudarNo} />}
       </div>

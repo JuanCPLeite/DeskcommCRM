@@ -52,6 +52,8 @@ export interface PortasDoFluxo {
    * agente responde a essa mensagem. Falhar aqui NUNCA falha o fluxo: o agente responde à próxima.
    */
   passarAoAgente?(): Promise<void>;
+  /** Apaga o campo personalizado do contato do fluxo. */
+  limparCampo?(campo: string): Promise<void>;
   /** Grava o campo personalizado do contato do fluxo. */
   definirCampo?(campo: string, valor: string): Promise<void>;
   /** Número em [0, 1): injetado para o teste ser determinístico (sorteio de texto e de ramo). */
@@ -65,6 +67,15 @@ export type ResultadoDaExecucao =
   | { fim: "parada"; estado: EstadoDaExecucao; parada: Parada; motivo?: undefined };
 
 /** O primeiro nó depois do gatilho, ou `null` se o gatilho não leva a nada. */
+/** A próxima vez em que for HH:MM em Brasília (UTC-3): hoje, se ainda não passou; senão, amanhã. */
+export function proximaOcorrencia(hora: string, agora: Date): Date {
+  const [h, m] = hora.split(":").map(Number) as [number, number];
+  const local = new Date(agora.getTime() - 3 * 3600_000);
+  let alvo = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), h, m) + 3 * 3600_000;
+  if (alvo <= agora.getTime()) alvo += 24 * 3600_000;
+  return new Date(alvo);
+}
+
 export function primeiroNo(fluxo: Fluxo, gatilhoId: string): string | null {
   return destinoDoGatilho(fluxo, gatilhoId);
 }
@@ -109,6 +120,26 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
         // O agente atende a próxima mensagem; a passagem em si já está registrada.
       }
       return { encerrar: true, detalhe: "Passou ao agente de IA" };
+    case "acoes": {
+      // Na ordem. Falhou uma, as seguintes NÃO rodam e o passo sai por "Se der erro" (as já feitas ficam feitas).
+      for (const a of no.lista) {
+        if (a.tipo === "adicionar_etiqueta" || a.tipo === "remover_etiqueta") {
+          const acao = a.tipo === "adicionar_etiqueta" ? "adicionar" : "remover";
+          await portas.etiquetar(a.etiqueta, acao);
+          ctx.etiquetas = new Set(acao === "remover" ? [...ctx.etiquetas].filter((e) => e !== a.etiqueta) : [...ctx.etiquetas, a.etiqueta]);
+        } else if (a.tipo === "definir_campo") {
+          if (!portas.definirCampo) throw new Error("este canal não sabe definir campo");
+          await portas.definirCampo(a.campo, preencher(a.valor, ctx));
+        } else if (a.tipo === "limpar_campo") {
+          if (!portas.limparCampo) throw new Error("este canal não sabe limpar campo");
+          await portas.limparCampo(a.campo);
+        } else {
+          const atuais = ((ctx.vars ?? {}).var ?? {}) as Record<string, unknown>;
+          ctx.vars = { ...(ctx.vars ?? {}), var: { ...atuais, [a.nome]: preencher(a.valor, ctx) } };
+        }
+      }
+      return { porta: "saida", detalhe: `${no.lista.length} ${no.lista.length === 1 ? "ação" : "ações"}` };
+    }
     case "definir_campo": {
       if (!portas.definirCampo) throw new Error("este canal não sabe definir campo");
       await portas.definirCampo(no.campo, preencher(no.valor, ctx));
@@ -132,6 +163,11 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
       if (no.espera.tipo === "tempo") {
         return { parada: { tipo: "esperar_tempo", acordarEm: new Date(agora.getTime() + no.espera.segundos * 1000) } };
       }
+      if (no.espera.tipo === "ate_data") {
+        const alvo = new Date(no.espera.quando);
+        return { parada: { tipo: "esperar_tempo", acordarEm: alvo.getTime() > agora.getTime() ? alvo : agora } };
+      }
+      if (no.espera.tipo === "ate_horario") return { parada: { tipo: "esperar_tempo", acordarEm: proximaOcorrencia(no.espera.hora, agora) } };
       const limite = no.espera.limite_segundos;
       return { parada: { tipo: "esperar_resposta", ate: limite === null ? null : new Date(agora.getTime() + limite * 1000) } };
     }

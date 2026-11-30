@@ -294,6 +294,7 @@ export async function dispararFluxos(deps: DepsDoDisparo, e: EventoDeEntrada): P
     nome: c.nome,
     usuario: c.usuario,
     hora: deps.hora(),
+    texto: e.texto ?? "",
   };
   const extras: Extras = {
     participanteId: e.participanteId,

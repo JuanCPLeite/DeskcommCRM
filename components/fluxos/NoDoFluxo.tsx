@@ -109,8 +109,31 @@ function Resumo({ no, contas, gatilhos }: { no: Gatilho | NoDoFluxo; contas: Rec
         </p>
       );
     }
-    case "esperar":
-      return <p>{n.espera.tipo === "tempo" ? `${t("Esperar")} ${unidadeDeTempo(n.espera.segundos)}` : n.espera.limite_segundos === null ? t("Esperar a resposta, sem prazo") : `${t("Esperar a resposta por até")} ${unidadeDeTempo(n.espera.limite_segundos)}`}</p>;
+    case "esperar": {
+      const e = n.espera;
+      const texto =
+        e.tipo === "tempo"
+          ? `${t("Esperar")} ${unidadeDeTempo(e.segundos)}`
+          : e.tipo === "ate_data"
+            ? `${t("Esperar até")} ${new Date(e.quando).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}`
+            : e.tipo === "ate_horario"
+              ? `${t("Esperar até as")} ${e.hora}`
+              : e.limite_segundos === null
+                ? t("Esperar a resposta, sem prazo")
+                : `${t("Esperar a resposta por até")} ${unidadeDeTempo(e.limite_segundos)}`;
+      return <p>{texto}</p>;
+    }
+    case "acoes":
+      return (
+        <ul className="space-y-0.5 text-xs">
+          {n.lista.slice(0, 6).map((a, i) => (
+            <li key={i} className="truncate">
+              {a.tipo === "adicionar_etiqueta" ? `+ ${t("etiqueta")} ${a.etiqueta}` : a.tipo === "remover_etiqueta" ? `− ${t("etiqueta")} ${a.etiqueta}` : a.tipo === "definir_campo" ? `${a.campo} = ${a.valor || "—"}` : a.tipo === "limpar_campo" ? `${t("limpar")} ${a.campo}` : `var.${a.nome} = ${a.valor || "—"}`}
+            </li>
+          ))}
+          {n.lista.length > 6 && <li className="text-muted-foreground">+{n.lista.length - 6}</li>}
+        </ul>
+      );
     case "etiquetar":
       return <p>{n.acao === "remover" ? t("Tirar a etiqueta") : t("Colocar a etiqueta")}: <strong>{n.etiqueta}</strong></p>;
     case "agente_ia":
