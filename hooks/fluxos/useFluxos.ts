@@ -289,3 +289,13 @@ export function useExecutarManual(id: string) {
     onError: (e) => showApiError(e),
   });
 }
+
+/** Encerra uma execução que está esperando, sem mandar mais nada. */
+export function useCancelarExecucao(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (execucaoId: string) => apiClient.post(`/api/v1/fluxos/${id}/execucoes/${execucaoId}/cancelar`, {}),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["fluxo", id] }),
+    onError: showApiError,
+  });
+}

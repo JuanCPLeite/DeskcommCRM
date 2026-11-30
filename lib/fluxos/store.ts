@@ -556,3 +556,20 @@ export async function temFluxoEsperandoResposta(db: SupabaseClient, org: string,
   if (error) throw falha("Não foi possível ver se há fluxo esperando", error);
   return ((data as unknown[] | null) ?? []).length > 0;
 }
+
+/**
+ * Cancelar: a execução que está ESPERANDO (ou rodando) deste fluxo e desta organização termina como `cancelada`, sem
+ * mandar mais nada. Quem já terminou não muda. Devolve `true` se cancelou.
+ */
+export async function cancelarExecucao(db: SupabaseClient, org: string, fluxoId: string, id: string): Promise<boolean> {
+  const { data, error } = await db
+    .from("fluxo_execucoes")
+    .update({ estado: "cancelada", motivo: "cancelada_manualmente", acordar_em: null, espera_por: null })
+    .eq("organization_id", org)
+    .eq("fluxo_id", fluxoId)
+    .eq("id", id)
+    .in("estado", ["esperando", "rodando"])
+    .select("id");
+  if (error) throw falha("Não foi possível cancelar a execução", error);
+  return ((data as unknown[] | null) ?? []).length > 0;
+}

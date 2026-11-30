@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useFichaDaPessoa, useReiniciarExecucao, type FichaDaPessoa as Ficha } from "@/hooks/fluxos/useFluxos";
+import { useCancelarExecucao, useFichaDaPessoa, useReiniciarExecucao, type FichaDaPessoa as Ficha } from "@/hooks/fluxos/useFluxos";
 import { useT } from "@/hooks/i18n/useT";
 import { cn } from "@/lib/utils";
 
@@ -85,6 +85,7 @@ function Arvore({ dados }: { dados: Record<string, unknown> }) {
 function Execucoes({ id, ficha, nomesDosNos, onFechar }: { id: string; ficha: Ficha; nomesDosNos: Record<string, string>; onFechar(): void }) {
   const t = useT();
   const reiniciar = useReiniciarExecucao(id);
+  const cancelar = useCancelarExecucao(id);
   if (ficha.execucoes.length === 0) return <p className="text-sm text-muted-foreground">{t("Esta pessoa ainda não passou por este fluxo.")}</p>;
   return (
     <ul className="space-y-3">
@@ -114,6 +115,21 @@ function Execucoes({ id, ficha, nomesDosNos, onFechar }: { id: string; ficha: Fi
           <div className="mt-1">
             <Arvore dados={e.variaveis} />
           </div>
+          <p className="mt-3 break-all text-[11px] text-muted-foreground">{t("Execução")}: {e.id}</p>
+          {(e.estado === "esperando" || e.estado === "rodando") && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-2"
+              onClick={() => {
+                cancelar.mutate(e.id);
+                onFechar();
+              }}
+              disabled={cancelar.isPending}
+            >
+              {t("Cancelar esta execução")}
+            </Button>
+          )}
           {e.estado === "falhou" && (
             <Button
               size="sm"

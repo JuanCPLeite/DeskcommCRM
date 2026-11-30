@@ -1760,6 +1760,7 @@ export const AUDIT_ACTIONS = [
   "fluxo.webhook_ouvindo",
   "fluxo.webhook_parou",
   "fluxo.executado_manual",
+  "fluxo.execucao_cancelada",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

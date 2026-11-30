@@ -70,7 +70,8 @@ interface Extra {
 export function variaveisDoWebhook(m: ResultadoDoMapeamento, corpo: unknown): Record<string, unknown> {
   const v: Record<string, unknown> = {};
   for (const [k, val] of Object.entries(m.valores)) v[k.startsWith("campo:") ? k.slice(6) : k] = val;
-  v.corpo = corpo;
+  // O corpo cru fica na execução para a ficha inspecionar; um corpo grande não incha a linha (ele continua inteiro nas entregas).
+  v.corpo = JSON.stringify(corpo).length <= 20_000 ? corpo : "(corpo grande: veja em Entregas do gatilho)";
   return { webhook: v };
 }
 
