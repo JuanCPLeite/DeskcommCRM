@@ -1086,6 +1086,8 @@ export async function patchContactHandler(
   const contact = fichaDaResposta(updated as LinhaDeContato);
   const a = actorAuditPayload(ctx.actor);
   const fields = Object.keys(patch).filter((k) => k !== "updated_at");
+  // QUAIS campos personalizados mudaram (só as chaves): o gatilho "Campo alterado" dos Fluxos filtra por campo.
+  const camposPersonalizadosAlterados = nomesDosCamposPersonalizadosAlterados((existing as { custom_fields?: unknown }).custom_fields, patch.custom_fields);
 
   /**
    * O par ANTES/DEPOIS dos campos que a L-06 nomeia.
@@ -1117,7 +1119,7 @@ export async function patchContactHandler(
       p_event_type: "contact.updated",
       p_entity_kind: "contact",
       p_entity_id: contact.id,
-      p_payload: { fields },
+      p_payload: { fields, ...(camposPersonalizadosAlterados.length > 0 ? { custom_field_keys: camposPersonalizadosAlterados } : {}) },
       p_metadata: { request_id: ctx.requestId, ...a.metadataActor },
       p_organization_id: contact.organization_id,
     })
@@ -1498,4 +1500,13 @@ export async function deleteContactHandler(
   });
 
   return { id: contactId };
+}
+
+/** As chaves de `custom_fields` cujo valor mudou entre o antes e o depois (nunca os valores). Puro. */
+export function nomesDosCamposPersonalizadosAlterados(antes: unknown, depois: unknown): string[] {
+  if (depois === undefined || depois === null || typeof depois !== "object") return [];
+  const a = antes && typeof antes === "object" ? (antes as Record<string, unknown>) : {};
+  const d = depois as Record<string, unknown>;
+  const chaves = new Set([...Object.keys(a), ...Object.keys(d)]);
+  return [...chaves].filter((k) => JSON.stringify(a[k] ?? null) !== JSON.stringify(d[k] ?? null)).slice(0, 50);
 }

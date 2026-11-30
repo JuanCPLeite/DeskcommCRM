@@ -5,12 +5,14 @@
 import { MIDIA_PROXIMA, type Gatilho, type Origem, type TipoDeGatilho } from "./schema";
 
 /** O que o casamento lê de um gatilho (o resto, como a resposta pública, é do disparo). */
-type GatilhoParaCasar = Pick<Gatilho, "id" | "tipo" | "palavras" | "modo"> & Partial<Pick<Gatilho, "midia" | "proxima_a_partir_de" | "etiqueta">>;
+type GatilhoParaCasar = Pick<Gatilho, "id" | "tipo" | "palavras" | "modo"> & Partial<Pick<Gatilho, "midia" | "proxima_a_partir_de" | "etiqueta" | "campo">>;
 
 export interface EventoDoFluxo {
   /** `comentario`: comentário em post, Reel, anúncio ou Live. `dm`: mensagem direta. `resposta_story`: DM que responde a um Story. */
-  tipo: "comentario" | "dm" | "resposta_story" | "webhook" | "manual" | "etiqueta_adicionada";
+  tipo: "comentario" | "dm" | "resposta_story" | "webhook" | "manual" | "etiqueta_adicionada" | "contato_criado" | "campo_alterado";
   texto: string;
+  /** Só em "campo_alterado": os campos do contato que acabaram de mudar. */
+  campos?: string[];
   /** Só em "etiqueta_adicionada": as etiquetas que acabaram de entrar no contato. */
   etiquetas?: string[];
   /** O post, Reel, Story ou Live de origem. */
@@ -42,7 +44,7 @@ function contemPalavra(texto: string, palavra: string): boolean {
 }
 
 export function origemDoEvento(e: EventoDoFluxo): Origem {
-  if (e.tipo === "webhook" || e.tipo === "manual" || e.tipo === "etiqueta_adicionada") return e.tipo;
+  if (e.tipo === "webhook" || e.tipo === "manual" || e.tipo === "etiqueta_adicionada" || e.tipo === "contato_criado" || e.tipo === "campo_alterado") return e.tipo;
   if (e.tipo === "dm") return "dm";
   if (e.tipo === "resposta_story") return "resposta_story";
   if (e.aoVivo) return "comentario_live";
@@ -60,7 +62,13 @@ export function gatilhoQueCasa(fluxo: { gatilhos: GatilhoParaCasar[] }, e: Event
     const serve = g.tipo === tipoDoEvento || (g.tipo === "comentario" && tipoDoEvento === "live");
     if (!serve) continue;
     // Webhook e execução manual não têm texto: o gatilho do tipo certo basta.
-    if (g.tipo === "webhook" || g.tipo === "manual") return { palavra: null, gatilhoId: g.id };
+    if (g.tipo === "webhook" || g.tipo === "manual" || g.tipo === "contato_criado") return { palavra: null, gatilhoId: g.id };
+    // Campo alterado: serve o campo escolhido (ou qualquer um, se o gatilho não escolheu).
+    if (g.tipo === "campo_alterado") {
+      const alvo = g.campo ? normalizar(g.campo) : "";
+      if (!alvo || (e.campos ?? []).some((x) => normalizar(x) === alvo)) return { palavra: alvo || null, gatilhoId: g.id };
+      continue;
+    }
     // Etiqueta adicionada: serve a etiqueta escolhida (ou qualquer uma, se o gatilho não escolheu).
     if (g.tipo === "etiqueta_adicionada") {
       const alvo = g.etiqueta ? normalizar(g.etiqueta) : "";

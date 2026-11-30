@@ -23616,6 +23616,14 @@ export const DICIONARIO: Traducoes = {
   "Texto do comentário": { es: "Texto del comentario" },
   "O que registrar no negócio. Use {{nome}} para personalizar.": { es: "Qué registrar en el negocio. Usa {{nome}} para personalizar." },
   "Vira uma nota na linha do tempo do negócio aberto do contato. Se ele não tiver negócio aberto, o passo falha.": { es: "Se convierte en una nota en la línea de tiempo del negocio abierto del contacto. Si no tiene un negocio abierto, el paso falla." },
+  "Campo alterado": { es: "Campo modificado" },
+  "quando o contato é criado": { es: "cuando se crea el contacto" },
+  "quando muda o campo": { es: "cuando cambia el campo" },
+  "Qual campo": { es: "Qué campo" },
+  "Um contato novo entra no CRM (pela ficha, pelo negócio, por webhook ou pela API; importação em lote não conta).": { es: "Un contacto nuevo entra al CRM (por la ficha, por el negocio, por webhook o por la API; la importación en lote no cuenta)." },
+  "Um campo do contato muda (na ficha, por regra ou pela API).": { es: "Un campo del contacto cambia (en la ficha, por regla o por la API)." },
+  "Começa quando um contato novo entra no CRM (pela ficha, pelo negócio, por webhook ou pela API). Contatos de importação em lote e da agenda do celular não disparam. Vale para qualquer contato: não há conta para escolher.": { es: "Empieza cuando un contacto nuevo entra al CRM (por la ficha, por el negocio, por webhook o por la API). Los contactos de importación en lote y de la agenda del celular no disparan. Vale para cualquier contacto: no hay cuenta que elegir." },
+  "Vazio = qualquer campo. Começa quando alguém muda o campo na ficha ou pela API; o que o próprio fluxo grava não dispara outro fluxo.": { es: "Vacío = cualquier campo. Empieza cuando alguien cambia el campo en la ficha o por la API; lo que graba el propio flujo no dispara otro flujo." },
 };
 
 /**

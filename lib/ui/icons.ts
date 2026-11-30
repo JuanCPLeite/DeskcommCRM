@@ -152,6 +152,7 @@ export {
   BookOpen,
   Key,
   UserCircle,
+  UserPlus,
   ClockCounterClockwise,
   // inbox no celular: voltar para a lista e abrir a ficha do contato
   IdentificationCard,

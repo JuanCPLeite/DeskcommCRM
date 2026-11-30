@@ -185,6 +185,13 @@ function PainelDoGatilho({ g, contas, fluxoId, onChange }: { g: Gatilho; contas:
       {!gatilhoELivre(g) && <SeletorDeConta g={g} contas={contas} onChange={onChange} />}
       {g.tipo === "webhook" && <PainelDoWebhook fluxoId={fluxoId} g={g} onChange={onChange} />}
       {g.tipo === "manual" && <PainelDaExecucaoManual fluxoId={fluxoId} />}
+      {g.tipo === "contato_criado" && <p className="text-xs text-muted-foreground">{t("Começa quando um contato novo entra no CRM (pela ficha, pelo negócio, por webhook ou pela API). Contatos de importação em lote e da agenda do celular não disparam. Vale para qualquer contato: não há conta para escolher.")}</p>}
+      {g.tipo === "campo_alterado" && (
+        <div className="space-y-1">
+          <SeletorDeCampo valor={g.campo ?? ""} onChange={(v) => onChange((x) => ({ ...x, campo: v }))} rotulo={t("Qual campo")} />
+          <p className="text-xs text-muted-foreground">{t("Vazio = qualquer campo. Começa quando alguém muda o campo na ficha ou pela API; o que o próprio fluxo grava não dispara outro fluxo.")}</p>
+        </div>
+      )}
       {g.tipo === "etiqueta_adicionada" && (
         <div className="space-y-1">
           <SeletorDeEtiqueta valor={g.etiqueta ?? ""} onChange={(v) => onChange((x) => ({ ...x, etiqueta: v }))} rotulo={t("Qual etiqueta")} />

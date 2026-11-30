@@ -25146,11 +25146,9 @@ as $$
     'whatsapp.chat_id_not_recognized',
     'whatsapp.conversation_mark_failed',
     -- contato, lead, organização e plataforma
-    -- ('lead.reopened' saiu na 0534 e 'lead.updated' na 9383: ganharam consumidor)
+    -- ('lead.reopened' saiu na 0534, 'lead.updated' na 9383 e 'contact.created'/'contact.updated' na 9602: ganharam consumidor)
     'contact.anonymized',
-    'contact.created',
     'contact.deleted',
-    'contact.updated',
     'crm.activity_write_failed',
     'incident.resolved',
     'lead.bulk_assigned',

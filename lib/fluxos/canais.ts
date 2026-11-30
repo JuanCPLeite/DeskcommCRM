@@ -28,6 +28,8 @@ export const CANAIS_DO_GATILHO: Record<TipoDeGatilho, readonly Canal[]> = {
   webhook: ["whatsapp"],
   manual: ["whatsapp"],
   etiqueta_adicionada: ["whatsapp"],
+  contato_criado: ["whatsapp"],
+  campo_alterado: ["whatsapp"],
 };
 
 /**
@@ -35,7 +37,7 @@ export const CANAIS_DO_GATILHO: Record<TipoDeGatilho, readonly Canal[]> = {
  * Valem para qualquer contato da organização; o fluxo fala pelo WhatsApp pronto para envio. Quem escolhe o número é o
  * sistema, e uma conta que sobrou num gatilho assim é ignorada.
  */
-export const GATILHOS_LIVRES: readonly TipoDeGatilho[] = ["etiqueta_adicionada"];
+export const GATILHOS_LIVRES: readonly TipoDeGatilho[] = ["etiqueta_adicionada", "contato_criado", "campo_alterado"];
 export const gatilhoELivre = (g: { tipo: TipoDeGatilho }): boolean => GATILHOS_LIVRES.includes(g.tipo);
 
 /** Em quais canais cada tipo de passo funciona. O que não está aqui funciona em todos. */

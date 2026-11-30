@@ -38,7 +38,9 @@ export interface EventoDeEntrada {
   contaId: string;
   participanteId: string;
   /** `postback` é o clique num botão; nunca inicia fluxo, só retoma. */
-  tipo: "comentario" | "dm" | "resposta_story" | "postback" | "webhook" | "manual" | "etiqueta_adicionada";
+  tipo: "comentario" | "dm" | "resposta_story" | "postback" | "webhook" | "manual" | "etiqueta_adicionada" | "contato_criado" | "campo_alterado";
+  /** Só em "campo_alterado": os campos do contato que acabaram de mudar. */
+  campos?: string[];
   /** Só nos gatilhos sem texto (webhook, manual): o fluxo que a URL ou o botão chamou. Vazio = qualquer. */
   fluxoId?: string | null;
   /** Variáveis que o fluxo enxerga como {{chave.campo}} (o webhook entrega o corpo mapeado em `webhook`). */
@@ -129,6 +131,7 @@ export function eventoDoFluxo(e: EventoDeEntrada): EventoDoFluxo {
   return {
     tipo: e.tipo === "postback" ? "dm" : e.tipo,
     etiquetas: e.etiquetas,
+    campos: e.campos,
     texto: e.texto ?? "",
     midiaId: e.midiaId,
     produto: e.produto,

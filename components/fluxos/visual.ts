@@ -7,7 +7,7 @@ import type { ComponentType } from "react";
 
 import type { TipoDeNo } from "@/lib/fluxos/schema";
 import type { TipoDeGatilho } from "@/lib/fluxos/schema";
-import { ArrowBendUpLeft, ChatsCircle, Clock, ChatCircle, EnvelopeSimple, Funnel, GitBranch, InstagramLogo, Lightning, PencilSimple, Robot, Tag, Play, VideoCamera, WebhooksLogo } from "@/lib/ui/icons";
+import { ArrowBendUpLeft, ChatsCircle, Clock, ChatCircle, EnvelopeSimple, Funnel, GitBranch, InstagramLogo, Lightning, PencilSimple, Robot, Tag, UserPlus, Play, VideoCamera, WebhooksLogo } from "@/lib/ui/icons";
 
 export type TipoVisual = "gatilho" | TipoDeNo;
 
@@ -50,6 +50,8 @@ export const GATILHO_VISUAL: Record<TipoDeGatilho, { titulo: string; descricao: 
   webhook: { titulo: "Webhook", descricao: "Um sistema de fora (checkout, formulário, n8n) chama a URL do fluxo.", Icone: WebhooksLogo },
   manual: { titulo: "Execução manual", descricao: "Você escolhe um contato e executa o fluxo na hora.", Icone: Play },
   etiqueta_adicionada: { titulo: "Etiqueta adicionada", descricao: "Um contato ganha uma etiqueta (pela equipe, por uma regra ou por importação).", Icone: Tag },
+  contato_criado: { titulo: "Contato criado", descricao: "Um contato novo entra no CRM (pela ficha, pelo negócio, por webhook ou pela API; importação em lote não conta).", Icone: UserPlus },
+  campo_alterado: { titulo: "Campo alterado", descricao: "Um campo do contato muda (na ficha, por regra ou pela API).", Icone: PencilSimple },
 };
 
 export const ROTULO_DA_ORIGEM: Record<string, string> = {
@@ -62,6 +64,8 @@ export const ROTULO_DA_ORIGEM: Record<string, string> = {
   webhook: "webhook",
   manual: "execução manual",
   etiqueta_adicionada: "etiqueta adicionada",
+  contato_criado: "contato criado",
+  campo_alterado: "campo alterado",
 };
 
 export const ROTULO_DO_GATILHO: Record<string, string> = {
@@ -72,4 +76,6 @@ export const ROTULO_DO_GATILHO: Record<string, string> = {
   webhook: "um sistema de fora chama a URL do fluxo",
   manual: "você executa o fluxo para um contato",
   etiqueta_adicionada: "um contato ganha a etiqueta",
+  contato_criado: "um contato novo é criado",
+  campo_alterado: "um campo do contato muda",
 };

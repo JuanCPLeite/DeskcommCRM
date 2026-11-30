@@ -49,6 +49,7 @@ import { avisoDeEtapaHandler } from "@/lib/leads/aviso-de-etapa.handler";
 import { avisoAoDonoDaCarteira } from "@/lib/carteira/aviso-ao-dono";
 import { comandaDoGanhoHandler } from "@/lib/financeiro/comanda-do-ganho.handler";
 import { webPushInboundHandler } from "@/lib/notifications/push.handler";
+import { fluxoDoContatoHandler } from "@/lib/fluxos/contato.handler";
 import { fluxoDaEtiquetaHandler } from "@/lib/fluxos/etiqueta.handler";
 import { avisoDePropostaNoWhatsAppHandler } from "@/lib/propostas/aviso-no-whatsapp.handler";
 import { aiHandoffFromSentimentHandler } from "@/workers/ai-handoff-from-sentiment.handler";
@@ -96,6 +97,7 @@ const PULA: EventHandler[] = [
   avisoDeHandoffHandler,
   avisoDePropostaNoWhatsAppHandler,
   fluxoDaEtiquetaHandler,
+  fluxoDoContatoHandler,
   avisoDeAgendamentoNoWhatsAppHandler,
   conversaoDeVendaHandler,
   conversaoDeQualificacaoHandler,

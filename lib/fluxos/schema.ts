@@ -24,14 +24,16 @@ export const ORIGENS = [
   "webhook",
   "manual",
   "etiqueta_adicionada",
+  "contato_criado",
+  "campo_alterado",
 ] as const;
 export type Origem = (typeof ORIGENS)[number];
 
 /** Os tipos de gatilho da fatia A (Instagram), cada um casando um grupo de origens. */
-export const TIPOS_DE_GATILHO = ["comentario", "dm", "resposta_story", "live", "webhook", "manual", "etiqueta_adicionada"] as const;
+export const TIPOS_DE_GATILHO = ["comentario", "dm", "resposta_story", "live", "webhook", "manual", "etiqueta_adicionada", "contato_criado", "campo_alterado"] as const;
 
 /** Os gatilhos que NÃO nascem de uma mensagem: não têm texto a casar, e valem para UM fluxo (a URL ou o botão é dele). */
-export const GATILHOS_SEM_TEXTO: readonly TipoDeGatilho[] = ["webhook", "manual", "etiqueta_adicionada"];
+export const GATILHOS_SEM_TEXTO: readonly TipoDeGatilho[] = ["webhook", "manual", "etiqueta_adicionada", "contato_criado", "campo_alterado"];
 export type TipoDeGatilho = (typeof TIPOS_DE_GATILHO)[number];
 
 /**
@@ -77,6 +79,8 @@ export const gatilhoSchema = z
     mapeamento: z.array(regraDeMapeamentoSchema).max(30).default([]),
     /** Só no gatilho "Etiqueta adicionada": qual etiqueta (sem acento e sem diferença de maiúscula). Vazio = qualquer etiqueta. */
     etiqueta: z.string().trim().max(40).nullish(),
+    /** Só no gatilho "Campo alterado": qual campo do contato (a chave do campo personalizado ou o nome da coluna). Vazio = qualquer campo. */
+    campo: z.string().trim().max(60).nullish(),
   });
 
 export const condicaoSchema = z.strictObject({

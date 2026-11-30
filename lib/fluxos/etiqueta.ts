@@ -8,7 +8,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { lerFluxo } from "./schema";
-import { gatilhoQueCasa } from "./casar";
+import { gatilhoQueCasa, type EventoDoFluxo } from "./casar";
 
 /** Algum fluxo ativo espera alguma das etiquetas que entraram? O gatilho é livre: não olha conta nenhuma. Puro. */
 export function algumFluxoEsperaEtiqueta(fluxos: { publicado: unknown }[], etiquetas: string[]): boolean {
@@ -18,6 +18,18 @@ export function algumFluxoEsperaEtiqueta(fluxos: { publicado: unknown }[], etiqu
     for (const g of lido.fluxo.gatilhos) {
       if (g.tipo !== "etiqueta_adicionada") continue;
       if (gatilhoQueCasa({ gatilhos: [g] }, { tipo: "etiqueta_adicionada", texto: "", midiaId: null, produto: null, aoVivo: false, etiquetas })) return true;
+    }
+  }
+  return false;
+}
+
+/** Algum fluxo ativo tem um gatilho que casa com este evento? Gatilho livre: não olha conta nenhuma. Puro. */
+export function algumFluxoEspera(fluxos: { publicado: unknown }[], evento: EventoDoFluxo): boolean {
+  for (const f of fluxos) {
+    const lido = lerFluxo(f.publicado);
+    if (!lido.ok) continue;
+    for (const g of lido.fluxo.gatilhos) {
+      if (g.tipo === evento.tipo && gatilhoQueCasa({ gatilhos: [g] }, evento)) return true;
     }
   }
   return false;
