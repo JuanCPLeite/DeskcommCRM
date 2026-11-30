@@ -18,6 +18,7 @@ import { Plus, Trash, X } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
 import { PreviewDeCelular } from "./PreviewDeCelular";
+import { SeletorDeCampo, SeletorDeEtiqueta } from "./SeletorDeExistentes";
 import { SeletorDeMidia } from "./SeletorDeMidia";
 import { SeletorDeConta, SeletorDeTipoDeGatilho } from "./SeletorDeGatilho";
 import { ROTULO_DA_ORIGEM, ROTULO_DO_GATILHO, VISUAL } from "./visual";
@@ -412,7 +413,7 @@ function CondicaoEditor({ c, onChange, onRemover, podeRemover }: { c: Condicao; 
             <option value="igual">{t("tem")}</option>
             <option value="diferente">{t("não tem")}</option>
           </select>
-          <Input className="w-40" value={String(c.valor)} maxLength={40} aria-label={t("Etiqueta")} onChange={(e) => onChange({ ...c, valor: e.target.value })} />
+          <div className="w-48"><SeletorDeEtiqueta valor={String(c.valor)} remover onChange={(v) => onChange({ ...c, valor: v })} /></div>
         </>
       )}
       {c.campo === "hora" && Array.isArray(c.valor) && (
@@ -549,7 +550,7 @@ function PainelDaEtiqueta({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "etiq
         </select>
         <span>{t("a etiqueta")}</span>
       </Frase>
-      <Input value={n.etiqueta} maxLength={40} aria-label={t("Etiqueta")} onChange={(e) => onChange((x) => (x.tipo === "etiquetar" ? { ...x, etiqueta: e.target.value } : x))} />
+      <SeletorDeEtiqueta valor={n.etiqueta} remover={n.acao === "remover"} onChange={(v) => onChange((x) => (x.tipo === "etiquetar" ? { ...x, etiqueta: v } : x))} />
     </div>
   );
 }
@@ -559,7 +560,7 @@ function PainelDoCampo({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "definir
   return (
     <div className="space-y-3">
       <Rotulo texto={t("Campo do contato")}>
-        <Input value={n.campo} maxLength={60} aria-label={t("Campo do contato")} onChange={(e) => onChange((x) => (x.tipo === "definir_campo" ? { ...x, campo: e.target.value } : x))} />
+        <SeletorDeCampo valor={n.campo} onChange={(v) => onChange((x) => (x.tipo === "definir_campo" ? { ...x, campo: v } : x))} />
       </Rotulo>
       <Rotulo texto={t("Valor")}>
         <Input value={n.valor} maxLength={300} aria-label={t("Valor")} onChange={(e) => onChange((x) => (x.tipo === "definir_campo" ? { ...x, valor: e.target.value } : x))} />
@@ -641,7 +642,7 @@ function acaoNova(tipo: Acao["tipo"]): Acao {
   switch (tipo) {
     case "adicionar_etiqueta":
     case "remover_etiqueta":
-      return { tipo, etiqueta: "etiqueta" };
+      return { tipo, etiqueta: "nova-etiqueta" };
     case "definir_campo":
       return { tipo, campo: "meu_campo", valor: "" };
     case "limpar_campo":
@@ -674,8 +675,8 @@ function PainelDasAcoes({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "acoes"
               </Button>
             )}
           </div>
-          {(a.tipo === "adicionar_etiqueta" || a.tipo === "remover_etiqueta") && <Input value={a.etiqueta} maxLength={40} aria-label={t("Etiqueta")} onChange={(e) => trocar(i, { ...a, etiqueta: e.target.value })} />}
-          {(a.tipo === "definir_campo" || a.tipo === "limpar_campo") && <Input value={a.campo} maxLength={60} aria-label={t("Campo do contato")} onChange={(e) => trocar(i, { ...a, campo: e.target.value })} />}
+          {(a.tipo === "adicionar_etiqueta" || a.tipo === "remover_etiqueta") && <SeletorDeEtiqueta valor={a.etiqueta} remover={a.tipo === "remover_etiqueta"} onChange={(v) => trocar(i, { ...a, etiqueta: v })} />}
+          {(a.tipo === "definir_campo" || a.tipo === "limpar_campo") && <SeletorDeCampo valor={a.campo} limpar={a.tipo === "limpar_campo"} onChange={(v) => trocar(i, { ...a, campo: v })} />}
           {a.tipo === "definir_variavel" && <Input value={a.nome} maxLength={60} aria-label={t("Nome da variável")} onChange={(e) => trocar(i, { ...a, nome: e.target.value })} />}
           {(a.tipo === "definir_campo" || a.tipo === "definir_variavel") && <Input value={a.valor} maxLength={300} placeholder={t("Valor, com variáveis")} aria-label={t("Valor")} onChange={(e) => trocar(i, { ...a, valor: e.target.value })} />}
         </div>
