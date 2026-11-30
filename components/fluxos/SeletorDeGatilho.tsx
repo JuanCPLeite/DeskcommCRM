@@ -62,7 +62,9 @@ export function SeletorDeConta({ g, contas, onChange }: { g: Gatilho; contas: Co
   const t = useT();
   const [aberto, setAberto] = useState(false);
   const atual = g.conta ? contas.find((c) => c.ig_id === g.conta) : undefined;
-  const canaisConectados = [...new Set(contas.map((c) => c.canal))];
+  // "Todas as contas" é do Instagram e do Facebook: o WhatsApp escolhe o número, de propósito.
+  const canaisConectados = [...new Set(contas.filter((c) => c.canal !== "whatsapp").map((c) => c.canal))];
+  const nome = (c: ContaDoFluxo) => (c.canal === "whatsapp" ? c.username : `@${c.username}`);
   const escolher = (id: string | null) => {
     onChange((x) => ({ ...x, conta: id }));
     setAberto(false);
@@ -75,7 +77,7 @@ export function SeletorDeConta({ g, contas, onChange }: { g: Gatilho; contas: Co
           <button type="button" aria-label={t("Em qual conta")} className="flex h-10 w-full items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 text-sm" data-testid="seletor-de-conta">
             <span className="flex min-w-0 items-center gap-2">
               {atual ? <IconeDoCanal canal={atual.canal} size={16} /> : <IconesDosCanais canais={canaisConectados} size={16} />}
-              <span className="truncate">{atual ? `@${atual.username}` : g.conta ? t("Conta desconectada") : t("Todas as contas")}</span>
+              <span className="truncate">{atual ? nome(atual) : g.conta ? t("Conta desconectada") : t("Todas as contas")}</span>
             </span>
             <CaretDown size={14} aria-hidden />
           </button>
@@ -88,7 +90,7 @@ export function SeletorDeConta({ g, contas, onChange }: { g: Gatilho; contas: Co
           {contas.map((c) => (
             <Opcao key={c.ig_id} selecionada={g.conta === c.ig_id} onClick={() => escolher(c.ig_id)}>
               <IconeDoCanal canal={c.canal} size={16} />
-              <span className="min-w-0 truncate">@{c.username}</span>
+              <span className="min-w-0 truncate">{nome(c)}</span>
               <span className="ml-auto text-[11px] text-muted-foreground">{ROTULO_DO_CANAL[c.canal]}</span>
             </Opcao>
           ))}

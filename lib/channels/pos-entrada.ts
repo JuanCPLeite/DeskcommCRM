@@ -261,11 +261,38 @@ export async function aplicarEfeitosPosEntrada(
   // UMA VOZ: a resposta do cliente avança o follow-up DESTE contato antes de o
   // turno do agente ser pedido.
   await acelerarFollowupDoInbound(admin, sinal);
-  await pedirDespachoDoAgente(admin, entrada);
+  await pedirDespachoDoAgente(admin, await entradaAposOsFluxos(admin, entrada));
   // O dreno do event_log vem DEPOIS do despacho: nenhum handler dele decide se
   // o agente fala (o "cliente voltou" é previsto por `deveCederTurnoAoRetorno`
   // nas duas ordens), e cada evento drenado aqui atrasava o pedido do turno.
   await drenarEventosDoInbound(admin, sinal);
+}
+
+/**
+ * FLUXOS · a mensagem de WhatsApp pode ser de um fluxo.
+ *
+ * Só para o canal sem `canal` (WhatsApp): o Instagram e o Facebook disparam pelo próprio webhook, antes da ingestão.
+ * Quando um fluxo fica com a mensagem (iniciou ou retomou), o agente de IA não acorda por cima: devolvemos a entrada
+ * marcada, e `pedirDespachoDoAgente` já sabe pular. Nunca lança — falhou, o agente atende como sempre atendeu.
+ * O import é tardio de propósito: o envio do fluxo passa pela porta de saída, que importa este arquivo de volta.
+ */
+async function entradaAposOsFluxos(admin: Admin, entrada: EntradaDeMensagem): Promise<EntradaDeMensagem> {
+  if (entrada.canal !== undefined || entrada.fluxoTomaAMensagem || !entrada.messageId) return entrada;
+  try {
+    const { dispararDoWhatsapp } = await import("./whatsapp-fluxos");
+    const tomou = await dispararDoWhatsapp(admin, {
+      organizationId: entrada.organizationId,
+      contactId: entrada.contactId,
+      conversationId: entrada.conversationId,
+      channelSessionId: entrada.channelSessionId,
+      messageId: entrada.messageId,
+      texto: entrada.texto,
+    });
+    return tomou ? { ...entrada, fluxoTomaAMensagem: true } : entrada;
+  } catch (err) {
+    logger.warn("pos-entrada: fluxo do WhatsApp falhou — o agente atende", { organization_id: entrada.organizationId, detail: err instanceof Error ? err.message.slice(0, 120) : "unknown" });
+    return entrada;
+  }
 }
 
 /**

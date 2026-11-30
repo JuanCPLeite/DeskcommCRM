@@ -27,6 +27,7 @@ import {
   listarAtivosDaConta,
   publicadoAtual,
   type ExecucaoParada,
+  type FluxoAtivo,
   type NovoEstado,
 } from "./store";
 import { MIDIA_PROXIMA, type Fluxo } from "./schema";
@@ -77,6 +78,8 @@ export interface DepsDoDisparo {
   /** O contato VIVO, para retomar: o nome e as etiquetas de agora (a execução não os guarda). */
   contatoPorId(contactId: string): Promise<Omit<ContatoDoDisparo, "contactId">>;
   portas(args: ArgsDasPortas): PortasDoFluxo;
+  /** Quais fluxos ativos valem para esta conta. Ausente = o padrão (gatilho da conta, ou de todas as contas). O WhatsApp só aceita o gatilho que escolheu o número. */
+  listarAtivos?(contaId: string): Promise<FluxoAtivo[]>;
   /**
    * Deixa o rastro da rodada na timeline do contato e do negócio. Opcional: o teste do motor não precisa
    * dela, e uma falha aqui NUNCA muda o resultado do fluxo (a timeline descreve o que já aconteceu).
@@ -261,7 +264,7 @@ export async function dispararFluxos(deps: DepsDoDisparo, e: EventoDeEntrada): P
   }
 
   const evento = eventoDoFluxo(e);
-  const ativos = await listarAtivosDaConta(deps.db, org, e.contaId);
+  const ativos = deps.listarAtivos ? await deps.listarAtivos(e.contaId) : await listarAtivosDaConta(deps.db, org, e.contaId);
   // "A próxima publicação" precisa saber QUANDO a publicação deste comentário foi ao ar; sem gatilho assim, nem pergunta.
   const esperaProxima = e.tipo === "comentario" && e.midiaId && ativos.some((a) => a.fluxo.gatilhos.some((g) => g.midia === MIDIA_PROXIMA));
   if (esperaProxima && deps.midiaPublicadaEm) {

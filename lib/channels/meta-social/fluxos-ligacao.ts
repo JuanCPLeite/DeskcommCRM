@@ -53,12 +53,12 @@ export function eventoDeEntradaDoWebhook(organizationId: string, e: MetaSocialEv
   };
 }
 
-function horaLocal(agora: Date): number {
+export function horaLocal(agora: Date): number {
   const h = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: FUSO }).format(agora);
   return Number(h) % 24;
 }
 
-async function etiquetarContato(db: SupabaseClient, org: string, contactId: string, etiqueta: string, acao: "adicionar" | "remover"): Promise<void> {
+export async function etiquetarContato(db: SupabaseClient, org: string, contactId: string, etiqueta: string, acao: "adicionar" | "remover"): Promise<void> {
   const funcao = acao === "adicionar" ? "fn_contato_adicionar_etiquetas" : "fn_contato_remover_etiquetas";
   const { error } = await db.rpc(funcao, { p_org: org, p_contato: contactId, p_etiquetas: [etiqueta] });
   if (error) throw new Error(`não foi possível ${acao === "adicionar" ? "etiquetar" : "tirar a etiqueta d"}o contato: ${error.code ?? error.message}`);
@@ -98,7 +98,7 @@ export async function despacharUltimaDm(db: SupabaseClient, organizationId: stri
 }
 
 /** O contato vivo: nome, @ e etiquetas de agora. Contato que sumiu devolve vazio (o fluxo segue sem {{nome}}). */
-async function lerContato(db: SupabaseClient, org: string, contactId: string): Promise<Omit<ContatoDoDisparo, "contactId">> {
+export async function lerContato(db: SupabaseClient, org: string, contactId: string): Promise<Omit<ContatoDoDisparo, "contactId">> {
   const { data } = await db.from("contacts").select("name, display_name, tags").eq("organization_id", org).eq("id", contactId).maybeSingle();
   const linha = data as { name?: string | null; display_name?: string | null; tags?: string[] | null } | null;
   return {

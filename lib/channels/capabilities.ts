@@ -302,6 +302,20 @@ export function ehCanalSocial(provider: string | null | undefined): boolean {
   return provider === CHANNEL_PROVIDER_SOCIAL || provider === CHANNEL_PROVIDER_META_SOCIAL;
 }
 /**
+ * A sessão é de WhatsApp, por qualquer dos transportes (pareado por QR, API oficial, intermediado ou espelho)? É a
+ * pergunta dos Fluxos: o canal em que o contato é um telefone e a conversa não depende de uma rede social.
+ */
+export function ehCanalWhatsapp(provider: string | null | undefined): boolean {
+  return provider != null && (PROVIDERS_DE_WHATSAPP as readonly string[]).includes(provider);
+}
+/** Os transportes de WhatsApp, para quem consulta o banco (`.in("provider", …)`) sem escrever o nome de nenhum. */
+export const PROVIDERS_DE_WHATSAPP: readonly ChannelProvider[] = [
+  CHANNEL_PROVIDER_WAHA,
+  CHANNEL_PROVIDER_META,
+  CHANNEL_PROVIDER_ZERNIO,
+  "datafy",
+];
+/**
  * Os canais cuja entrada responde ANTES de processar a mensagem nova — o porquê
  * está em `./inbound.ts`, que o reexporta. Mora aqui, num módulo sem dependência,
  * porque o piso ocioso do cron (`lib/cron/piso-ocioso.ts`) também o lê: ele
