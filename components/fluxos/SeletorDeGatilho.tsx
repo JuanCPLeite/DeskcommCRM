@@ -63,7 +63,11 @@ export function SeletorDeConta({ g, contas, onChange }: { g: Gatilho; contas: Co
   const [aberto, setAberto] = useState(false);
   const atual = g.conta ? contas.find((c) => c.ig_id === g.conta) : undefined;
   // "Todas as contas" é do Instagram e do Facebook: o WhatsApp escolhe o número, de propósito.
-  const canaisConectados = [...new Set(contas.filter((c) => c.canal !== "whatsapp").map((c) => c.canal))];
+  // Só entram as contas de uma rede onde ESTE gatilho existe (etiqueta, webhook e execução manual são do WhatsApp:
+  // oferecer uma conta do Instagram seria deixar a pessoa montar um gatilho que nunca dispara).
+  const doTipo = contas.filter((c) => CANAIS_DO_GATILHO[g.tipo].includes(c.canal));
+  const canaisConectados = [...new Set(doTipo.filter((c) => c.canal !== "whatsapp").map((c) => c.canal))];
+  const temTodas = canaisConectados.length > 0;
   const nome = (c: ContaDoFluxo) => (c.canal === "whatsapp" ? c.username : `@${c.username}`);
   const escolher = (id: string | null) => {
     onChange((x) => ({ ...x, conta: id }));
@@ -77,17 +81,19 @@ export function SeletorDeConta({ g, contas, onChange }: { g: Gatilho; contas: Co
           <button type="button" aria-label={t("Em qual conta")} className="flex h-10 w-full items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 text-sm" data-testid="seletor-de-conta">
             <span className="flex min-w-0 items-center gap-2">
               {atual ? <IconeDoCanal canal={atual.canal} size={16} /> : <IconesDosCanais canais={canaisConectados} size={16} />}
-              <span className="truncate">{atual ? nome(atual) : g.conta ? t("Conta desconectada") : t("Todas as contas")}</span>
+              <span className="truncate">{atual ? nome(atual) : g.conta ? t("Conta desconectada") : temTodas ? t("Todas as contas") : t("Escolher o número…")}</span>
             </span>
             <CaretDown size={14} aria-hidden />
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-1">
-          <Opcao selecionada={!g.conta} onClick={() => escolher(null)}>
-            <IconesDosCanais canais={canaisConectados} size={16} />
-            <span>{t("Todas as contas")}</span>
-          </Opcao>
-          {contas.map((c) => (
+          {temTodas && (
+            <Opcao selecionada={!g.conta} onClick={() => escolher(null)}>
+              <IconesDosCanais canais={canaisConectados} size={16} />
+              <span>{t("Todas as contas")}</span>
+            </Opcao>
+          )}
+          {doTipo.map((c) => (
             <Opcao key={c.ig_id} selecionada={g.conta === c.ig_id} onClick={() => escolher(c.ig_id)}>
               <IconeDoCanal canal={c.canal} size={16} />
               <span className="min-w-0 truncate">{nome(c)}</span>

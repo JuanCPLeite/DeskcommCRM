@@ -1,15 +1,15 @@
-import { ensureConversation } from "@/lib/automation/start-conversation";
+import { ensureConversation, sessaoProntaParaEnvio } from "@/lib/automation/start-conversation";
 import { depsDoDisparoWhatsapp } from "@/lib/channels/whatsapp-fluxos";
 import type { EventHandler } from "@/lib/event-log/dispatcher";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 import { dispararFluxos } from "./disparar";
-import { contasQueEsperamEtiqueta, fluxosAtivosDaOrg } from "./etiqueta";
+import { algumFluxoEsperaEtiqueta, fluxosAtivosDaOrg } from "./etiqueta";
 
 export const FLUXOS_ETIQUETA_HANDLER_KEY = "fluxos.etiqueta_adicionada";
 
-/** Consome `contact.tag_added` e começa os fluxos que esperam a etiqueta. Falha de um número não impede os outros. */
+/** Consome `contact.tag_added` e começa os fluxos que esperam a etiqueta, pelo WhatsApp pronto para envio. */
 export const fluxoDaEtiquetaHandler: EventHandler = {
   key: FLUXOS_ETIQUETA_HANDLER_KEY,
   // Manda mensagem para fora: org parada não dispara.
@@ -22,31 +22,31 @@ export const fluxoDaEtiquetaHandler: EventHandler = {
     const db = createAdminClient();
     const org = row.organization_id;
     try {
-      const contas = contasQueEsperamEtiqueta(await fluxosAtivosDaOrg(db, org), adicionadas);
-      if (contas.length === 0) return { consumer_key: FLUXOS_ETIQUETA_HANDLER_KEY, status: "skipped", detail: "nenhum_fluxo" };
+      if (!algumFluxoEsperaEtiqueta(await fluxosAtivosDaOrg(db, org), adicionadas)) return { consumer_key: FLUXOS_ETIQUETA_HANDLER_KEY, status: "skipped", detail: "nenhum_fluxo" };
+      // O gatilho é livre: o número que fala é o WhatsApp pronto para envio (a mesma escolha do resto das automações).
+      const conta = await sessaoProntaParaEnvio(db, org, { preferirTelefone: true });
+      if (!conta) return { consumer_key: FLUXOS_ETIQUETA_HANDLER_KEY, status: "skipped", detail: "sem_sessao_de_whatsapp" };
       let falhas = 0;
-      for (const conta of contas) {
-        try {
-          const conversationId = await ensureConversation(db, org, contactId, conta);
-          await dispararFluxos(depsDoDisparoWhatsapp(db, org, conversationId), {
-            organizationId: org,
-            contaId: conta,
-            participanteId: contactId,
-            tipo: "etiqueta_adicionada",
-            etiquetas: adicionadas,
-            texto: null,
-            midiaId: null,
-            produto: null,
-            aoVivo: false,
-            comentarioId: null,
-            mid: row.id,
-            payload: null,
-            enviadoEm: new Date(),
-          });
-        } catch (err) {
-          falhas += 1;
-          logger.warn("[fluxos.etiqueta] o fluxo falhou ao iniciar", { organization_id: org, erro: err instanceof Error ? err.message : String(err) });
-        }
+      try {
+        const conversationId = await ensureConversation(db, org, contactId, conta);
+        await dispararFluxos(depsDoDisparoWhatsapp(db, org, conversationId), {
+          organizationId: org,
+          contaId: conta,
+          participanteId: contactId,
+          tipo: "etiqueta_adicionada",
+          etiquetas: adicionadas,
+          texto: null,
+          midiaId: null,
+          produto: null,
+          aoVivo: false,
+          comentarioId: null,
+          mid: row.id,
+          payload: null,
+          enviadoEm: new Date(),
+        });
+      } catch (err) {
+        falhas += 1;
+        logger.warn("[fluxos.etiqueta] o fluxo falhou ao iniciar", { organization_id: org, erro: err instanceof Error ? err.message : String(err) });
       }
       // Reentrega repete com a mesma chave (`mid:<evento>`), e a execução já aberta vira "duplicado": é seguro tentar de novo.
       return falhas > 0 ? { consumer_key: FLUXOS_ETIQUETA_HANDLER_KEY, status: "error", detail: "falha_ao_iniciar" } : { consumer_key: FLUXOS_ETIQUETA_HANDLER_KEY, status: "ok" };

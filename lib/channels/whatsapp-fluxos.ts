@@ -19,6 +19,7 @@ import { primeiroFluxoQueCasa } from "@/lib/fluxos/casar";
 import { dispararFluxos, eventoDoFluxo, type DepsDoDisparo, type EventoDeEntrada, type ResultadoDoDisparo } from "@/lib/fluxos/disparar";
 import type { MensagemParaEnviar, PortasDoFluxo } from "@/lib/fluxos/executor";
 import { portasDoCrm } from "@/lib/fluxos/portas-do-crm";
+import { gatilhoELivre } from "@/lib/fluxos/canais";
 import { listarAtivosDaConta, type FluxoAtivo } from "@/lib/fluxos/store";
 import { registrarAtividadeDoContato } from "@/lib/leads/atividade-do-contato";
 import { logger } from "@/lib/logger";
@@ -64,11 +65,11 @@ function entradaDoWhatsapp(m: MensagemDoWhatsapp): EventoDeEntrada | null {
   };
 }
 
-/** Só o gatilho que escolheu ESTE número vale no WhatsApp; "todas as contas" é do Instagram. */
+/** Só o gatilho que escolheu ESTE número vale no WhatsApp ("todas as contas" é do Instagram); o gatilho livre vale em qualquer número. */
 export async function fluxosAtivosDoNumero(db: SupabaseClient, organizationId: string, channelSessionId: string): Promise<FluxoAtivo[]> {
   const ativos = await listarAtivosDaConta(db, organizationId, channelSessionId);
   return ativos
-    .map((a) => ({ ...a, fluxo: { ...a.fluxo, gatilhos: a.fluxo.gatilhos.filter((g) => g.conta === channelSessionId) } }))
+    .map((a) => ({ ...a, fluxo: { ...a.fluxo, gatilhos: a.fluxo.gatilhos.filter((g) => gatilhoELivre(g) || g.conta === channelSessionId) } }))
     .filter((a) => a.fluxo.gatilhos.length > 0);
 }
 

@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { PreviewDeCelular } from "./PreviewDeCelular";
 import { SeletorDeCampo, SeletorDeEtiqueta } from "./SeletorDeExistentes";
 import { SeletorDeMidia } from "./SeletorDeMidia";
+import { gatilhoELivre } from "@/lib/fluxos/canais";
 import { SeletorDeConta, SeletorDeTipoDeGatilho } from "./SeletorDeGatilho";
 import { PainelDaExecucaoManual } from "./PainelDaExecucaoManual";
 import { PainelDoWebhook } from "./PainelDoWebhook";
@@ -181,7 +182,7 @@ function PainelDoGatilho({ g, contas, fluxoId, onChange }: { g: Gatilho; contas:
           <p className="text-xs text-muted-foreground">{t("A palavra precisa aparecer inteira: \"molde\" pega \"quero o molde!\" e não pega \"moldeira\". Acento e maiúscula não importam.")}</p>
         </div>
       )}
-      <SeletorDeConta g={g} contas={contas} onChange={onChange} />
+      {!gatilhoELivre(g) && <SeletorDeConta g={g} contas={contas} onChange={onChange} />}
       {g.tipo === "webhook" && <PainelDoWebhook fluxoId={fluxoId} g={g} onChange={onChange} />}
       {g.tipo === "manual" && <PainelDaExecucaoManual fluxoId={fluxoId} />}
       {g.tipo === "etiqueta_adicionada" && (

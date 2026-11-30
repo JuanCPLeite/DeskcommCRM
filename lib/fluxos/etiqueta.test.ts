@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { gatilhoQueCasa } from "./casar";
-import { contasQueEsperamEtiqueta } from "./etiqueta";
+import { algumFluxoEsperaEtiqueta } from "./etiqueta";
 
 const fluxo = (gatilhos: object[]) => ({
   publicado: { nome: "F", gatilhos, nos: [{ id: "n", tipo: "agente_ia" }], ligacoes: [{ de: "g1", porta: "saida", para: "n" }] },
@@ -25,12 +25,12 @@ describe("gatilho Etiqueta adicionada", () => {
   });
 });
 
-describe("contasQueEsperamEtiqueta", () => {
-  it("devolve só os números cujo gatilho espera a etiqueta, sem repetir", () => {
-    const fluxos = [fluxo([g({ etiqueta: "vip", conta: "s1" })]), fluxo([g({ etiqueta: "vip", conta: "s1" })]), fluxo([g({ etiqueta: "outra", conta: "s2" })])];
-    expect(contasQueEsperamEtiqueta(fluxos as never, ["VIP"])).toEqual(["s1"]);
+describe("algumFluxoEsperaEtiqueta", () => {
+  it("é livre: acha o fluxo pela etiqueta, com ou sem número no gatilho", () => {
+    expect(algumFluxoEsperaEtiqueta([fluxo([g({ etiqueta: "vip" })])] as never, ["VIP"])).toBe(true);
+    expect(algumFluxoEsperaEtiqueta([fluxo([g({ etiqueta: "vip", conta: "s1" })])] as never, ["vip"])).toBe(true);
   });
-  it("ignora gatilho sem número e fluxo corrompido", () => {
-    expect(contasQueEsperamEtiqueta([fluxo([g({ etiqueta: "vip" })]), { publicado: { lixo: true } }] as never, ["vip"])).toEqual([]);
+  it("não acha quando a etiqueta é outra, e ignora fluxo corrompido", () => {
+    expect(algumFluxoEsperaEtiqueta([fluxo([g({ etiqueta: "outra" })]), { publicado: { lixo: true } }] as never, ["vip"])).toBe(false);
   });
 });

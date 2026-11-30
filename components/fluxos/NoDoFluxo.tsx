@@ -7,6 +7,7 @@
 import { Handle, NodeToolbar, Position, type NodeProps } from "@xyflow/react";
 import { useContext } from "react";
 
+import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { GATILHOS_SEM_TEXTO, portasDoNo, TIPOS_DE_GATILHO, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
 import { rotuloDaPorta } from "@/lib/fluxos/ui/editar";
@@ -16,7 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { TODOS_OS_GATILHOS } from "@/lib/fluxos/relatorio";
 
-import { canaisDoPassoNoFluxo } from "@/lib/fluxos/canais";
+import { canaisDoPassoNoFluxo, gatilhoELivre } from "@/lib/fluxos/canais";
 
 import { ContextoDoCanvasCtx, type AbaDoLog } from "./contexto";
 import { IconeDoCanal, IconesDosCanais } from "./IconeDoCanal";
@@ -51,6 +52,7 @@ function BotoesDaMensagem({ n }: { n: Extract<NoDoFluxo, { tipo: "mensagem" }> }
 
 function Resumo({ no, contas, gatilhos }: { no: Gatilho | NoDoFluxo; contas: Record<string, string>; gatilhos: Gatilho[] }) {
   const t = useT();
+  const tag = useTagDeIdioma();
   const ctxDoCanvas = useContext(ContextoDoCanvasCtx);
   if ((TIPOS_DE_GATILHO as readonly string[]).includes(no.tipo)) {
     return (
@@ -69,10 +71,12 @@ function Resumo({ no, contas, gatilhos }: { no: Gatilho | NoDoFluxo; contas: Rec
             {(g.tipo === "comentario" || g.tipo === "live") && g.resposta_publica.length > 0 && (
               <p className="rounded-md bg-info-bg px-2 py-1 text-xs text-info-fg">{t("Responde o comentário em público")}</p>
             )}
+            {!gatilhoELivre(g) && (
             <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
               {g.conta && ctxDoCanvas?.canalDaConta[g.conta] ? <IconeDoCanal canal={ctxDoCanvas.canalDaConta[g.conta]!} size={13} /> : !g.conta ? <IconesDosCanais canais={ctxDoCanvas?.canaisDoFluxo ?? []} size={13} /> : null}
               <span>{g.conta ? `@${contas[g.conta] ?? g.conta}` : t("Todas as contas")}</span>
             </p>
+            )}
             {gatilhos.length > 1 && (
               <div className="-mx-3 pt-1">
                 <FaixaDeNumeros no={g.id} />
@@ -115,7 +119,7 @@ function Resumo({ no, contas, gatilhos }: { no: Gatilho | NoDoFluxo; contas: Rec
         e.tipo === "tempo"
           ? `${t("Esperar")} ${unidadeDeTempo(e.segundos)}`
           : e.tipo === "ate_data"
-            ? `${t("Esperar até")} ${new Date(e.quando).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}`
+            ? `${t("Esperar até")} ${new Date(e.quando).toLocaleString(tag, { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}`
             : e.tipo === "ate_horario"
               ? `${t("Esperar até as")} ${e.hora}`
               : e.limite_segundos === null

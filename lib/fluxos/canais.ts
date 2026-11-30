@@ -30,6 +30,14 @@ export const CANAIS_DO_GATILHO: Record<TipoDeGatilho, readonly Canal[]> = {
   etiqueta_adicionada: ["whatsapp"],
 };
 
+/**
+ * Gatilhos LIVRES: não nascem de uma pessoa falando numa conta (comentário, DM, Story), então não têm "em qual conta".
+ * Valem para qualquer contato da organização; o fluxo fala pelo WhatsApp pronto para envio. Quem escolhe o número é o
+ * sistema, e uma conta que sobrou num gatilho assim é ignorada.
+ */
+export const GATILHOS_LIVRES: readonly TipoDeGatilho[] = ["etiqueta_adicionada"];
+export const gatilhoELivre = (g: { tipo: TipoDeGatilho }): boolean => GATILHOS_LIVRES.includes(g.tipo);
+
 /** Em quais canais cada tipo de passo funciona. O que não está aqui funciona em todos. */
 const CANAIS_DO_PASSO: Partial<Record<TipoDeNo, readonly Canal[]>> = {
   responder_comentario: ["instagram", "facebook"],
@@ -58,7 +66,8 @@ export interface ContaComCanal {
 export function canaisDoFluxo(f: Pick<Fluxo, "gatilhos">, contas: readonly ContaComCanal[]): Canal[] {
   const achados = new Set<Canal>();
   for (const g of f.gatilhos) {
-    if (g.conta) {
+    if (gatilhoELivre(g)) achados.add("whatsapp");
+    else if (g.conta) {
       const c = contas.find((x) => x.ig_id === g.conta);
       if (c) achados.add(c.canal);
     } else {
@@ -93,6 +102,7 @@ export function avisosDeCanal(f: Pick<Fluxo, "gatilhos" | "nos">, contas: readon
 
   const primeiro = f.gatilhos[0]?.id;
   for (const g of f.gatilhos) {
+    if (gatilhoELivre(g)) continue;
     const conta = g.conta ? contas.find((c) => c.ig_id === g.conta) : undefined;
     if (conta && !CANAIS_DO_GATILHO[g.tipo].includes(conta.canal) && primeiro) {
       poe(primeiro, `Este gatilho não existe no ${ROTULO_DO_CANAL[conta.canal]}: ele só vale em ${lista(CANAIS_DO_GATILHO[g.tipo])}.`);
@@ -118,6 +128,7 @@ export function canalDoGatilho(g: Pick<Gatilho, "conta">, contas: readonly Conta
 export function problemasDeCanal(f: Pick<Fluxo, "gatilhos" | "nos">, contas: readonly ContaComCanal[]): string[] {
   const problemas: string[] = [];
   for (const g of f.gatilhos) {
+    if (gatilhoELivre(g)) continue;
     const conta = g.conta ? contas.find((c) => c.ig_id === g.conta) : undefined;
     const soWhatsapp = CANAIS_DO_GATILHO[g.tipo].length === 1 && CANAIS_DO_GATILHO[g.tipo][0] === "whatsapp";
     if (soWhatsapp && !conta) problemas.push(`o gatilho "${g.id}" (${g.tipo}) precisa de um número de WhatsApp: escolha-o em "Em qual conta"`);
