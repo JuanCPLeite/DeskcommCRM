@@ -13,7 +13,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { VARIAVEIS_DISPONIVEIS } from "@/lib/fluxos/variaveis";
 import { dividirIgual } from "@/lib/fluxos/ui/editar";
 import { GATILHOS_SEM_TEXTO, ORIGENS, TIPOS_DE_GATILHO, type Acao, type Botao, type Condicao, type ConteudoDeMensagem, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
-import { useFluxos, type ContaDoFluxo } from "@/hooks/fluxos/useFluxos";
+import { useFluxos, useFunisDoFluxo, type ContaDoFluxo } from "@/hooks/fluxos/useFluxos";
 import { Plus, Trash, X } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
@@ -650,7 +650,10 @@ const TIPOS_DE_ACAO: { id: Acao["tipo"]; rotulo: string }[] = [
   { id: "limpar_campo", rotulo: "Limpar campo personalizado" },
   { id: "definir_variavel", rotulo: "Definir variável do fluxo" },
   { id: "iniciar_fluxo", rotulo: "Iniciar outro fluxo" },
+  { id: "negocio", rotulo: "Negócio: mover, ganhar ou perder" },
 ];
+
+const SEM_ESCOLHA = "00000000-0000-4000-8000-000000000000";
 
 function acaoNova(tipo: Acao["tipo"]): Acao {
   switch (tipo) {
@@ -665,7 +668,56 @@ function acaoNova(tipo: Acao["tipo"]): Acao {
       return { tipo, nome: "minha_variavel", valor: "" };
     case "iniciar_fluxo":
       return { tipo, fluxo_id: "00000000-0000-4000-8000-000000000000" };
+    case "negocio":
+      return { tipo, pipeline_id: SEM_ESCOLHA, stage_id: SEM_ESCOLHA };
   }
+}
+
+/** O funil e a etapa para onde o negócio do contato vai. Etapa de ganho ou perda fecha o negócio, e a de perda pede o motivo. */
+function SeletorDeEtapaDoNegocio({ a, onChange }: { a: Extract<Acao, { tipo: "negocio" }>; onChange(x: Acao): void }) {
+  const t = useT();
+  const { data, isLoading } = useFunisDoFluxo();
+  const funil = (data ?? []).find((f) => f.id === a.pipeline_id);
+  const etapa = funil?.etapas.find((e) => e.id === a.stage_id);
+  return (
+    <div className="space-y-2">
+      <select
+        className={cn(selectClasse, "w-full")}
+        value={funil ? a.pipeline_id : SEM_ESCOLHA}
+        aria-label={t("Funil")}
+        onChange={(e) => onChange({ ...a, pipeline_id: e.target.value, stage_id: SEM_ESCOLHA, motivo_perda: undefined })}
+      >
+        <option value={SEM_ESCOLHA}>{isLoading ? t("Carregando…") : t("Escolher o funil…")}</option>
+        {(data ?? []).map((f) => (
+          <option key={f.id} value={f.id}>
+            {f.nome}
+          </option>
+        ))}
+      </select>
+      {funil && (
+        <select
+          className={cn(selectClasse, "w-full")}
+          value={etapa ? a.stage_id : SEM_ESCOLHA}
+          aria-label={t("Etapa")}
+          onChange={(e) => onChange({ ...a, stage_id: e.target.value, motivo_perda: undefined })}
+        >
+          <option value={SEM_ESCOLHA}>{t("Escolher a etapa…")}</option>
+          {funil.etapas.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.nome}
+              {e.tipo === "ganho" ? ` · ${t("ganho")}` : e.tipo === "perdido" ? ` · ${t("perdido")}` : ""}
+            </option>
+          ))}
+        </select>
+      )}
+      {etapa?.tipo === "perdido" && (
+        <Input value={a.motivo_perda ?? ""} maxLength={120} placeholder={t("Motivo da perda")} aria-label={t("Motivo da perda")} onChange={(e) => onChange({ ...a, motivo_perda: e.target.value })} />
+      )}
+      <p className="text-xs text-muted-foreground">
+        {t("Move o negócio aberto do contato para a etapa. Se ele não tem negócio, cria um. Etapa de ganho ou de perda fecha o negócio.")}
+      </p>
+    </div>
+  );
 }
 
 /** O fluxo a começar em seguida: qualquer outro fluxo da organização (ele precisa ter o gatilho "Execução manual" e estar no ar). */
@@ -712,6 +764,7 @@ function PainelDasAcoes({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "acoes"
           </div>
           {(a.tipo === "adicionar_etiqueta" || a.tipo === "remover_etiqueta") && <SeletorDeEtiqueta valor={a.etiqueta} remover={a.tipo === "remover_etiqueta"} onChange={(v) => trocar(i, { ...a, etiqueta: v })} />}
           {(a.tipo === "definir_campo" || a.tipo === "limpar_campo") && <SeletorDeCampo valor={a.campo} limpar={a.tipo === "limpar_campo"} onChange={(v) => trocar(i, { ...a, campo: v })} />}
+          {a.tipo === "negocio" && <SeletorDeEtapaDoNegocio a={a} onChange={(x) => trocar(i, x)} />}
           {a.tipo === "iniciar_fluxo" && <SeletorDeOutroFluxo valor={a.fluxo_id} onChange={(v) => trocar(i, { ...a, fluxo_id: v })} />}
           {a.tipo === "definir_variavel" && <Input value={a.nome} maxLength={60} aria-label={t("Nome da variável")} onChange={(e) => trocar(i, { ...a, nome: e.target.value })} />}
           {(a.tipo === "definir_campo" || a.tipo === "definir_variavel") && <Input value={a.valor} maxLength={300} placeholder={t("Valor, com variáveis")} aria-label={t("Valor")} onChange={(e) => trocar(i, { ...a, valor: e.target.value })} />}

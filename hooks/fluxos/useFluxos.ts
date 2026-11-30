@@ -174,6 +174,21 @@ export interface ContaDoFluxo {
 }
 
 /** As contas do Instagram conectadas: o gatilho escolhe em qual delas vale. */
+export interface FunilDoEditor {
+  id: string;
+  nome: string;
+  etapas: { id: string; nome: string; tipo: "aberta" | "ganho" | "perdido" }[];
+}
+
+/** Os funis e as etapas, para o passo "Negócio" escolher onde levar o card. */
+export function useFunisDoFluxo() {
+  return useQuery({
+    queryKey: ["fluxos", "funis"],
+    queryFn: async () => (await apiClient.get<{ data: { funis: FunilDoEditor[] } }>("/api/v1/fluxos/funis")).data.funis,
+    staleTime: 60_000,
+  });
+}
+
 export function useContasDoFluxo() {
   return useQuery({
     queryKey: ["fluxos", "contas"],

@@ -160,7 +160,7 @@ export async function depsDoDisparoMeta(db: SupabaseClient, organizationId: stri
         etiquetar: (etiqueta, acao) => etiquetarContato(db, organizationId, args.contactId, etiqueta, acao),
       }),
       // HTTP e campo do contato não dependem do canal.
-      ...portasDoCrm(db, organizationId, args.contactId),
+      ...portasDoCrm(db, organizationId, args.contactId, args.execucaoId),
       passarAoAgente: () => despacharUltimaDm(db, organizationId, args.contactId),
     }),
   };

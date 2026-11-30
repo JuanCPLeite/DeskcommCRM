@@ -97,8 +97,17 @@ export function limparCampoDoContato(db: SupabaseClient, org: string, contactId:
 /** Quantos fluxos podem começar um ao outro em cadeia: A inicia B inicia C... Passou disso, é laço, e o passo falha com motivo. */
 export const LIMITE_DE_FLUXOS_ENCADEADOS = 3;
 
-export function portasDoCrm(db: SupabaseClient, org: string, contactId: string): Pick<PortasDoFluxo, "chamarHttp" | "definirCampo" | "limparCampo" | "iniciarFluxo"> {
+export function portasDoCrm(db: SupabaseClient, org: string, contactId: string, execucaoId?: string): Pick<PortasDoFluxo, "chamarHttp" | "definirCampo" | "limparCampo" | "iniciarFluxo" | "negocio"> {
   return {
+    // O negócio só se mexe dentro de uma execução (é o id dela que assina o histórico do card).
+    ...(execucaoId
+      ? {
+          async negocio(pipelineId: string, stageId: string, motivoDaPerda?: string) {
+            const { levarNegocioDoContato } = await import("./negocio");
+            return levarNegocioDoContato(db, org, contactId, execucaoId, { pipelineId, stageId, motivoDaPerda });
+          },
+        }
+      : {}),
     chamarHttp: chamarHttpSeguro(),
     definirCampo: definirCampoDoContato(db, org, contactId),
     limparCampo: limparCampoDoContato(db, org, contactId),

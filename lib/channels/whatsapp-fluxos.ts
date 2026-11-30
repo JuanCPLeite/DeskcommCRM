@@ -93,7 +93,7 @@ export function criarPortasWhatsapp(db: SupabaseClient, organizationId: string, 
       }
       return { mensagemId };
     },
-    ...portasDoCrm(db, organizationId, m.contactId),
+    ...portasDoCrm(db, organizationId, m.contactId, m.execucaoId),
     passarAoAgente: () => despacharUltimaDm(db, organizationId, m.contactId),
   };
 }

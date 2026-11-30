@@ -143,6 +143,8 @@ export const acaoSchema = z.discriminatedUnion("tipo", [
   z.strictObject({ tipo: z.literal("definir_variavel"), nome: chaveDeCampo, valor: z.string().max(300) }),
   /** Começa OUTRO fluxo para o mesmo contato (pelo gatilho "Execução manual" dele). Ao terminar aqui, este segue. */
   z.strictObject({ tipo: z.literal("iniciar_fluxo"), fluxo_id: z.string().uuid() }),
+  /** Leva o negócio do contato para uma etapa do funil (criando-o se não há). Etapa de ganho ou perda fecha o negócio; a de perda pede o motivo. */
+  z.strictObject({ tipo: z.literal("negocio"), pipeline_id: z.string().uuid(), stage_id: z.string().uuid(), motivo_perda: z.string().trim().max(120).optional() }),
 ]);
 export type Acao = z.infer<typeof acaoSchema>;
 
