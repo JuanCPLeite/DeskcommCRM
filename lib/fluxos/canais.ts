@@ -109,3 +109,23 @@ export function avisosDeCanal(f: Pick<Fluxo, "gatilhos" | "nos">, contas: readon
 export function canalDoGatilho(g: Pick<Gatilho, "conta">, contas: readonly ContaComCanal[]): Canal | null {
   return g.conta ? (contas.find((c) => c.ig_id === g.conta)?.canal ?? null) : null;
 }
+
+/**
+ * O que IMPEDE a publicação por causa do canal (o resto só avisa, em `avisosDeCanal`): gatilho sem conta de WhatsApp onde
+ * o canal é o único possível, e passo que não funciona em NENHUM canal do fluxo, que falharia sempre.
+ */
+export function problemasDeCanal(f: Pick<Fluxo, "gatilhos" | "nos">, contas: readonly ContaComCanal[]): string[] {
+  const problemas: string[] = [];
+  for (const g of f.gatilhos) {
+    const conta = g.conta ? contas.find((c) => c.ig_id === g.conta) : undefined;
+    const soWhatsapp = CANAIS_DO_GATILHO[g.tipo].length === 1 && CANAIS_DO_GATILHO[g.tipo][0] === "whatsapp";
+    if (soWhatsapp && !conta) problemas.push(`o gatilho "${g.id}" (${g.tipo}) precisa de um número de WhatsApp: escolha-o em "Em qual conta"`);
+    else if (conta && !CANAIS_DO_GATILHO[g.tipo].includes(conta.canal)) problemas.push(`o gatilho "${g.id}" não existe no ${ROTULO_DO_CANAL[conta.canal]}: ele só vale em ${lista(CANAIS_DO_GATILHO[g.tipo])}`);
+  }
+  const canais = canaisDoFluxo(f, contas);
+  if (canais.length === 0) return problemas;
+  for (const n of f.nos) {
+    if (!canais.some((c) => canaisDoPasso(n).includes(c))) problemas.push(`o passo "${n.id}" não funciona em ${lista(canais)}: ele só existe em ${lista(canaisDoPasso(n))}`);
+  }
+  return problemas;
+}

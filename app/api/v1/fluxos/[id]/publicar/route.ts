@@ -9,7 +9,10 @@ import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
-import { publicar } from "@/lib/fluxos/store";
+import { problemasDeCanal } from "@/lib/fluxos/canais";
+import { contasDoFluxoDaOrg } from "@/lib/fluxos/contas";
+import { lerFluxo } from "@/lib/fluxos/schema";
+import { lerFluxoDaOrg, publicar } from "@/lib/fluxos/store";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
@@ -30,7 +33,16 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   const id = z.string().uuid().safeParse((await params).id);
   if (!id.success) return fail("not_found", t("Fluxo não encontrado."), 404, { requestId, headers });
   try {
-    const r = await publicar(createAdminClient(), authz.org.orgId, id.data);
+    const db = createAdminClient();
+    // O canal do gatilho decide o que os passos podem fazer: passo que falharia sempre não vai ao ar.
+    const atual = await lerFluxoDaOrg(db, authz.org.orgId, id.data);
+    const rascunho = atual ? lerFluxo(atual.rascunho) : null;
+    if (rascunho?.ok) {
+      const contas = await contasDoFluxoDaOrg(db, authz.org.orgId);
+      const doCanal = contas.ok ? problemasDeCanal(rascunho.fluxo, contas.contas) : [];
+      if (doCanal.length > 0) return fail("validation_failed", t("O fluxo tem problemas."), 422, { requestId, headers, details: { problemas: doCanal } });
+    }
+    const r = await publicar(db, authz.org.orgId, id.data);
     if (!r.ok) {
       const naoAchou = r.problemas.length === 1 && r.problemas[0] === "fluxo não encontrado";
       return naoAchou
