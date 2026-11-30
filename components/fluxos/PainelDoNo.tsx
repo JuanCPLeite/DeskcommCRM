@@ -21,6 +21,7 @@ import { PreviewDeCelular } from "./PreviewDeCelular";
 import { SeletorDeCampo, SeletorDeEtiqueta } from "./SeletorDeExistentes";
 import { SeletorDeMidia } from "./SeletorDeMidia";
 import { SeletorDeConta, SeletorDeTipoDeGatilho } from "./SeletorDeGatilho";
+import { PainelDaExecucaoManual } from "./PainelDaExecucaoManual";
 import { PainelDoWebhook } from "./PainelDoWebhook";
 import { ROTULO_DA_ORIGEM, ROTULO_DO_GATILHO, VISUAL } from "./visual";
 
@@ -181,6 +182,7 @@ function PainelDoGatilho({ g, contas, fluxoId, onChange }: { g: Gatilho; contas:
       )}
       <SeletorDeConta g={g} contas={contas} onChange={onChange} />
       {g.tipo === "webhook" && <PainelDoWebhook fluxoId={fluxoId} g={g} onChange={onChange} />}
+      {g.tipo === "manual" && <PainelDaExecucaoManual fluxoId={fluxoId} />}
       {(g.tipo === "comentario" || g.tipo === "live") && <RespostaPublica g={g} onChange={onChange} />}
       {(g.tipo === "comentario" || g.tipo === "live") && <SeletorDeMidia g={g} contas={contas} onChange={onChange} />}
       {g.tipo === "resposta_story" && (

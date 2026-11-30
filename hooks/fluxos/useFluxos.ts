@@ -279,3 +279,13 @@ export function useAcaoDoWebhook(id: string) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["fluxo", id, "webhook"] }),
   });
 }
+
+/** Roda o fluxo (gatilho "Execução manual") para um contato, agora. */
+export function useExecutarManual(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (contactId: string) => (await apiClient.post<{ data: { execucao: string | null; fim: string | null } }>(`/api/v1/fluxos/${id}/executar`, { contact_id: contactId })).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["fluxo", id] }),
+    onError: (e) => showApiError(e),
+  });
+}
