@@ -8,7 +8,7 @@ import { Handle, NodeToolbar, Position, type NodeProps } from "@xyflow/react";
 import { useContext } from "react";
 
 import { useT } from "@/hooks/i18n/useT";
-import { portasDoNo, TIPOS_DE_GATILHO, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
+import { GATILHOS_SEM_TEXTO, portasDoNo, TIPOS_DE_GATILHO, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
 import { rotuloDaPorta } from "@/lib/fluxos/ui/editar";
 import type { NoDoCanvas } from "@/lib/fluxos/ui/grafo-para-canvas";
 import { Plus, Trash, Warning } from "@/lib/ui/icons";
@@ -64,7 +64,7 @@ function Resumo({ no, contas, gatilhos }: { no: Gatilho | NoDoFluxo; contas: Rec
               <p className="font-medium">{t(GATILHO_VISUAL[g.tipo].titulo)}</p>
             </div>
             <p className="text-xs text-muted-foreground">
-              {g.modo === "qualquer" ? t("com qualquer texto") : `${g.modo === "exata" ? t("exatamente") : t("com a palavra")}: ${g.palavras.join(", ") || "—"}`}
+              {GATILHOS_SEM_TEXTO.includes(g.tipo) ? t(g.tipo === "webhook" ? "quando a URL é chamada" : "quando você executa") : g.modo === "qualquer" ? t("com qualquer texto") : `${g.modo === "exata" ? t("exatamente") : t("com a palavra")}: ${g.palavras.join(", ") || "—"}`}
             </p>
             {(g.tipo === "comentario" || g.tipo === "live") && g.resposta_publica.length > 0 && (
               <p className="rounded-md bg-info-bg px-2 py-1 text-xs text-info-fg">{t("Responde o comentário em público")}</p>

@@ -19,6 +19,7 @@ import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { encryptWebhookSecret } from "@/lib/webhooks/secrets";
+import { basePublicaDaInstalacao } from "@/lib/webhooks/url-publica";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,8 +30,7 @@ const idSchema = z.string().uuid();
 const corpoSchema = z.strictObject({ acao: z.enum(["gerar", "ouvir", "parar"]) });
 
 function urlDoWebhook(req: NextRequest, token: string): string {
-  const base = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "") || req.nextUrl.origin;
-  return `${base}/api/v1/webhooks/fluxo/${token}`;
+  return `${basePublicaDaInstalacao(req)}/api/v1/webhooks/fluxo/${token}`;
 }
 
 export async function GET(req: NextRequest, { params }: Ctx): Promise<NextResponse> {
