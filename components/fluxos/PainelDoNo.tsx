@@ -183,6 +183,12 @@ function PainelDoGatilho({ g, contas, fluxoId, onChange }: { g: Gatilho; contas:
       <SeletorDeConta g={g} contas={contas} onChange={onChange} />
       {g.tipo === "webhook" && <PainelDoWebhook fluxoId={fluxoId} g={g} onChange={onChange} />}
       {g.tipo === "manual" && <PainelDaExecucaoManual fluxoId={fluxoId} />}
+      {g.tipo === "etiqueta_adicionada" && (
+        <div className="space-y-1">
+          <SeletorDeEtiqueta valor={g.etiqueta ?? ""} onChange={(v) => onChange((x) => ({ ...x, etiqueta: v }))} rotulo={t("Qual etiqueta")} />
+          <p className="text-xs text-muted-foreground">{t("Vazio = qualquer etiqueta. Etiquetas que o próprio fluxo coloca não disparam outro fluxo.")}</p>
+        </div>
+      )}
       {(g.tipo === "comentario" || g.tipo === "live") && <RespostaPublica g={g} onChange={onChange} />}
       {(g.tipo === "comentario" || g.tipo === "live") && <SeletorDeMidia g={g} contas={contas} onChange={onChange} />}
       {g.tipo === "resposta_story" && (

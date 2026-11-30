@@ -39,6 +39,7 @@ import { avisoDePropostaNoWhatsAppHandler } from "@/lib/propostas/aviso-no-whats
 import { avisoDeAgendamentoNoWhatsAppHandler } from "@/lib/agenda/aviso-de-agendamento.handler";
 import { cobrancaSinalHandler } from "@/lib/cobranca/sinal.handler";
 import { reenvioDesaceleradoHandler } from "@/lib/messaging/reenvio-desacelerado.handler";
+import { fluxoDaEtiquetaHandler } from "@/lib/fluxos/etiqueta.handler";
 import { registerHandler } from "@/lib/event-log/dispatcher";
 
 let _registered = false;
@@ -95,6 +96,8 @@ export function ensureHandlersRegistered(): void {
   // Os consumidores dos canais (ex.: o pino que entrou sem coordenadas).
   for (const consumidor of CONSUMIDORES_DOS_CANAIS) registerHandler(consumidor);
   registerHandler(webPushInboundHandler);
+  // Fluxos: começa os que esperam a etiqueta que entrou (sai por rede de terceiro, então depois de quem só escreve no banco).
+  registerHandler(fluxoDaEtiquetaHandler);
   // A cobrança do revendedor: relê o provedor (rede de terceiro) e só então
   // escreve. Consome um evento só dela, então a posição não atrasa ninguém.
   registerHandler(cobrancaSinalHandler);

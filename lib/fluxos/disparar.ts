@@ -38,11 +38,13 @@ export interface EventoDeEntrada {
   contaId: string;
   participanteId: string;
   /** `postback` é o clique num botão; nunca inicia fluxo, só retoma. */
-  tipo: "comentario" | "dm" | "resposta_story" | "postback" | "webhook" | "manual";
+  tipo: "comentario" | "dm" | "resposta_story" | "postback" | "webhook" | "manual" | "etiqueta_adicionada";
   /** Só nos gatilhos sem texto (webhook, manual): o fluxo que a URL ou o botão chamou. Vazio = qualquer. */
   fluxoId?: string | null;
   /** Variáveis que o fluxo enxerga como {{chave.campo}} (o webhook entrega o corpo mapeado em `webhook`). */
   vars?: Record<string, unknown>;
+  /** Só em "etiqueta_adicionada": as etiquetas que acabaram de entrar. */
+  etiquetas?: string[];
   texto: string | null;
   midiaId: string | null;
   produto: string | null;
@@ -125,7 +127,8 @@ function extrasParaJson(x: Extras): Record<string, unknown> {
 
 export function eventoDoFluxo(e: EventoDeEntrada): EventoDoFluxo {
   return {
-    tipo: e.tipo === "comentario" ? "comentario" : e.tipo === "resposta_story" ? "resposta_story" : e.tipo === "webhook" ? "webhook" : e.tipo === "manual" ? "manual" : "dm",
+    tipo: e.tipo === "postback" ? "dm" : e.tipo,
+    etiquetas: e.etiquetas,
     texto: e.texto ?? "",
     midiaId: e.midiaId,
     produto: e.produto,

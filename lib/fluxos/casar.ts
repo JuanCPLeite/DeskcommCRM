@@ -5,12 +5,14 @@
 import { MIDIA_PROXIMA, type Gatilho, type Origem, type TipoDeGatilho } from "./schema";
 
 /** O que o casamento lê de um gatilho (o resto, como a resposta pública, é do disparo). */
-type GatilhoParaCasar = Pick<Gatilho, "id" | "tipo" | "palavras" | "modo"> & Partial<Pick<Gatilho, "midia" | "proxima_a_partir_de">>;
+type GatilhoParaCasar = Pick<Gatilho, "id" | "tipo" | "palavras" | "modo"> & Partial<Pick<Gatilho, "midia" | "proxima_a_partir_de" | "etiqueta">>;
 
 export interface EventoDoFluxo {
   /** `comentario`: comentário em post, Reel, anúncio ou Live. `dm`: mensagem direta. `resposta_story`: DM que responde a um Story. */
-  tipo: "comentario" | "dm" | "resposta_story" | "webhook" | "manual";
+  tipo: "comentario" | "dm" | "resposta_story" | "webhook" | "manual" | "etiqueta_adicionada";
   texto: string;
+  /** Só em "etiqueta_adicionada": as etiquetas que acabaram de entrar no contato. */
+  etiquetas?: string[];
   /** O post, Reel, Story ou Live de origem. */
   midiaId: string | null;
   /** `REELS`, `FEED`, `AD`… como a Meta devolveu (só em comentário). */
@@ -40,7 +42,7 @@ function contemPalavra(texto: string, palavra: string): boolean {
 }
 
 export function origemDoEvento(e: EventoDoFluxo): Origem {
-  if (e.tipo === "webhook" || e.tipo === "manual") return e.tipo;
+  if (e.tipo === "webhook" || e.tipo === "manual" || e.tipo === "etiqueta_adicionada") return e.tipo;
   if (e.tipo === "dm") return "dm";
   if (e.tipo === "resposta_story") return "resposta_story";
   if (e.aoVivo) return "comentario_live";
@@ -59,6 +61,12 @@ export function gatilhoQueCasa(fluxo: { gatilhos: GatilhoParaCasar[] }, e: Event
     if (!serve) continue;
     // Webhook e execução manual não têm texto: o gatilho do tipo certo basta.
     if (g.tipo === "webhook" || g.tipo === "manual") return { palavra: null, gatilhoId: g.id };
+    // Etiqueta adicionada: serve a etiqueta escolhida (ou qualquer uma, se o gatilho não escolheu).
+    if (g.tipo === "etiqueta_adicionada") {
+      const alvo = g.etiqueta ? normalizar(g.etiqueta) : "";
+      if (!alvo || (e.etiquetas ?? []).some((x) => normalizar(x) === alvo)) return { palavra: alvo || null, gatilhoId: g.id };
+      continue;
+    }
     // A mídia só filtra onde existe mídia (comentário, Live, Story). Uma DM não tem: o gatilho de DM com a
     // mídia preenchida (valor que sobrou de quando era outro tipo) não pode se tornar um gatilho que nunca casa.
     if (g.midia === MIDIA_PROXIMA && g.tipo !== "dm") {

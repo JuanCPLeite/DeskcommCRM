@@ -49,6 +49,7 @@ export const GATILHO_VISUAL: Record<TipoDeGatilho, { titulo: string; descricao: 
   dm: { titulo: "Mensagem direta", descricao: "Alguém manda uma DM para a conta.", Icone: EnvelopeSimple },
   webhook: { titulo: "Webhook", descricao: "Um sistema de fora (checkout, formulário, n8n) chama a URL do fluxo.", Icone: WebhooksLogo },
   manual: { titulo: "Execução manual", descricao: "Você escolhe um contato e executa o fluxo na hora.", Icone: Play },
+  etiqueta_adicionada: { titulo: "Etiqueta adicionada", descricao: "Um contato ganha uma etiqueta (pela equipe, por uma regra ou por importação).", Icone: Tag },
 };
 
 export const ROTULO_DA_ORIGEM: Record<string, string> = {
@@ -60,6 +61,7 @@ export const ROTULO_DA_ORIGEM: Record<string, string> = {
   dm: "mensagem direta",
   webhook: "webhook",
   manual: "execução manual",
+  etiqueta_adicionada: "etiqueta adicionada",
 };
 
 export const ROTULO_DO_GATILHO: Record<string, string> = {
@@ -69,4 +71,5 @@ export const ROTULO_DO_GATILHO: Record<string, string> = {
   dm: "alguém manda uma DM",
   webhook: "um sistema de fora chama a URL do fluxo",
   manual: "você executa o fluxo para um contato",
+  etiqueta_adicionada: "um contato ganha a etiqueta",
 };

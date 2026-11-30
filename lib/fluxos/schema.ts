@@ -23,14 +23,15 @@ export const ORIGENS = [
   "dm",
   "webhook",
   "manual",
+  "etiqueta_adicionada",
 ] as const;
 export type Origem = (typeof ORIGENS)[number];
 
 /** Os tipos de gatilho da fatia A (Instagram), cada um casando um grupo de origens. */
-export const TIPOS_DE_GATILHO = ["comentario", "dm", "resposta_story", "live", "webhook", "manual"] as const;
+export const TIPOS_DE_GATILHO = ["comentario", "dm", "resposta_story", "live", "webhook", "manual", "etiqueta_adicionada"] as const;
 
 /** Os gatilhos que NÃO nascem de uma mensagem: não têm texto a casar, e valem para UM fluxo (a URL ou o botão é dele). */
-export const GATILHOS_SEM_TEXTO: readonly TipoDeGatilho[] = ["webhook", "manual"];
+export const GATILHOS_SEM_TEXTO: readonly TipoDeGatilho[] = ["webhook", "manual", "etiqueta_adicionada"];
 export type TipoDeGatilho = (typeof TIPOS_DE_GATILHO)[number];
 
 /**
@@ -74,6 +75,8 @@ export const gatilhoSchema = z
     resposta_publica: z.array(z.string().trim().min(1).max(300)).max(10).default([]),
     /** Só no gatilho Webhook: como o corpo da chamada vira telefone, nome, e-mail, campos e etiquetas. Vazio = o padrão. */
     mapeamento: z.array(regraDeMapeamentoSchema).max(30).default([]),
+    /** Só no gatilho "Etiqueta adicionada": qual etiqueta (sem acento e sem diferença de maiúscula). Vazio = qualquer etiqueta. */
+    etiqueta: z.string().trim().max(40).nullish(),
   });
 
 export const condicaoSchema = z.strictObject({
