@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useT } from "@/hooks/i18n/useT";
 import { VARIAVEIS_DISPONIVEIS } from "@/lib/fluxos/variaveis";
 import { dividirIgual } from "@/lib/fluxos/ui/editar";
-import { ORIGENS, TIPOS_DE_GATILHO, type Acao, type Botao, type Condicao, type ConteudoDeMensagem, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
+import { GATILHOS_SEM_TEXTO, ORIGENS, TIPOS_DE_GATILHO, type Acao, type Botao, type Condicao, type ConteudoDeMensagem, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
 import type { ContaDoFluxo } from "@/hooks/fluxos/useFluxos";
 import { Plus, Trash, X } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,7 @@ import { PreviewDeCelular } from "./PreviewDeCelular";
 import { SeletorDeCampo, SeletorDeEtiqueta } from "./SeletorDeExistentes";
 import { SeletorDeMidia } from "./SeletorDeMidia";
 import { SeletorDeConta, SeletorDeTipoDeGatilho } from "./SeletorDeGatilho";
+import { PainelDoWebhook } from "./PainelDoWebhook";
 import { ROTULO_DA_ORIGEM, ROTULO_DO_GATILHO, VISUAL } from "./visual";
 
 const selectClasse = "h-9 rounded-md border border-border bg-surface px-2 text-sm font-medium text-accent";
@@ -121,9 +122,10 @@ function RespostaPublica({ g, onChange }: { g: Gatilho; onChange(m: (g: Gatilho)
   );
 }
 
-function PainelDoGatilho({ g, contas, onChange }: { g: Gatilho; contas: ContaDoFluxo[]; onChange(m: (g: Gatilho) => Gatilho): void }) {
+function PainelDoGatilho({ g, contas, fluxoId, onChange }: { g: Gatilho; contas: ContaDoFluxo[]; fluxoId: string; onChange(m: (g: Gatilho) => Gatilho): void }) {
   const t = useT();
   const [novaPalavra, setNovaPalavra] = useState("");
+  const comTexto = !GATILHOS_SEM_TEXTO.includes(g.tipo);
   const adicionar = () => {
     const p = novaPalavra.trim();
     if (!p || g.palavras.includes(p) || g.palavras.length >= 30) return;
@@ -133,6 +135,7 @@ function PainelDoGatilho({ g, contas, onChange }: { g: Gatilho; contas: ContaDoF
   return (
     <div className="space-y-4">
       <SeletorDeTipoDeGatilho g={g} canalDaConta={contas.find((c) => c.ig_id === g.conta)?.canal ?? null} onChange={onChange} />
+      {comTexto && (
       <Frase>
         <span>{t("com")}</span>
         <select className={selectClasse} value={g.modo} aria-label={t("Como casar o texto")} onChange={(e) => onChange((x) => ({ ...x, modo: e.target.value as Gatilho["modo"] }))}>
@@ -141,7 +144,8 @@ function PainelDoGatilho({ g, contas, onChange }: { g: Gatilho; contas: ContaDoF
           <option value="qualquer">{t("qualquer texto")}</option>
         </select>
       </Frase>
-      {g.modo !== "qualquer" && (
+      )}
+      {comTexto && g.modo !== "qualquer" && (
         <div className="space-y-2">
           <div className="flex flex-wrap gap-1.5">
             {g.palavras.map((p) => (
@@ -176,6 +180,7 @@ function PainelDoGatilho({ g, contas, onChange }: { g: Gatilho; contas: ContaDoF
         </div>
       )}
       <SeletorDeConta g={g} contas={contas} onChange={onChange} />
+      {g.tipo === "webhook" && <PainelDoWebhook fluxoId={fluxoId} g={g} onChange={onChange} />}
       {(g.tipo === "comentario" || g.tipo === "live") && <RespostaPublica g={g} onChange={onChange} />}
       {(g.tipo === "comentario" || g.tipo === "live") && <SeletorDeMidia g={g} contas={contas} onChange={onChange} />}
       {g.tipo === "resposta_story" && (
@@ -764,9 +769,11 @@ export interface PropsDoPainel {
   podeRemover: boolean;
   /** As contas do Instagram conectadas, para o gatilho escolher. */
   contas: ContaDoFluxo[];
+  /** O fluxo aberto: o gatilho Webhook mostra a URL e as entregas DELE. */
+  fluxoId: string;
 }
 
-export function PainelDoNo({ alvo, onNo, onGatilho, onAdicionarGatilho, onRemoverGatilho, onRemover, onFechar, podeRemover, contas }: PropsDoPainel) {
+export function PainelDoNo({ alvo, onNo, onGatilho, onAdicionarGatilho, onRemoverGatilho, onRemover, onFechar, podeRemover, contas, fluxoId }: PropsDoPainel) {
   const t = useT();
   const [confirmando, setConfirmando] = useState(false);
   const id = alvo.tipo === "gatilho" ? alvo.gatilhos[0]!.id : alvo.n.id;
@@ -798,7 +805,7 @@ export function PainelDoNo({ alvo, onNo, onGatilho, onAdicionarGatilho, onRemove
                     </Button>
                   )}
                 </div>
-                <PainelDoGatilho g={g} contas={contas} onChange={(m) => onGatilho(g.id, m)} />
+                <PainelDoGatilho g={g} contas={contas} fluxoId={fluxoId} onChange={(m) => onGatilho(g.id, m)} />
               </div>
             ))}
             <Button type="button" variant="outline" size="sm" onClick={onAdicionarGatilho}>

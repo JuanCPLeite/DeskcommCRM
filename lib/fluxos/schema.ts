@@ -21,11 +21,16 @@ export const ORIGENS = [
   "comentario_anuncio",
   "resposta_story",
   "dm",
+  "webhook",
+  "manual",
 ] as const;
 export type Origem = (typeof ORIGENS)[number];
 
 /** Os tipos de gatilho da fatia A (Instagram), cada um casando um grupo de origens. */
-export const TIPOS_DE_GATILHO = ["comentario", "dm", "resposta_story", "live"] as const;
+export const TIPOS_DE_GATILHO = ["comentario", "dm", "resposta_story", "live", "webhook", "manual"] as const;
+
+/** Os gatilhos que NÃO nascem de uma mensagem: não têm texto a casar, e valem para UM fluxo (a URL ou o botão é dele). */
+export const GATILHOS_SEM_TEXTO: readonly TipoDeGatilho[] = ["webhook", "manual"];
 export type TipoDeGatilho = (typeof TIPOS_DE_GATILHO)[number];
 
 /**
@@ -37,6 +42,13 @@ const idCurto = z
   .regex(/^[a-z0-9_-]{1,40}$/i, "use só letras, números, - e _ (até 40)");
 
 const palavra = z.string().trim().min(1).max(60);
+
+const regraDeMapeamentoSchema = z.strictObject({
+  destino: z.string().trim().min(1).max(80),
+  caminhos: z.array(z.string().trim().min(1).max(200)).min(1).max(10),
+  transformar: z.enum(["texto", "minusculas", "so_digitos", "lista"]).optional(),
+  padrao: z.string().max(200).optional(),
+});
 
 export const gatilhoSchema = z
   .strictObject({
@@ -60,6 +72,8 @@ export const gatilhoSchema = z
      * É opção do gatilho, não um passo: acontece uma vez, na hora em que o comentário casa, antes do primeiro passo.
      */
     resposta_publica: z.array(z.string().trim().min(1).max(300)).max(10).default([]),
+    /** Só no gatilho Webhook: como o corpo da chamada vira telefone, nome, e-mail, campos e etiquetas. Vazio = o padrão. */
+    mapeamento: z.array(regraDeMapeamentoSchema).max(30).default([]),
   });
 
 export const condicaoSchema = z.strictObject({

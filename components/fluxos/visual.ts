@@ -7,7 +7,7 @@ import type { ComponentType } from "react";
 
 import type { TipoDeNo } from "@/lib/fluxos/schema";
 import type { TipoDeGatilho } from "@/lib/fluxos/schema";
-import { ArrowBendUpLeft, ChatsCircle, Clock, ChatCircle, EnvelopeSimple, Funnel, GitBranch, InstagramLogo, Lightning, PencilSimple, Robot, Tag, VideoCamera, WebhooksLogo } from "@/lib/ui/icons";
+import { ArrowBendUpLeft, ChatsCircle, Clock, ChatCircle, EnvelopeSimple, Funnel, GitBranch, InstagramLogo, Lightning, PencilSimple, Robot, Tag, Play, VideoCamera, WebhooksLogo } from "@/lib/ui/icons";
 
 export type TipoVisual = "gatilho" | TipoDeNo;
 
@@ -47,6 +47,8 @@ export const GATILHO_VISUAL: Record<TipoDeGatilho, { titulo: string; descricao: 
   live: { titulo: "Comentário na Live", descricao: "Alguém comenta durante a sua transmissão ao vivo.", Icone: VideoCamera },
   resposta_story: { titulo: "Resposta a Story", descricao: "Alguém responde ao seu Story.", Icone: ArrowBendUpLeft },
   dm: { titulo: "Mensagem direta", descricao: "Alguém manda uma DM para a conta.", Icone: EnvelopeSimple },
+  webhook: { titulo: "Webhook", descricao: "Um sistema de fora (checkout, formulário, n8n) chama a URL do fluxo.", Icone: WebhooksLogo },
+  manual: { titulo: "Execução manual", descricao: "Você escolhe um contato e executa o fluxo na hora.", Icone: Play },
 };
 
 export const ROTULO_DA_ORIGEM: Record<string, string> = {
@@ -56,6 +58,8 @@ export const ROTULO_DA_ORIGEM: Record<string, string> = {
   comentario_anuncio: "comentário em anúncio",
   resposta_story: "resposta a Story",
   dm: "mensagem direta",
+  webhook: "webhook",
+  manual: "execução manual",
 };
 
 export const ROTULO_DO_GATILHO: Record<string, string> = {
@@ -63,4 +67,6 @@ export const ROTULO_DO_GATILHO: Record<string, string> = {
   live: "alguém comenta na sua Live",
   resposta_story: "alguém responde ao seu Story",
   dm: "alguém manda uma DM",
+  webhook: "um sistema de fora chama a URL do fluxo",
+  manual: "você executa o fluxo para um contato",
 };

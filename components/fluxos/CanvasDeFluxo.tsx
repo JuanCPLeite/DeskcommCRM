@@ -458,6 +458,7 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
                 onFechar={() => setSelecionado(null)}
                 podeRemover={!gatilhoAberto || f.gatilhos.length > 1}
                 contas={contasDaOrg}
+                fluxoId={id}
               />
             </div>
           ) : null}

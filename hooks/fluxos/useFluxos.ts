@@ -243,3 +243,39 @@ export function useMidiasDaConta(igId: string | null) {
     staleTime: 60_000,
   });
 }
+
+export interface EntregaDoWebhook {
+  id: string;
+  estado: "executada" | "ouvida" | "duplicada" | "recusada";
+  motivo: string | null;
+  tamanho_bytes: number;
+  corpo: unknown;
+  mapeamento: { valores: Record<string, unknown>; resolvidos: { destino: string; caminho: string; bruto: string }[]; recusados: { destino: string; caminho: string; motivo: string }[]; faltando: string[] } | null;
+  contact_id: string | null;
+  execucao_id: string | null;
+  created_at: string;
+}
+
+export interface WebhookDoFluxo {
+  url: string | null;
+  ouvindo: boolean;
+  ouvindo_ate: string | null;
+  entregas: EntregaDoWebhook[];
+}
+
+/** A URL do gatilho Webhook, se está ouvindo e as últimas entregas; enquanto ouve, a lista se atualiza sozinha. */
+export function useWebhookDoFluxo(id: string) {
+  return useQuery({
+    queryKey: ["fluxo", id, "webhook"],
+    queryFn: async () => (await apiClient.get<{ data: WebhookDoFluxo }>(`/api/v1/fluxos/${id}/webhook`)).data,
+    refetchInterval: (q) => (q.state.data?.ouvindo ? 3000 : false),
+  });
+}
+
+export function useAcaoDoWebhook(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (acao: "gerar" | "ouvir" | "parar") => (await apiClient.post<{ data: { url?: string; segredo?: string; ouvindo?: boolean } }>(`/api/v1/fluxos/${id}/webhook`, { acao })).data,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["fluxo", id, "webhook"] }),
+  });
+}

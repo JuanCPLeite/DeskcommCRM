@@ -38,7 +38,11 @@ export interface EventoDeEntrada {
   contaId: string;
   participanteId: string;
   /** `postback` é o clique num botão; nunca inicia fluxo, só retoma. */
-  tipo: "comentario" | "dm" | "resposta_story" | "postback";
+  tipo: "comentario" | "dm" | "resposta_story" | "postback" | "webhook" | "manual";
+  /** Só nos gatilhos sem texto (webhook, manual): o fluxo que a URL ou o botão chamou. Vazio = qualquer. */
+  fluxoId?: string | null;
+  /** Variáveis que o fluxo enxerga como {{chave.campo}} (o webhook entrega o corpo mapeado em `webhook`). */
+  vars?: Record<string, unknown>;
   texto: string | null;
   midiaId: string | null;
   produto: string | null;
@@ -121,7 +125,7 @@ function extrasParaJson(x: Extras): Record<string, unknown> {
 
 export function eventoDoFluxo(e: EventoDeEntrada): EventoDoFluxo {
   return {
-    tipo: e.tipo === "comentario" ? "comentario" : e.tipo === "resposta_story" ? "resposta_story" : "dm",
+    tipo: e.tipo === "comentario" ? "comentario" : e.tipo === "resposta_story" ? "resposta_story" : e.tipo === "webhook" ? "webhook" : e.tipo === "manual" ? "manual" : "dm",
     texto: e.texto ?? "",
     midiaId: e.midiaId,
     produto: e.produto,
@@ -264,7 +268,8 @@ export async function dispararFluxos(deps: DepsDoDisparo, e: EventoDeEntrada): P
   }
 
   const evento = eventoDoFluxo(e);
-  const ativos = deps.listarAtivos ? await deps.listarAtivos(e.contaId) : await listarAtivosDaConta(deps.db, org, e.contaId);
+  const todos = deps.listarAtivos ? await deps.listarAtivos(e.contaId) : await listarAtivosDaConta(deps.db, org, e.contaId);
+  const ativos = e.fluxoId ? todos.filter((a) => a.id === e.fluxoId) : todos;
   // "A próxima publicação" precisa saber QUANDO a publicação deste comentário foi ao ar; sem gatilho assim, nem pergunta.
   const esperaProxima = e.tipo === "comentario" && e.midiaId && ativos.some((a) => a.fluxo.gatilhos.some((g) => g.midia === MIDIA_PROXIMA));
   if (esperaProxima && deps.midiaPublicadaEm) {
@@ -298,6 +303,7 @@ export async function dispararFluxos(deps: DepsDoDisparo, e: EventoDeEntrada): P
     usuario: c.usuario,
     hora: deps.hora(),
     texto: e.texto ?? "",
+    vars: e.vars ?? {},
   };
   const extras: Extras = {
     participanteId: e.participanteId,

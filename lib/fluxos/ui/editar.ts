@@ -173,7 +173,7 @@ export function adicionarGatilho(f: Fluxo): Fluxo {
   const id = proximoId(f, "g");
   return {
     ...f,
-    gatilhos: [...f.gatilhos, { id, tipo: "dm", palavras: [], modo: "qualquer", resposta_publica: [] }],
+    gatilhos: [...f.gatilhos, { id, tipo: "dm", palavras: [], modo: "qualquer", resposta_publica: [], mapeamento: [] }],
   };
 }
 

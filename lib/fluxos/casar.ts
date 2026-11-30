@@ -9,7 +9,7 @@ type GatilhoParaCasar = Pick<Gatilho, "id" | "tipo" | "palavras" | "modo"> & Par
 
 export interface EventoDoFluxo {
   /** `comentario`: comentário em post, Reel, anúncio ou Live. `dm`: mensagem direta. `resposta_story`: DM que responde a um Story. */
-  tipo: "comentario" | "dm" | "resposta_story";
+  tipo: "comentario" | "dm" | "resposta_story" | "webhook" | "manual";
   texto: string;
   /** O post, Reel, Story ou Live de origem. */
   midiaId: string | null;
@@ -40,6 +40,7 @@ function contemPalavra(texto: string, palavra: string): boolean {
 }
 
 export function origemDoEvento(e: EventoDoFluxo): Origem {
+  if (e.tipo === "webhook" || e.tipo === "manual") return e.tipo;
   if (e.tipo === "dm") return "dm";
   if (e.tipo === "resposta_story") return "resposta_story";
   if (e.aoVivo) return "comentario_live";
@@ -56,6 +57,8 @@ export function gatilhoQueCasa(fluxo: { gatilhos: GatilhoParaCasar[] }, e: Event
     // O gatilho de comentário também serve ao comentário em Live, a menos que haja um `live` próprio.
     const serve = g.tipo === tipoDoEvento || (g.tipo === "comentario" && tipoDoEvento === "live");
     if (!serve) continue;
+    // Webhook e execução manual não têm texto: o gatilho do tipo certo basta.
+    if (g.tipo === "webhook" || g.tipo === "manual") return { palavra: null, gatilhoId: g.id };
     // A mídia só filtra onde existe mídia (comentário, Live, Story). Uma DM não tem: o gatilho de DM com a
     // mídia preenchida (valor que sobrou de quando era outro tipo) não pode se tornar um gatilho que nunca casa.
     if (g.midia === MIDIA_PROXIMA && g.tipo !== "dm") {

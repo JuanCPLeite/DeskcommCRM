@@ -24,6 +24,9 @@ export const CANAIS_DO_GATILHO: Record<TipoDeGatilho, readonly Canal[]> = {
   live: ["instagram", "facebook"],
   resposta_story: ["instagram"],
   dm: ["instagram", "facebook", "whatsapp"],
+  // Sem conversa de origem: o fluxo fala com o contato pelo WhatsApp (o único canal que não depende de a pessoa ter escrito antes).
+  webhook: ["whatsapp"],
+  manual: ["whatsapp"],
 };
 
 /** Em quais canais cada tipo de passo funciona. O que não está aqui funciona em todos. */
