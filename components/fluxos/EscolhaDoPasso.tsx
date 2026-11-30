@@ -5,6 +5,7 @@
  * Ações, com a cor e o ícone que o passo terá no canvas.
  */
 import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useT } from "@/hooks/i18n/useT";
@@ -75,6 +76,8 @@ export function EscolhaDoPasso({ children, onEscolher, titulo, onEscolherGatilho
   const [aberto, setAberto] = useState(false);
   return (
     <Popover open={aberto} onOpenChange={setAberto}>
+      {/* O canvas engole o clique-fora do Radix; esta cortina transparente fecha a lista sem ouvir o documento (um listener em captura congelou a tela). */}
+      {aberto && typeof document !== "undefined" && createPortal(<div data-testid="cortina-da-escolha" aria-hidden className="fixed inset-0 z-40" onClick={() => setAberto(false)} onContextMenu={(e) => { e.preventDefault(); setAberto(false); }} />, document.body)}
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent align="start" className="nodrag nowheel max-h-[70vh] w-72 overflow-y-auto p-2">
         <ListaDePassos
