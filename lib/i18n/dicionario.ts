@@ -23605,6 +23605,12 @@ export const DICIONARIO: Traducoes = {
   "Nenhum campo personalizado existe ainda.": { es: "Todavía no existe ningún campo personalizado." },
   "Escolher o número…": { es: "Elegir el número…" },
   "Não foi possível executar.": { es: "No fue posible ejecutar." },
+  "avisar a equipe": { es: "avisar al equipo" },
+  "Avisar a equipe (Central de avisos)": { es: "Avisar al equipo (Centro de avisos)" },
+  "Título do aviso": { es: "Título del aviso" },
+  "Mensagem (opcional). Use {{nome}} para personalizar.": { es: "Mensaje (opcional). Usa {{nome}} para personalizar." },
+  "Mensagem do aviso": { es: "Mensaje del aviso" },
+  "O aviso aparece na Central de avisos da equipe, com um atalho para o contato. Nada é enviado para fora.": { es: "El aviso aparece en el Centro de avisos del equipo, con un acceso directo al contacto. No se envía nada hacia afuera." },
 };
 
 /**

@@ -55,6 +55,8 @@ export interface PortasDoFluxo {
   /** Começa outro fluxo para o mesmo contato. `profundidade` é quantos fluxos já se encadearam até aqui. */
   iniciarFluxo?(fluxoId: string, profundidade: number): Promise<void>;
   /** Leva o negócio do contato para a etapa (cria, move ou fecha). Devolve o que fez, para o histórico. */
+  /** Avisa a equipe na Central de avisos. */
+  notificar?(titulo: string, mensagem: string): Promise<string>;
   /** Passa o contato para o atendente (carteira e conversas). */
   atendente?(userId: string): Promise<string>;
   negocio?(pipelineId: string, stageId: string, motivoDaPerda?: string): Promise<string>;
@@ -136,6 +138,9 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
         } else if (a.tipo === "definir_campo") {
           if (!portas.definirCampo) throw new Error("este canal não sabe definir campo");
           await portas.definirCampo(a.campo, preencher(a.valor, ctx));
+        } else if (a.tipo === "notificar") {
+          if (!portas.notificar) throw new Error("este canal não sabe avisar a equipe");
+          await portas.notificar(preencher(a.titulo, ctx), preencher(a.mensagem, ctx));
         } else if (a.tipo === "atendente") {
           if (!portas.atendente) throw new Error("este canal não sabe passar o contato a um atendente");
           await portas.atendente(a.user_id);

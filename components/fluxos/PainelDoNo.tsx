@@ -654,6 +654,7 @@ const TIPOS_DE_ACAO: { id: Acao["tipo"]; rotulo: string }[] = [
   { id: "iniciar_fluxo", rotulo: "Iniciar outro fluxo" },
   { id: "negocio", rotulo: "Negócio: mover, ganhar ou perder" },
   { id: "atendente", rotulo: "Passar para um atendente" },
+  { id: "notificar", rotulo: "Avisar a equipe (Central de avisos)" },
 ];
 
 const SEM_ESCOLHA = "00000000-0000-4000-8000-000000000000";
@@ -671,6 +672,8 @@ function acaoNova(tipo: Acao["tipo"]): Acao {
       return { tipo, nome: "minha_variavel", valor: "" };
     case "iniciar_fluxo":
       return { tipo, fluxo_id: "00000000-0000-4000-8000-000000000000" };
+    case "notificar":
+      return { tipo, titulo: "Aviso do fluxo", mensagem: "" };
     case "atendente":
       return { tipo, user_id: SEM_ESCOLHA };
     case "negocio":
@@ -788,6 +791,13 @@ function PainelDasAcoes({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "acoes"
           </div>
           {(a.tipo === "adicionar_etiqueta" || a.tipo === "remover_etiqueta") && <SeletorDeEtiqueta valor={a.etiqueta} remover={a.tipo === "remover_etiqueta"} onChange={(v) => trocar(i, { ...a, etiqueta: v })} />}
           {(a.tipo === "definir_campo" || a.tipo === "limpar_campo") && <SeletorDeCampo valor={a.campo} limpar={a.tipo === "limpar_campo"} onChange={(v) => trocar(i, { ...a, campo: v })} />}
+          {a.tipo === "notificar" && (
+            <div className="space-y-2">
+              <Input value={a.titulo} maxLength={80} placeholder={t("Título do aviso")} aria-label={t("Título do aviso")} onChange={(e) => trocar(i, { ...a, titulo: e.target.value })} />
+              <Textarea value={a.mensagem} maxLength={400} rows={3} placeholder={t("Mensagem (opcional). Use {{nome}} para personalizar.")} aria-label={t("Mensagem do aviso")} onChange={(e) => trocar(i, { ...a, mensagem: e.target.value })} />
+              <p className="text-xs text-muted-foreground">{t("O aviso aparece na Central de avisos da equipe, com um atalho para o contato. Nada é enviado para fora.")}</p>
+            </div>
+          )}
           {a.tipo === "atendente" && <SeletorDeAtendente valor={a.user_id} onChange={(v) => trocar(i, { ...a, user_id: v })} />}
           {a.tipo === "negocio" && <SeletorDeEtapaDoNegocio a={a} onChange={(x) => trocar(i, x)} />}
           {a.tipo === "iniciar_fluxo" && <SeletorDeOutroFluxo valor={a.fluxo_id} onChange={(v) => trocar(i, { ...a, fluxo_id: v })} />}
