@@ -655,6 +655,7 @@ const TIPOS_DE_ACAO: { id: Acao["tipo"]; rotulo: string }[] = [
   { id: "negocio", rotulo: "Negócio: mover, ganhar ou perder" },
   { id: "atendente", rotulo: "Passar para um atendente" },
   { id: "notificar", rotulo: "Avisar a equipe (Central de avisos)" },
+  { id: "comentario_negocio", rotulo: "Comentar no negócio" },
 ];
 
 const SEM_ESCOLHA = "00000000-0000-4000-8000-000000000000";
@@ -672,6 +673,8 @@ function acaoNova(tipo: Acao["tipo"]): Acao {
       return { tipo, nome: "minha_variavel", valor: "" };
     case "iniciar_fluxo":
       return { tipo, fluxo_id: "00000000-0000-4000-8000-000000000000" };
+    case "comentario_negocio":
+      return { tipo, texto: "Comentário do fluxo" };
     case "notificar":
       return { tipo, titulo: "Aviso do fluxo", mensagem: "" };
     case "atendente":
@@ -791,6 +794,12 @@ function PainelDasAcoes({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "acoes"
           </div>
           {(a.tipo === "adicionar_etiqueta" || a.tipo === "remover_etiqueta") && <SeletorDeEtiqueta valor={a.etiqueta} remover={a.tipo === "remover_etiqueta"} onChange={(v) => trocar(i, { ...a, etiqueta: v })} />}
           {(a.tipo === "definir_campo" || a.tipo === "limpar_campo") && <SeletorDeCampo valor={a.campo} limpar={a.tipo === "limpar_campo"} onChange={(v) => trocar(i, { ...a, campo: v })} />}
+          {a.tipo === "comentario_negocio" && (
+            <div className="space-y-1">
+              <Textarea value={a.texto} maxLength={500} rows={3} aria-label={t("Texto do comentário")} placeholder={t("O que registrar no negócio. Use {{nome}} para personalizar.")} onChange={(e) => trocar(i, { ...a, texto: e.target.value })} />
+              <p className="text-xs text-muted-foreground">{t("Vira uma nota na linha do tempo do negócio aberto do contato. Se ele não tiver negócio aberto, o passo falha.")}</p>
+            </div>
+          )}
           {a.tipo === "notificar" && (
             <div className="space-y-2">
               <Input value={a.titulo} maxLength={80} placeholder={t("Título do aviso")} aria-label={t("Título do aviso")} onChange={(e) => trocar(i, { ...a, titulo: e.target.value })} />

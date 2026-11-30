@@ -23611,6 +23611,11 @@ export const DICIONARIO: Traducoes = {
   "Mensagem (opcional). Use {{nome}} para personalizar.": { es: "Mensaje (opcional). Usa {{nome}} para personalizar." },
   "Mensagem do aviso": { es: "Mensaje del aviso" },
   "O aviso aparece na Central de avisos da equipe, com um atalho para o contato. Nada é enviado para fora.": { es: "El aviso aparece en el Centro de avisos del equipo, con un acceso directo al contacto. No se envía nada hacia afuera." },
+  "comentar no negócio": { es: "comentar en el negocio" },
+  "Comentar no negócio": { es: "Comentar en el negocio" },
+  "Texto do comentário": { es: "Texto del comentario" },
+  "O que registrar no negócio. Use {{nome}} para personalizar.": { es: "Qué registrar en el negocio. Usa {{nome}} para personalizar." },
+  "Vira uma nota na linha do tempo do negócio aberto do contato. Se ele não tiver negócio aberto, o passo falha.": { es: "Se convierte en una nota en la línea de tiempo del negocio abierto del contacto. Si no tiene un negocio abierto, el paso falla." },
 };
 
 /**

@@ -144,6 +144,8 @@ export const acaoSchema = z.discriminatedUnion("tipo", [
   /** Começa OUTRO fluxo para o mesmo contato (pelo gatilho "Execução manual" dele). Ao terminar aqui, este segue. */
   z.strictObject({ tipo: z.literal("iniciar_fluxo"), fluxo_id: z.string().uuid() }),
   /** Leva o negócio do contato para uma etapa do funil (criando-o se não há). Etapa de ganho ou perda fecha o negócio; a de perda pede o motivo. */
+  /** Deixa uma nota na linha do tempo do negócio aberto do contato. */
+  z.strictObject({ tipo: z.literal("comentario_negocio"), texto: z.string().trim().min(1).max(500) }),
   /** Avisa a equipe na Central de avisos (só o texto; quem recebe é a equipe da organização). */
   z.strictObject({ tipo: z.literal("notificar"), titulo: z.string().trim().min(1).max(80), mensagem: z.string().trim().max(400).default("") }),
   /** Passa o contato (carteira e conversas abertas com outra pessoa) para um atendente da equipe. */
