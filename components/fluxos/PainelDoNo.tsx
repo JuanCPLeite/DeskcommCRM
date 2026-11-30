@@ -13,6 +13,7 @@ import { useT } from "@/hooks/i18n/useT";
 import { VARIAVEIS_DISPONIVEIS } from "@/lib/fluxos/variaveis";
 import { dividirIgual } from "@/lib/fluxos/ui/editar";
 import { GATILHOS_SEM_TEXTO, ORIGENS, TIPOS_DE_GATILHO, type Acao, type Botao, type Condicao, type ConteudoDeMensagem, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
+import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useFluxos, useFunisDoFluxo, type ContaDoFluxo } from "@/hooks/fluxos/useFluxos";
 import { Plus, Trash, X } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
@@ -651,6 +652,7 @@ const TIPOS_DE_ACAO: { id: Acao["tipo"]; rotulo: string }[] = [
   { id: "definir_variavel", rotulo: "Definir variável do fluxo" },
   { id: "iniciar_fluxo", rotulo: "Iniciar outro fluxo" },
   { id: "negocio", rotulo: "Negócio: mover, ganhar ou perder" },
+  { id: "atendente", rotulo: "Passar para um atendente" },
 ];
 
 const SEM_ESCOLHA = "00000000-0000-4000-8000-000000000000";
@@ -668,9 +670,30 @@ function acaoNova(tipo: Acao["tipo"]): Acao {
       return { tipo, nome: "minha_variavel", valor: "" };
     case "iniciar_fluxo":
       return { tipo, fluxo_id: "00000000-0000-4000-8000-000000000000" };
+    case "atendente":
+      return { tipo, user_id: SEM_ESCOLHA };
     case "negocio":
       return { tipo, pipeline_id: SEM_ESCOLHA, stage_id: SEM_ESCOLHA };
   }
+}
+
+/** A pessoa da equipe que recebe o contato (só quem atende: o visualizador não aparece). */
+function SeletorDeAtendente({ valor, onChange }: { valor: string; onChange(v: string): void }) {
+  const t = useT();
+  const { data, isLoading } = useAssignableMembers(true);
+  return (
+    <div className="space-y-1">
+      <select className={cn(selectClasse, "w-full")} value={(data ?? []).some((m) => m.user_id === valor) ? valor : SEM_ESCOLHA} aria-label={t("Atendente")} onChange={(e) => onChange(e.target.value)}>
+        <option value={SEM_ESCOLHA}>{isLoading ? t("Carregando…") : t("Escolher a pessoa…")}</option>
+        {(data ?? []).map((m) => (
+          <option key={m.user_id} value={m.user_id}>
+            {m.full_name ?? m.user_id.slice(0, 8)}
+          </option>
+        ))}
+      </select>
+      <p className="text-xs text-muted-foreground">{t("A carteira do contato e as conversas abertas dele que estão com outra pessoa passam para ela. Conversa sem dono fica onde está.")}</p>
+    </div>
+  );
 }
 
 /** O funil e a etapa para onde o negócio do contato vai. Etapa de ganho ou perda fecha o negócio, e a de perda pede o motivo. */
@@ -764,6 +787,7 @@ function PainelDasAcoes({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "acoes"
           </div>
           {(a.tipo === "adicionar_etiqueta" || a.tipo === "remover_etiqueta") && <SeletorDeEtiqueta valor={a.etiqueta} remover={a.tipo === "remover_etiqueta"} onChange={(v) => trocar(i, { ...a, etiqueta: v })} />}
           {(a.tipo === "definir_campo" || a.tipo === "limpar_campo") && <SeletorDeCampo valor={a.campo} limpar={a.tipo === "limpar_campo"} onChange={(v) => trocar(i, { ...a, campo: v })} />}
+          {a.tipo === "atendente" && <SeletorDeAtendente valor={a.user_id} onChange={(v) => trocar(i, { ...a, user_id: v })} />}
           {a.tipo === "negocio" && <SeletorDeEtapaDoNegocio a={a} onChange={(x) => trocar(i, x)} />}
           {a.tipo === "iniciar_fluxo" && <SeletorDeOutroFluxo valor={a.fluxo_id} onChange={(v) => trocar(i, { ...a, fluxo_id: v })} />}
           {a.tipo === "definir_variavel" && <Input value={a.nome} maxLength={60} aria-label={t("Nome da variável")} onChange={(e) => trocar(i, { ...a, nome: e.target.value })} />}

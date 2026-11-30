@@ -128,7 +128,7 @@ function Resumo({ no, contas, gatilhos }: { no: Gatilho | NoDoFluxo; contas: Rec
         <ul className="space-y-0.5 text-xs">
           {n.lista.slice(0, 6).map((a, i) => (
             <li key={i} className="truncate">
-              {a.tipo === "adicionar_etiqueta" ? `+ ${t("etiqueta")} ${a.etiqueta}` : a.tipo === "remover_etiqueta" ? `− ${t("etiqueta")} ${a.etiqueta}` : a.tipo === "definir_campo" ? `${a.campo} = ${a.valor || "—"}` : a.tipo === "limpar_campo" ? `${t("limpar")} ${a.campo}` : a.tipo === "iniciar_fluxo" ? t("iniciar outro fluxo") : a.tipo === "negocio" ? t("mexer no negócio") : `var.${a.nome} = ${a.valor || "—"}`}
+              {a.tipo === "adicionar_etiqueta" ? `+ ${t("etiqueta")} ${a.etiqueta}` : a.tipo === "remover_etiqueta" ? `− ${t("etiqueta")} ${a.etiqueta}` : a.tipo === "definir_campo" ? `${a.campo} = ${a.valor || "—"}` : a.tipo === "limpar_campo" ? `${t("limpar")} ${a.campo}` : a.tipo === "iniciar_fluxo" ? t("iniciar outro fluxo") : a.tipo === "negocio" ? t("mexer no negócio") : a.tipo === "atendente" ? t("passar a um atendente") : `var.${a.nome} = ${a.valor || "—"}`}
             </li>
           ))}
           {n.lista.length > 6 && <li className="text-muted-foreground">+{n.lista.length - 6}</li>}

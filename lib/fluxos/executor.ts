@@ -55,6 +55,8 @@ export interface PortasDoFluxo {
   /** Começa outro fluxo para o mesmo contato. `profundidade` é quantos fluxos já se encadearam até aqui. */
   iniciarFluxo?(fluxoId: string, profundidade: number): Promise<void>;
   /** Leva o negócio do contato para a etapa (cria, move ou fecha). Devolve o que fez, para o histórico. */
+  /** Passa o contato para o atendente (carteira e conversas). */
+  atendente?(userId: string): Promise<string>;
   negocio?(pipelineId: string, stageId: string, motivoDaPerda?: string): Promise<string>;
   /** Apaga o campo personalizado do contato do fluxo. */
   limparCampo?(campo: string): Promise<void>;
@@ -134,6 +136,9 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
         } else if (a.tipo === "definir_campo") {
           if (!portas.definirCampo) throw new Error("este canal não sabe definir campo");
           await portas.definirCampo(a.campo, preencher(a.valor, ctx));
+        } else if (a.tipo === "atendente") {
+          if (!portas.atendente) throw new Error("este canal não sabe passar o contato a um atendente");
+          await portas.atendente(a.user_id);
         } else if (a.tipo === "negocio") {
           if (!portas.negocio) throw new Error("este canal não sabe mexer no negócio");
           await portas.negocio(a.pipeline_id, a.stage_id, a.motivo_perda);
