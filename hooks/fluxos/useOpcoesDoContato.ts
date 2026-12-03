@@ -26,10 +26,11 @@ export function useEtiquetasExistentes() {
 
 export function useCamposExistentes() {
   return useQuery({
-    queryKey: ["fluxos", "campos-do-contato"],
+    // Sob o prefixo `["contact-fields"]`: a tela de Campos (e o "Criar" daqui) invalidam esse prefixo e esta lista acompanha.
+    queryKey: ["contact-fields", "fluxos"],
     staleTime: 30_000,
     queryFn: async () => {
-      const r = await apiClient.get<{ data: { definicoes: { key: string; label?: string }[] } }>("/api/v1/contacts/campos-de-contato");
+      const r = await apiClient.get<{ data: { definicoes: { key: string; label?: string }[] } }>("/api/v1/contact-fields");
       return (r.data?.definicoes ?? []).map((d): CampoDoContato => ({ key: d.key, label: d.label?.trim() || d.key }));
     },
   });

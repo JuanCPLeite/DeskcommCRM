@@ -23658,6 +23658,17 @@ export const DICIONARIO: Traducoes = {
   "Várias opções": { es: "Varias opciones" },
   "Lista com busca": { es: "Lista con búsqueda" },
   "Os campos personalizados do contato: criar, ajustar o tipo e o formato, ou excluir.": { es: "Los campos personalizados del contacto: crear, ajustar el tipo y el formato, o eliminar." },
+  "Do sistema": { es: "Del sistema" },
+  "Campos do contato": { es: "Campos del contacto" },
+  "Só neste fluxo": { es: "Solo en este flujo" },
+  "Respostas de URL": { es: "Respuestas de URL" },
+  "Variável do fluxo": { es: "Variable del flujo" },
+  "Nenhuma variável definida ainda. Use o passo Ações › Definir variável do fluxo.": { es: "Aún no hay variables definidas. Usa el paso Acciones › Definir variable del flujo." },
+  "Nenhum passo Chamar uma URL neste fluxo.": { es: "Ningún paso Llamar a una URL en este flujo." },
+  "Pode ser uma variável, como {{campo.link}}. Se na hora de enviar o resultado não for um endereço https válido, o botão não vai na mensagem.": { es: "Puede ser una variable, como {{campo.link}}. Si al enviar el resultado no es una dirección https válida, el botón no va en el mensaje." },
+  "Use ao menos uma letra ou um número no nome do campo.": { es: "Usa al menos una letra o un número en el nombre del campo." },
+  "Só gerente ou administrador pode criar campo do contato.": { es: "Solo un gerente o administrador puede crear campos del contacto." },
+  "Não foi possível criar o campo. Tente de novo.": { es: "No se pudo crear el campo. Inténtalo de nuevo." },
 };
 
 /**

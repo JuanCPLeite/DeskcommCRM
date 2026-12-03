@@ -4,11 +4,15 @@
  * digita filtra a lista, e se não casa com nenhuma opção aparece "Criar «texto»". Com `permitirNovo` falso (remover,
  * limpar) só se escolhe o que existe.
  */
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useCamposExistentes, useEtiquetasExistentes } from "@/hooks/fluxos/useOpcoesDoContato";
 import { useT } from "@/hooks/i18n/useT";
+import { apiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/types";
+import { sugerirChaveDeCampo } from "@/lib/contact-fields/sugerir-chave";
 import { cn } from "@/lib/utils";
 
 export interface OpcaoExistente {
@@ -25,6 +29,7 @@ export function SeletorDeExistentes({
   carregando = false,
   maxLength = 40,
   vazio,
+  criar,
 }: {
   valor: string;
   opcoes: readonly OpcaoExistente[];
@@ -34,10 +39,17 @@ export function SeletorDeExistentes({
   carregando?: boolean;
   maxLength?: number;
   vazio?: string;
+  /**
+   * Criar de verdade (no servidor) antes de escolher: devolve o valor a escolher ou o erro a mostrar. Sem isto, "Criar «x»"
+   * só escolhe o texto (a etiqueta nasce quando o fluxo roda). Com erro, nada é escolhido.
+   */
+  criar?(texto: string): Promise<{ valor: string } | { erro: string }>;
 }) {
   const t = useT();
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState("");
+  const [criando, setCriando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
   const q = busca.trim();
   const filtradas = opcoes.filter((o) => !q || o.rotulo.toLowerCase().includes(q.toLowerCase()) || o.valor.toLowerCase().includes(q.toLowerCase()));
   const jaExiste = opcoes.some((o) => o.valor.toLowerCase() === q.toLowerCase());
@@ -46,13 +58,30 @@ export function SeletorDeExistentes({
     onChange(v);
     setAberto(false);
     setBusca("");
+    setErro(null);
+  };
+  const criarENovo = async (texto: string) => {
+    if (!criar) return escolher(texto);
+    if (criando) return;
+    setCriando(true);
+    setErro(null);
+    try {
+      const r = await criar(texto);
+      if ("erro" in r) setErro(r.erro);
+      else escolher(r.valor);
+    } finally {
+      setCriando(false);
+    }
   };
   return (
     <Popover
       open={aberto}
       onOpenChange={(a) => {
         setAberto(a);
-        if (!a) setBusca("");
+        if (!a) {
+          setBusca("");
+          setErro(null);
+        }
       }}
     >
       <PopoverTrigger asChild>
@@ -71,12 +100,15 @@ export function SeletorDeExistentes({
           placeholder={permitirNovo ? t("Buscar ou criar…") : t("Buscar…")}
           aria-label={t("Buscar")}
           className="mb-2 h-8 w-full rounded-md border border-border bg-surface px-2 text-sm outline-hidden"
-          onChange={(e) => setBusca(e.target.value)}
+          onChange={(e) => {
+            setBusca(e.target.value);
+            setErro(null);
+          }}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
             e.preventDefault();
             if (filtradas[0] && (jaExiste || !permitirNovo)) escolher(filtradas[0].valor);
-            else if (permitirNovo && q) escolher(q);
+            else if (permitirNovo && q) void criarENovo(q);
           }}
         />
         <div role="listbox" className="max-h-56 overflow-y-auto">
@@ -95,9 +127,14 @@ export function SeletorDeExistentes({
             </button>
           ))}
           {permitirNovo && q && !jaExiste && (
-            <button type="button" className="mt-1 flex w-full items-center rounded-md border border-dashed border-border px-2 py-1.5 text-left text-sm text-accent hover:bg-surface-elevated" onClick={() => escolher(q)}>
-              {t("Criar")} «{q}»
+            <button type="button" disabled={criando} className="mt-1 flex w-full items-center rounded-md border border-dashed border-border px-2 py-1.5 text-left text-sm text-accent hover:bg-surface-elevated disabled:opacity-60" onClick={() => void criarENovo(q)}>
+              {criando ? t("Criando…") : <>{t("Criar")} «{q}»</>}
             </button>
+          )}
+          {erro && (
+            <p role="alert" className="mt-1 px-2 text-xs text-error-fg">
+              {erro}
+            </p>
           )}
         </div>
       </PopoverContent>
@@ -116,7 +153,23 @@ export function SeletorDeEtiqueta({ valor, onChange, remover = false, rotulo }: 
 /** Os campos personalizados do contato. Em `limpar` só aparecem os que existem; em `definir`, dá para criar um novo. */
 export function SeletorDeCampo({ valor, onChange, limpar = false, rotulo }: { valor: string; onChange(v: string): void; limpar?: boolean; rotulo?: string }) {
   const t = useT();
+  const queryClient = useQueryClient();
   const { data, isLoading } = useCamposExistentes();
   const opcoes = (data ?? []).map((c) => ({ valor: c.key, rotulo: c.label === c.key ? c.key : `${c.label} (${c.key})` }));
-  return <SeletorDeExistentes valor={valor} opcoes={opcoes} onChange={onChange} rotulo={rotulo ?? t("Campo do contato")} permitirNovo={!limpar} carregando={isLoading} maxLength={60} vazio={t("Nenhum campo personalizado existe ainda.")} />;
+  // "Criar «x»" cria a DEFINIÇÃO do campo (tipo texto) e só então escolhe: nada de campo fantasma que o fluxo grava e a ficha não mostra.
+  const criar = async (texto: string): Promise<{ valor: string } | { erro: string }> => {
+    const key = sugerirChaveDeCampo(texto);
+    if (!key) return { erro: t("Use ao menos uma letra ou um número no nome do campo.") };
+    try {
+      await apiClient.post("/api/v1/contact-fields", { key, label: texto.slice(0, 80), type: "text" });
+    } catch (e) {
+      // Já existe com essa chave: é o campo que a pessoa quer, só faltava ele na lista.
+      if (!(e instanceof ApiError && e.code === "custom_field_key_taken")) {
+        return { erro: e instanceof ApiError && e.status === 403 ? t("Só gerente ou administrador pode criar campo do contato.") : t("Não foi possível criar o campo. Tente de novo.") };
+      }
+    }
+    await queryClient.invalidateQueries({ queryKey: ["contact-fields"] });
+    return { valor: key };
+  };
+  return <SeletorDeExistentes valor={valor} opcoes={opcoes} onChange={onChange} rotulo={rotulo ?? t("Campo do contato")} permitirNovo={!limpar} carregando={isLoading} maxLength={60} vazio={t("Nenhum campo personalizado existe ainda.")} criar={limpar ? undefined : criar} />;
 }

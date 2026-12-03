@@ -4,11 +4,10 @@
  * ("Enviar [dentro da janela de 24 horas ▾]"), em vez de uma coluna de campos soltos. O cabeçalho tem a cor do
  * tipo; cada alteração volta ao `Fluxo` pelas funções de `editar.ts`.
  */
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { useT } from "@/hooks/i18n/useT";
 import { VARIAVEIS_DISPONIVEIS } from "@/lib/fluxos/variaveis";
 import { dividirIgual } from "@/lib/fluxos/ui/editar";
@@ -18,6 +17,9 @@ import { useFluxos, useFunisDoFluxo, type ContaDoFluxo } from "@/hooks/fluxos/us
 import { Plus, Trash, X } from "@/lib/ui/icons";
 import { cn } from "@/lib/utils";
 
+import { variaveisDoFluxo } from "@/lib/fluxos/ui/variaveis-do-fluxo";
+
+import { CampoDeTextoComVariaveis, ContextoDeVariaveis } from "./CampoDeTextoComVariaveis";
 import { PreviewDeCelular } from "./PreviewDeCelular";
 import { SeletorDeCampo, SeletorDeEtiqueta } from "./SeletorDeExistentes";
 import { SeletorDeMidia } from "./SeletorDeMidia";
@@ -109,7 +111,7 @@ function RespostaPublica({ g, onChange }: { g: Gatilho; onChange(m: (g: Gatilho)
                   </Button>
                 )}
               </div>
-              <Textarea rows={2} maxLength={300} value={tx} aria-label={`${t("Variação")} ${i + 1}`} onChange={(e) => mudar(i, e.target.value)} />
+              <CampoDeTextoComVariaveis multilinha rows={2} maxLength={300} valor={tx} aria-label={`${t("Variação")} ${i + 1}`} onChange={(v) => mudar(i, v)} />
             </div>
           ))}
           {g.resposta_publica.length < 10 && (
@@ -239,7 +241,10 @@ function BotaoEditor({ b, onChange, onRemover }: { b: Botao; onChange(b: Botao):
         </Button>
       </div>
       {b.acao === "url" && (
-        <Input value={b.url} maxLength={500} aria-label={t("Endereço do link")} placeholder="https://" onChange={(e) => onChange({ ...b, url: e.target.value })} />
+        <>
+          <CampoDeTextoComVariaveis valor={b.url} maxLength={500} aria-label={t("Endereço do link")} placeholder="https://" onChange={(v) => onChange({ ...b, url: v })} />
+          <p className="text-[11px] text-muted-foreground">{t("Pode ser uma variável, como {{campo.link}}. Se na hora de enviar o resultado não for um endereço https válido, o botão não vai na mensagem.")}</p>
+        </>
       )}
     </div>
   );
@@ -278,12 +283,13 @@ function PainelDaMensagem({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "mens
               </Button>
             )}
           </div>
-          <Textarea
+          <CampoDeTextoComVariaveis
+            multilinha
             rows={4}
-            value={c.texto}
+            valor={c.texto}
             maxLength={c.botoes.length > 0 ? 640 : 1000}
             aria-label={`${t("Texto")} ${i + 1}`}
-            onChange={(e) => mudarConteudo(i, { ...c, texto: e.target.value })}
+            onChange={(v) => mudarConteudo(i, { ...c, texto: v })}
           />
           <p className="text-[11px] text-muted-foreground">
             {t("Use {{nome}}, {{usuario}}, {{palavra}} para personalizar.")} {c.botoes.length > 0 && t("Com botões, até 640 caracteres.")}
@@ -348,7 +354,7 @@ function PainelDaResposta({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "resp
               </Button>
             )}
           </div>
-          <Textarea rows={2} maxLength={300} value={tx} aria-label={`${t("Variação")} ${i + 1}`} onChange={(e) => mudar(i, e.target.value)} />
+          <CampoDeTextoComVariaveis multilinha rows={2} maxLength={300} valor={tx} aria-label={`${t("Variação")} ${i + 1}`} onChange={(v) => mudar(i, v)} />
         </div>
       ))}
       {n.textos.length < 10 && (
@@ -585,7 +591,7 @@ function PainelDoCampo({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "definir
         <SeletorDeCampo valor={n.campo} onChange={(v) => onChange((x) => (x.tipo === "definir_campo" ? { ...x, campo: v } : x))} />
       </Rotulo>
       <Rotulo texto={t("Valor")}>
-        <Input value={n.valor} maxLength={300} aria-label={t("Valor")} onChange={(e) => onChange((x) => (x.tipo === "definir_campo" ? { ...x, valor: e.target.value } : x))} />
+        <CampoDeTextoComVariaveis valor={n.valor} maxLength={300} aria-label={t("Valor")} onChange={(v) => onChange((x) => (x.tipo === "definir_campo" ? { ...x, valor: v } : x))} />
       </Rotulo>
       <p className="text-xs text-muted-foreground">{t("Use {{nome}}, {{usuario}} ou o dado de uma chamada anterior, como {{n3.campo}}.")}</p>
     </div>
@@ -609,14 +615,14 @@ function PainelDoHttp({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "http" }>
       </Frase>
       <Input value={n.url} maxLength={500} placeholder="https://" aria-label="URL" autoComplete="off" onChange={(e) => mudar((x) => ({ ...x, url: e.target.value }))} />
       <Rotulo texto={t("Corpo (JSON)")}>
-        <Textarea rows={5} maxLength={4000} value={n.corpo} className="font-mono text-xs" onChange={(e) => mudar((x) => ({ ...x, corpo: e.target.value }))} />
+        <CampoDeTextoComVariaveis multilinha rows={5} maxLength={4000} valor={n.corpo} className="font-mono text-xs" onChange={(v) => mudar((x) => ({ ...x, corpo: v }))} />
       </Rotulo>
       <div className="space-y-2">
         <p className="text-xs font-medium text-muted-foreground">{t("Cabeçalhos")}</p>
         {n.cabecalhos.map((c, i) => (
           <div key={i} className="flex gap-2">
             <Input value={c.nome} maxLength={40} placeholder="Authorization" aria-label={t("Nome do cabeçalho")} onChange={(e) => mudar((x) => ({ ...x, cabecalhos: x.cabecalhos.map((h, j) => (j === i ? { ...h, nome: e.target.value } : h)) }))} />
-            <Input value={c.valor} maxLength={500} aria-label={t("Valor do cabeçalho")} onChange={(e) => mudar((x) => ({ ...x, cabecalhos: x.cabecalhos.map((h, j) => (j === i ? { ...h, valor: e.target.value } : h)) }))} />
+            <CampoDeTextoComVariaveis valor={c.valor} maxLength={500} aria-label={t("Valor do cabeçalho")} onChange={(v) => mudar((x) => ({ ...x, cabecalhos: x.cabecalhos.map((h, j) => (j === i ? { ...h, valor: v } : h)) }))} />
             <Button type="button" variant="ghost" size="sm" aria-label={t("Tirar o cabeçalho")} onClick={() => mudar((x) => ({ ...x, cabecalhos: x.cabecalhos.filter((_, j) => j !== i) }))}>
               <X size={14} aria-hidden />
             </Button>
@@ -803,14 +809,14 @@ function PainelDasAcoes({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "acoes"
           {(a.tipo === "definir_campo" || a.tipo === "limpar_campo") && <SeletorDeCampo valor={a.campo} limpar={a.tipo === "limpar_campo"} onChange={(v) => trocar(i, { ...a, campo: v })} />}
           {a.tipo === "comentario_negocio" && (
             <div className="space-y-1">
-              <Textarea value={a.texto} maxLength={500} rows={3} aria-label={t("Texto do comentário")} placeholder={t("O que registrar no negócio. Use {{nome}} para personalizar.")} onChange={(e) => trocar(i, { ...a, texto: e.target.value })} />
+              <CampoDeTextoComVariaveis multilinha valor={a.texto} maxLength={500} rows={3} aria-label={t("Texto do comentário")} placeholder={t("O que registrar no negócio. Use {{nome}} para personalizar.")} onChange={(v) => trocar(i, { ...a, texto: v })} />
               <p className="text-xs text-muted-foreground">{t("Vira uma nota na linha do tempo do negócio aberto do contato. Se ele não tiver negócio aberto, o passo falha.")}</p>
             </div>
           )}
           {a.tipo === "notificar" && (
             <div className="space-y-2">
-              <Input value={a.titulo} maxLength={80} placeholder={t("Título do aviso")} aria-label={t("Título do aviso")} onChange={(e) => trocar(i, { ...a, titulo: e.target.value })} />
-              <Textarea value={a.mensagem} maxLength={400} rows={3} placeholder={t("Mensagem (opcional). Use {{nome}} para personalizar.")} aria-label={t("Mensagem do aviso")} onChange={(e) => trocar(i, { ...a, mensagem: e.target.value })} />
+              <CampoDeTextoComVariaveis valor={a.titulo} maxLength={80} placeholder={t("Título do aviso")} aria-label={t("Título do aviso")} onChange={(v) => trocar(i, { ...a, titulo: v })} />
+              <CampoDeTextoComVariaveis multilinha valor={a.mensagem} maxLength={400} rows={3} placeholder={t("Mensagem (opcional). Use {{nome}} para personalizar.")} aria-label={t("Mensagem do aviso")} onChange={(v) => trocar(i, { ...a, mensagem: v })} />
               <p className="text-xs text-muted-foreground">{t("O aviso aparece na Central de avisos da equipe, com um atalho para o contato. Nada é enviado para fora.")}</p>
             </div>
           )}
@@ -818,7 +824,7 @@ function PainelDasAcoes({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "acoes"
           {a.tipo === "negocio" && <SeletorDeEtapaDoNegocio a={a} onChange={(x) => trocar(i, x)} />}
           {a.tipo === "iniciar_fluxo" && <SeletorDeOutroFluxo valor={a.fluxo_id} onChange={(v) => trocar(i, { ...a, fluxo_id: v })} />}
           {a.tipo === "definir_variavel" && <Input value={a.nome} maxLength={60} aria-label={t("Nome da variável")} onChange={(e) => trocar(i, { ...a, nome: e.target.value })} />}
-          {(a.tipo === "definir_campo" || a.tipo === "definir_variavel") && <Input value={a.valor} maxLength={300} placeholder={t("Valor, com variáveis")} aria-label={t("Valor")} onChange={(e) => trocar(i, { ...a, valor: e.target.value })} />}
+          {(a.tipo === "definir_campo" || a.tipo === "definir_variavel") && <CampoDeTextoComVariaveis valor={a.valor} maxLength={300} placeholder={t("Valor, com variáveis")} aria-label={t("Valor")} onChange={(v) => trocar(i, { ...a, valor: v })} />}
         </div>
       ))}
       {n.lista.length < 20 && (
@@ -906,11 +912,14 @@ export interface PropsDoPainel {
   contas: ContaDoFluxo[];
   /** O fluxo aberto: o gatilho Webhook mostra a URL e as entregas DELE. */
   fluxoId: string;
+  /** Os passos do fluxo: o botão "Inserir variável" oferece as variáveis definidas e as respostas de URL deles. */
+  nos?: readonly NoDoFluxo[];
 }
 
-export function PainelDoNo({ alvo, onNo, onGatilho, onAdicionarGatilho, onRemoverGatilho, onRemover, onFechar, podeRemover, contas, fluxoId }: PropsDoPainel) {
+export function PainelDoNo({ alvo, onNo, onGatilho, onAdicionarGatilho, onRemoverGatilho, onRemover, onFechar, podeRemover, contas, fluxoId, nos = [] }: PropsDoPainel) {
   const t = useT();
   const [confirmando, setConfirmando] = useState(false);
+  const variaveis = useMemo(() => variaveisDoFluxo(nos), [nos]);
   const id = alvo.tipo === "gatilho" ? alvo.gatilhos[0]!.id : alvo.n.id;
   const v = VISUAL[alvo.tipo === "gatilho" ? "gatilho" : alvo.n.tipo];
   const mudarNo = (m: (n: NoDoFluxo) => NoDoFluxo) => onNo(id, m);
@@ -926,6 +935,7 @@ export function PainelDoNo({ alvo, onNo, onGatilho, onAdicionarGatilho, onRemove
           <X size={16} aria-hidden />
         </Button>
       </header>
+      <ContextoDeVariaveis.Provider value={variaveis}>
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         {alvo.tipo === "gatilho" && (
           <div className="space-y-4">
@@ -959,6 +969,7 @@ export function PainelDoNo({ alvo, onNo, onGatilho, onAdicionarGatilho, onRemove
         {alvo.tipo === "no" && alvo.n.tipo === "definir_campo" && <PainelDoCampo n={alvo.n} onChange={mudarNo} />}
         {alvo.tipo === "no" && alvo.n.tipo === "http" && <PainelDoHttp n={alvo.n} onChange={mudarNo} />}
       </div>
+      </ContextoDeVariaveis.Provider>
       {podeRemover && alvo.tipo === "no" && (
         <footer className="border-t border-border p-3">
           {confirmando ? (
