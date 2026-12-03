@@ -88,7 +88,7 @@ function valorDaVariavel(chave: string, ctx: ContextoDoFluxo): string {
   if (chave.startsWith("campo.")) {
     // O campo do contato: só a chave plana (`campo.a.b` não lê nada), e o que não existe vira vazio.
     const k = chave.slice("campo.".length);
-    if (!/^[a-z][a-z0-9_]*$/.test(k) || !ctx.campos || !Object.prototype.hasOwnProperty.call(ctx.campos, k)) return "";
+    if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(k) || !ctx.campos || !Object.prototype.hasOwnProperty.call(ctx.campos, k)) return "";
     return comoTexto(ctx.campos[k]);
   }
   return chave.includes(".") ? comoTexto(lerCaminho(ctx.vars, chave)) : "";

@@ -70,7 +70,13 @@ describe("{{campo.chave}}", () => {
   });
 
   it("chave com ponto a mais não lê nada", () => {
-    expect(preencher("[{{campo.a.b}}]", ctx({ campos: { a: { b: "x" } } }))).toBe("[]");
+    // `vars.campo.a.b` existe: se a chave caísse no ramo genérico de caminho com ponto, imprimiria "x".
+    expect(preencher("[{{campo.a.b}}]", ctx({ campos: { a: { b: "x" } }, vars: { campo: { a: { b: "x" } } } }))).toBe("[]");
+  });
+
+  it("chave em maiúsculas (como foi gravada) também resolve; ponto continua não lendo nada", () => {
+    expect(preencher("{{campo.CPF}}", ctx({ campos: { CPF: "999" } }))).toBe("999");
+    expect(preencher("[{{campo.CPF.x}}]", ctx({ campos: { CPF: "999" } }))).toBe("[]");
   });
 
   it("n3.campo e var.nome continuam resolvendo", () => {
@@ -123,6 +129,18 @@ describe("gravação que atualiza o contexto", () => {
 
   it("gravação que falha NÃO atualiza o contexto", async () => {
     const f = fluxo([{ id: "n1", tipo: "definir_campo", campo: "plano", valor: "ouro" }], []);
+    const t = rodar(f, { plano: "velho" }, {
+      definirCampo: async () => {
+        throw new Error("banco fora");
+      },
+    });
+    const r = await t.rodar();
+    expect(r.fim).toBe("falhou");
+    expect(r.estado.contexto.campos).toEqual({ plano: "velho" });
+  });
+
+  it("definir_campo que falha DENTRO de ações também não atualiza o contexto", async () => {
+    const f = fluxo([{ id: "n1", tipo: "acoes", lista: [{ tipo: "definir_campo", campo: "plano", valor: "ouro" }] }], []);
     const t = rodar(f, { plano: "velho" }, {
       definirCampo: async () => {
         throw new Error("banco fora");
