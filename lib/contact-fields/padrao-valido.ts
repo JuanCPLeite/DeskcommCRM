@@ -27,6 +27,17 @@ export function recusaDoPadrao(padrao: unknown): { path: string; message: string
   return v.ok ? null : { path: "padrao", message: MENSAGEM_DE_PADRAO_QUEBRADO };
 }
 
+export const MENSAGEM_DE_TIPO_ARQUIVO = "O anexo é do negócio: a ficha do contato não guarda arquivo.";
+
+/**
+ * `file` é o anexo do NEGÓCIO (`crm_lead_attachments.lead_id`); a ficha do contato não tem
+ * onde pendurá-lo, e o `CustomFieldsEditor` já diz isso. Criar o campo aqui deixaria uma
+ * definição que nenhuma tela consegue preencher. `null` quando o tipo serve.
+ */
+export function recusaDoTipo(tipo: unknown): { path: string; message: string } | null {
+  return tipo === "file" ? { path: "type", message: MENSAGEM_DE_TIPO_ARQUIVO } : null;
+}
+
 const REMOVIVEIS = ["padrao", "mensagem_padrao", "options"] as const;
 
 /**

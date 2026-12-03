@@ -132,6 +132,18 @@ describe("/api/v1/contact-fields", () => {
     expect(auditar).not.toHaveBeenCalled();
   });
 
+  it("tipo `file` é 422 no POST e no PATCH: o anexo é do negócio, a ficha do contato não o guarda", async () => {
+    const r = await POST(req(def("contrato", { type: "file" })));
+    expect(r.status).toBe(422);
+    expect((await json(r)).error?.code).toBe("validation_failed");
+    expect(banco.linhas).toHaveLength(0);
+    await POST(req(def("cpf")));
+    const p = await PATCH(req({ type: "file" }), ctx("cpf"));
+    expect(p.status).toBe(422);
+    expect(banco.linhas[0]).toMatchObject({ key: "cpf" });
+    expect((banco.linhas[0]!.definicao as { type: string }).type).toBe("text");
+  });
+
   it("chave inválida (1abc) é 422 validation_failed", async () => {
     const r = await POST(req(def("1abc")));
     expect(r.status).toBe(422);

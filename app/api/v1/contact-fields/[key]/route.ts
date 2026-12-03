@@ -11,7 +11,7 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { mfaEmDivida } from "@/lib/auth/server";
 import { atualizarDefinicao, excluirDefinicao } from "@/lib/contact-fields/store";
-import { recusaDoPadrao, separarRemocoes } from "@/lib/contact-fields/padrao-valido";
+import { recusaDoPadrao, recusaDoTipo, separarRemocoes } from "@/lib/contact-fields/padrao-valido";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { customFieldSchema } from "@/lib/schemas/settings";
 import { createClient } from "@/lib/supabase/server";
@@ -45,9 +45,9 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
     });
   }
 
-  const recusa = recusaDoPadrao(parsed.data.padrao);
+  const recusa = recusaDoTipo(parsed.data.type) ?? recusaDoPadrao(parsed.data.padrao);
   if (recusa) {
-    return fail("validation_failed", "Confira o padrão do campo.", 422, { requestId, details: [recusa] });
+    return fail("validation_failed", "Confira o tipo e o padrão do campo.", 422, { requestId, details: [recusa] });
   }
 
   try {
