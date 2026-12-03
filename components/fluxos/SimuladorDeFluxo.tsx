@@ -32,6 +32,7 @@ function Linha({ l }: { l: LinhaSimulada }) {
           {l.botoes.map((b) => (
             <div key={b.id} className="rounded-md border border-border px-2 py-1 text-center text-xs font-medium text-accent">
               {b.titulo}
+              {b.url && <span className="block break-all text-[10px] font-normal text-muted-foreground">{b.url}</span>}
             </div>
           ))}
         </div>

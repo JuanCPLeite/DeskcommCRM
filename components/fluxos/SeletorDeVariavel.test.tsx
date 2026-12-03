@@ -193,7 +193,7 @@ describe("SeletorDeCampo: Criar «x»", () => {
   it("sem permissão (403): diz quem pode criar", async () => {
     api.post.mockRejectedValue(new ApiError(403, "forbidden", undefined, "r3", "no"));
     const { onChange } = await criarCampo("Renda");
-    expect((await screen.findByRole("alert")).textContent).toContain("gerente ou administrador");
+    expect((await screen.findByRole("alert")).textContent).toContain("sem permissão");
     expect(onChange).not.toHaveBeenCalled();
   });
 

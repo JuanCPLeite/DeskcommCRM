@@ -23667,7 +23667,7 @@ export const DICIONARIO: Traducoes = {
   "Nenhum passo Chamar uma URL neste fluxo.": { es: "Ningún paso Llamar a una URL en este flujo." },
   "Pode ser uma variável, como {{campo.link}}. Se na hora de enviar o resultado não for um endereço https válido, o botão não vai na mensagem.": { es: "Puede ser una variable, como {{campo.link}}. Si al enviar el resultado no es una dirección https válida, el botón no va en el mensaje." },
   "Use ao menos uma letra ou um número no nome do campo.": { es: "Usa al menos una letra o un número en el nombre del campo." },
-  "Só gerente ou administrador pode criar campo do contato.": { es: "Solo un gerente o administrador puede crear campos del contacto." },
+  "Não foi possível criar o campo: sem permissão.": { es: "No se pudo crear el campo: sin permiso." },
   "Não foi possível criar o campo. Tente de novo.": { es: "No se pudo crear el campo. Inténtalo de nuevo." },
 };
 

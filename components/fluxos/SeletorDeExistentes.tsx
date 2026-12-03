@@ -165,7 +165,7 @@ export function SeletorDeCampo({ valor, onChange, limpar = false, rotulo }: { va
     } catch (e) {
       // Já existe com essa chave: é o campo que a pessoa quer, só faltava ele na lista.
       if (!(e instanceof ApiError && e.code === "custom_field_key_taken")) {
-        return { erro: e instanceof ApiError && e.status === 403 ? t("Só gerente ou administrador pode criar campo do contato.") : t("Não foi possível criar o campo. Tente de novo.") };
+        return { erro: e instanceof ApiError && e.status === 403 ? t("Não foi possível criar o campo: sem permissão.") : t("Não foi possível criar o campo. Tente de novo.") };
       }
     }
     await queryClient.invalidateQueries({ queryKey: ["contact-fields"] });

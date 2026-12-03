@@ -23,7 +23,7 @@ export interface EntradaDaSimulacao {
 export type LinhaSimulada =
   | { tipo: "agente"; texto: string }
   | { tipo: "resposta_publica"; texto: string }
-  | { tipo: "mensagem"; texto: string; botoes: { id: string; titulo: string; acao: "postback" | "url" }[]; envio: string }
+  | { tipo: "mensagem"; texto: string; botoes: { id: string; titulo: string; acao: "postback" | "url"; url?: string }[]; envio: string }
   | { tipo: "etiqueta"; texto: string; acao: "adicionar" | "remover" }
   | { tipo: "campo"; campo: string; valor: string }
   | { tipo: "http"; metodo: string; url: string; corpo: string }
@@ -65,7 +65,7 @@ function portasFalsas(linhas: LinhaSimulada[]): PortasDoFluxo {
   return {
     responderComentario: async (texto) => void linhas.push({ tipo: "resposta_publica", texto }),
     enviarMensagem: async (m) => {
-      for (const c of m.conteudos) linhas.push({ tipo: "mensagem", texto: c.texto, botoes: c.botoes.map((b) => ({ id: b.id, titulo: b.titulo, acao: b.acao })), envio: m.envio });
+      for (const c of m.conteudos) linhas.push({ tipo: "mensagem", texto: c.texto, botoes: c.botoes.map((b) => ({ id: b.id, titulo: b.titulo, acao: b.acao, url: b.url })), envio: m.envio });
       return { mensagemId: "simulado" };
     },
     etiquetar: async (etiqueta, acao) => void linhas.push({ tipo: "etiqueta", texto: etiqueta, acao }),

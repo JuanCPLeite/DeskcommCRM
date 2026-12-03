@@ -37,6 +37,46 @@ describe("urlDoBotao", () => {
     expect(urlDoBotao("{{campo.link}}", ctx({ link: "https://x.com/com espaco" }))).toBeNull();
   });
 
+  it("variável na AUTORIDADE (host) é recusada, seja qual for o valor", () => {
+    expect(urlDoBotao("https://shop.com{{campo.x}}", ctx({ x: "@evil.com" }))).toBeNull();
+    expect(urlDoBotao("https://{{campo.sub}}.shop.com/", ctx({ sub: "evil.com/x#" }))).toBeNull();
+    expect(urlDoBotao("https://{{host}}/x", ctx({}, { palavra: "shop.com" }))).toBeNull();
+    expect(urlDoBotao("https://shop.com:{{campo.porta}}/x", ctx({ porta: "443" }))).toBeNull();
+    // Mesmo com valor inofensivo: variável no host nunca vale (a regra não depende do que o valor traz).
+    expect(urlDoBotao("https://shop.com{{campo.x}}", ctx({ x: "" }))).toBeNull();
+    expect(urlDoBotao("https://{{campo.sub}}.shop.com/", ctx({ sub: "loja" }))).toBeNull();
+  });
+
+  it("valor no caminho não escapa dele: / # ? @ saem codificados e o host continua o do modelo", () => {
+    const u = urlDoBotao("https://shop.com/{{campo.v}}", ctx({ v: "a/b#c?d@e" }));
+    expect(u).toBe("https://shop.com/a%2Fb%23c%3Fd%40e");
+    expect(new URL(u!).hostname).toBe("shop.com");
+    expect(urlDoBotao("https://shop.com/p#{{campo.v}}", ctx({ v: "x y" }))).toBe("https://shop.com/p#x%20y");
+  });
+
+  it("quebra de linha e espaço no valor: null", () => {
+    expect(urlDoBotao("{{campo.link}}", ctx({ link: "https://shop.com/p\r\nX: y" }))).toBeNull();
+    expect(urlDoBotao("{{campo.link}}", ctx({ link: "https://shop.com/p\n" }))).toBeNull();
+    expect(urlDoBotao("{{campo.link}}", ctx({ link: "https://shop.com/ p" }))).toBeNull();
+  });
+
+  it("usuário e senha na URL: null, também quando a variável inicial traz a URL inteira", () => {
+    expect(urlDoBotao("{{campo.link}}", ctx({ link: "https://a@evil.com" }))).toBeNull();
+    expect(urlDoBotao("{{campo.link}}", ctx({ link: "https://a:b@evil.com/x" }))).toBeNull();
+    expect(urlDoBotao("https://user:pw@shop.com/x", ctx())).toBeNull();
+  });
+
+  it("variável inicial com a URL inteira segue valendo, e o resto do modelo é codificado", () => {
+    expect(urlDoBotao("{{campo.link}}?utm_source={{campo.src}}", ctx({ link: "https://shop.com/p", src: "ig & fb" }))).toBe("https://shop.com/p?utm_source=ig%20%26%20fb");
+  });
+
+  it("devolve a URL normalizada (href), inclusive com caractere não ASCII", () => {
+    expect(urlDoBotao("https://shop.com", ctx())).toBe("https://shop.com/");
+    expect(urlDoBotao("https://shop.com/{{campo.v}}", ctx({ v: "promoção" }))).toBe("https://shop.com/promo%C3%A7%C3%A3o");
+    expect(urlDoBotao("https://loja.com/ação", ctx())).toBe("https://loja.com/a%C3%A7%C3%A3o");
+    expect(urlDoBotao("https://SHOP.com/x", ctx())).toBe("https://shop.com/x");
+  });
+
   it("variável vazia ou inexistente: null", () => {
     expect(urlDoBotao("{{campo.link}}", ctx({ link: "" }))).toBeNull();
     expect(urlDoBotao("{{campo.link}}", ctx({ link: null }))).toBeNull();
@@ -99,11 +139,11 @@ describe("envio do botão de link", () => {
     const { enviadas, res } = await rodar(
       [
         { id: "b1", titulo: "ASSISTIR", acao: "url", url: "{{campo.link}}" },
-        { id: "b2", titulo: "Site", acao: "url", url: "https://ok.com" },
+        { id: "b2", titulo: "Site", acao: "url", url: "https://ok.com/p" },
       ],
       { link: "javascript:alert(1)" },
     );
-    expect(enviadas[0]!.conteudos[0]!.botoes).toEqual([{ id: "b2", titulo: "Site", acao: "url", url: "https://ok.com" }]);
+    expect(enviadas[0]!.conteudos[0]!.botoes).toEqual([{ id: "b2", titulo: "Site", acao: "url", url: "https://ok.com/p" }]);
     expect(res.estado.historico.at(-1)).toMatchObject({ estado: "feito", detalhe: "botão «ASSISTIR» sem link válido" });
   });
 

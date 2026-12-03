@@ -105,23 +105,36 @@ export function preencher(texto: string, ctx: ContextoDoFluxo): string {
 const PADRAO_DE_VARIAVEL = /\{\{\s*([\w.]+)\s*\}\}/g;
 
 /**
- * A URL de um botão que pode levar variável. Preenche, codifica o que cai DEPOIS do `?` (valor de parâmetro com `&`,
- * espaço ou acento não pode quebrar a URL nem injetar parâmetro) e REVALIDA o resultado: só sai `https:` bem formada,
- * sem espaço. Devolve `null` quando não dá para enviar com segurança (variável vazia, `javascript:`, relativa…): quem
- * chama omite o botão em vez de mandar um link torto. Nunca lança.
+ * A URL de um botão que pode levar variável, REVALIDADA depois de preenchida. Regras (a variável é dado de terceiros: o
+ * nome que a pessoa escreveu num campo, a resposta de uma URL):
+ * - modelo com prefixo literal `https://host...`: variável na AUTORIDADE (antes do primeiro `/`, `?` ou `#`) é recusada
+ *   (decidiria o destino), todo valor depois dela entra CODIFICADO (um `/`, `#`, `?` ou `@` do valor não escapa do
+ *   lugar onde foi posto) e o host final tem de ser o do prefixo;
+ * - modelo que COMEÇA em variável (`{{campo.link}}?utm=...`): a primeira variável pode trazer a URL inteira, e o resto do
+ *   modelo segue codificado;
+ * - nos dois: resultado `https:` bem formado, sem espaço nem quebra de linha e sem usuário/senha na URL.
+ * Devolve a URL NORMALIZADA (`href`), ou `null` quando não dá para enviar com segurança: quem chama omite o botão. Nunca lança.
  */
 export function urlDoBotao(modelo: string, ctx: ContextoDoFluxo): string | null {
   try {
-    const corte = modelo.indexOf("?");
-    const caminho = corte === -1 ? modelo : modelo.slice(0, corte);
-    const consulta = corte === -1 ? "" : modelo.slice(corte);
-    const resultado =
-      caminho.replace(PADRAO_DE_VARIAVEL, (_, chave: string) => valorDaVariavel(chave, ctx)) +
-      consulta.replace(PADRAO_DE_VARIAVEL, (_, chave: string) => encodeURIComponent(valorDaVariavel(chave, ctx)));
+    const codificar = (texto: string) => texto.replace(PADRAO_DE_VARIAVEL, (_, chave: string) => encodeURIComponent(valorDaVariavel(chave, ctx)));
+    let resultado: string;
+    let hostEsperado: string | null = null;
+    const literal = /^https:\/\/([^/?#]*)/i.exec(modelo);
+    if (literal) {
+      if (literal[1]!.includes("{{")) return null;
+      hostEsperado = new URL(`https://${literal[1]}`).hostname;
+      resultado = codificar(modelo);
+    } else {
+      const inicial = /^\{\{\s*([\w.]+)\s*\}\}/.exec(modelo);
+      if (!inicial) return null;
+      resultado = valorDaVariavel(inicial[1]!, ctx) + codificar(modelo.slice(inicial[0].length));
+    }
     if (/\s/.test(resultado)) return null;
     const u = new URL(resultado);
-    if (u.protocol !== "https:" || !u.hostname) return null;
-    return resultado;
+    if (u.protocol !== "https:" || !u.hostname || u.username !== "" || u.password !== "") return null;
+    if (hostEsperado !== null && u.hostname !== hostEsperado) return null;
+    return u.href;
   } catch {
     return null;
   }

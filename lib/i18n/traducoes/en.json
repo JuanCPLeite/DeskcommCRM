@@ -10083,7 +10083,7 @@
   "Nenhum passo Chamar uma URL neste fluxo.": "No Call a URL step in this flow.",
   "Pode ser uma variável, como {{campo.link}}. Se na hora de enviar o resultado não for um endereço https válido, o botão não vai na mensagem.": "It can be a variable, like {{campo.link}}. If the result is not a valid https address when sending, the button is left out of the message.",
   "Use ao menos uma letra ou um número no nome do campo.": "Use at least one letter or number in the field name.",
-  "Só gerente ou administrador pode criar campo do contato.": "Only a manager or admin can create contact fields.",
+  "Não foi possível criar o campo: sem permissão.": "Could not create the field: no permission.",
   "Não foi possível criar o campo. Tente de novo.": "Could not create the field. Try again.",
   "Inserir variável": "Insert variable"
 }
