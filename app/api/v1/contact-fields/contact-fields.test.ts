@@ -85,7 +85,7 @@ const req = (corpo?: unknown) =>
   }) as never;
 const ctx = (key: string) => ({ params: Promise.resolve({ key }) });
 const def = (key: string, extra: Record<string, unknown> = {}) => ({ key, label: key.toUpperCase(), type: "text", ...extra });
-const json = async (r: Response) => (await r.json()) as { data?: any; error?: { code: string } };
+const json = async (r: Response) => (await r.json()) as { data: { definicao: Record<string, unknown> & { escopo?: string }; definicoes: { key: string }[]; excluido?: boolean }; error?: { code: string } };
 
 beforeEach(() => {
   papel = "manager";
