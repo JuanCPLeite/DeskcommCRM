@@ -99,8 +99,9 @@ const botaoSchema = z.discriminatedUnion("acao", [
     id: idCurto,
     titulo: z.string().trim().min(1).max(20),
     acao: z.literal("url"),
-    // O botão abre fora do CRM: só endereço https.
-    url: z.string().url().startsWith("https://").max(500),
+    // O botão abre fora do CRM: só endereço https. Também vale um modelo que COMEÇA em variável ({{campo.link}}): o
+    // salvamento não tenta resolvê-la; quem garante o https é o envio (`urlDoBotao`), que omite o botão se não for.
+    url: z.union([z.string().url().startsWith("https://").max(500), z.string().startsWith("{{").max(500)]),
   }),
 ]);
 export type Botao = z.infer<typeof botaoSchema>;

@@ -102,6 +102,31 @@ export function preencher(texto: string, ctx: ContextoDoFluxo): string {
     .trim();
 }
 
+const PADRAO_DE_VARIAVEL = /\{\{\s*([\w.]+)\s*\}\}/g;
+
+/**
+ * A URL de um botão que pode levar variável. Preenche, codifica o que cai DEPOIS do `?` (valor de parâmetro com `&`,
+ * espaço ou acento não pode quebrar a URL nem injetar parâmetro) e REVALIDA o resultado: só sai `https:` bem formada,
+ * sem espaço. Devolve `null` quando não dá para enviar com segurança (variável vazia, `javascript:`, relativa…): quem
+ * chama omite o botão em vez de mandar um link torto. Nunca lança.
+ */
+export function urlDoBotao(modelo: string, ctx: ContextoDoFluxo): string | null {
+  try {
+    const corte = modelo.indexOf("?");
+    const caminho = corte === -1 ? modelo : modelo.slice(0, corte);
+    const consulta = corte === -1 ? "" : modelo.slice(corte);
+    const resultado =
+      caminho.replace(PADRAO_DE_VARIAVEL, (_, chave: string) => valorDaVariavel(chave, ctx)) +
+      consulta.replace(PADRAO_DE_VARIAVEL, (_, chave: string) => encodeURIComponent(valorDaVariavel(chave, ctx)));
+    if (/\s/.test(resultado)) return null;
+    const u = new URL(resultado);
+    if (u.protocol !== "https:" || !u.hostname) return null;
+    return resultado;
+  } catch {
+    return null;
+  }
+}
+
 export function condicaoVale(c: Condicao, ctx: ContextoDoFluxo): boolean {
   if (c.campo === "tem_etiqueta") {
     if (typeof c.valor !== "string") return false;

@@ -11,7 +11,7 @@
  * Nenhuma execução roda para sempre: o teto é de 200 passos por chamada.
  */
 import { destinoDoGatilho, portasDoNo, type Fluxo, type NoDoFluxo } from "./schema";
-import { condicaoVale, preencher, preencherCorpo, type ContextoDoFluxo } from "./variaveis";
+import { condicaoVale, preencher, preencherCorpo, urlDoBotao, type ContextoDoFluxo } from "./variaveis";
 
 export const TETO_DE_PASSOS = 200;
 
@@ -90,7 +90,7 @@ export function primeiroNo(fluxo: Fluxo, gatilhoId: string): string | null {
   return destinoDoGatilho(fluxo, gatilhoId);
 }
 
-type Saida = { porta: string; detalhe?: string } | { parada: Parada } | { encerrar: true; detalhe: string };
+type Saida = { porta: string; detalhe?: string } | { parada: Parada; detalhe?: string } | { encerrar: true; detalhe: string };
 
 async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDoFluxo): Promise<Saida> {
   const ctx = estado.contexto;
@@ -101,17 +101,29 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
       return { porta: "saida" };
     }
     case "mensagem": {
+      // O botão de link cuja URL não resolve para um https válido NÃO sai (melhor sem o botão que com link torto):
+      // o resto da mensagem segue e o aviso fica no histórico do passo.
+      const avisos: string[] = [];
       await portas.enviarMensagem({
         envio: no.envio,
         conteudos: no.conteudos.map((c) => ({
           texto: preencher(c.texto, ctx),
-          botoes: c.botoes.map((b) => (b.acao === "url" ? { id: b.id, titulo: b.titulo, acao: b.acao, url: b.url } : { id: b.id, titulo: b.titulo, acao: b.acao })),
+          botoes: c.botoes.flatMap((b): MensagemParaEnviar["conteudos"][number]["botoes"] => {
+            if (b.acao !== "url") return [{ id: b.id, titulo: b.titulo, acao: b.acao }];
+            const url = urlDoBotao(b.url, ctx);
+            if (url === null) {
+              avisos.push(`botão «${b.titulo}» sem link válido`);
+              return [];
+            }
+            return [{ id: b.id, titulo: b.titulo, acao: b.acao, url }];
+          }),
         })),
       });
+      const detalhe = avisos.length > 0 ? avisos.join("; ") : undefined;
       // Com botão postback a conversa passa a depender do que a pessoa fizer: clicar (porta do botão) ou
       // responder com texto (porta `saida`). Sem botão, o fluxo segue na hora.
       const temPostback = no.conteudos.some((c) => c.botoes.some((b) => b.acao === "postback"));
-      return temPostback ? { parada: { tipo: "esperar_clique", ate: null } } : { porta: "saida" };
+      return temPostback ? { parada: { tipo: "esperar_clique", ate: null }, detalhe } : { porta: "saida", detalhe };
     }
     case "condicao": {
       const resultados = no.condicoes.map((c) => condicaoVale(c, ctx));
@@ -277,7 +289,7 @@ export async function executar(
     }
 
     if ("parada" in saida) {
-      estado.historico.push({ no: no.id, tipo: no.tipo, estado: "esperando", em: portas.agora().toISOString() });
+      estado.historico.push({ no: no.id, tipo: no.tipo, estado: "esperando", detalhe: saida.detalhe, em: portas.agora().toISOString() });
       estado.noAtual = no.id;
       return { fim: "parada", estado, parada: saida.parada };
     }
