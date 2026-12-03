@@ -63,6 +63,8 @@ export interface ContatoDoDisparo {
   nome: string | null;
   usuario: string | null;
   etiquetas: string[];
+  /** `contacts.custom_fields` de agora: alimenta `{{campo.chave}}`. */
+  campos: Record<string, unknown>;
 }
 
 export interface ArgsDasPortas {
@@ -239,7 +241,7 @@ export async function retomarExecucao(
   }
 
   const vivo = await deps.contatoPorId(exec.contactId);
-  const contexto = { ...contextoDoJson(exec.contexto), nome: vivo.nome, usuario: vivo.usuario, etiquetas: new Set(vivo.etiquetas) };
+  const contexto = { ...contextoDoJson(exec.contexto), nome: vivo.nome, usuario: vivo.usuario, etiquetas: new Set(vivo.etiquetas), campos: vivo.campos };
   const estado: EstadoDaExecucao = { noAtual: exec.noAtual, contexto, historico: exec.historico, passos: 0 };
   // `repetir` roda o PRÓPRIO nó em que a execução parou (a que falhou, depois do ajuste); as outras portas saem dele.
   const r = await rodarEGravar(deps, atual.fluxo, exec.id, exec.contactId, estado, extras, entrada.porta === "repetir" ? undefined : entrada);
@@ -305,6 +307,7 @@ export async function dispararFluxos(deps: DepsDoDisparo, e: EventoDeEntrada): P
     palavra: achou.palavra,
     primeiraVez,
     etiquetas: new Set(c.etiquetas),
+    campos: c.campos,
     nome: c.nome,
     usuario: c.usuario,
     hora: deps.hora(),

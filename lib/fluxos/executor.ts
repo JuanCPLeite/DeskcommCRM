@@ -139,7 +139,9 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
           ctx.etiquetas = new Set(acao === "remover" ? [...ctx.etiquetas].filter((e) => e !== a.etiqueta) : [...ctx.etiquetas, a.etiqueta]);
         } else if (a.tipo === "definir_campo") {
           if (!portas.definirCampo) throw new Error("este canal não sabe definir campo");
-          await portas.definirCampo(a.campo, preencher(a.valor, ctx));
+          const valor = preencher(a.valor, ctx);
+          await portas.definirCampo(a.campo, valor);
+          ctx.campos = { ...(ctx.campos ?? {}), [a.campo]: valor };
         } else if (a.tipo === "comentario_negocio") {
           if (!portas.comentarNoNegocio) throw new Error("este canal não sabe comentar no negócio");
           await portas.comentarNoNegocio(preencher(a.texto, ctx));
@@ -158,6 +160,8 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
         } else if (a.tipo === "limpar_campo") {
           if (!portas.limparCampo) throw new Error("este canal não sabe limpar campo");
           await portas.limparCampo(a.campo);
+          const { [a.campo]: _tirado, ...resto } = ctx.campos ?? {};
+          ctx.campos = resto;
         } else {
           const atuais = ((ctx.vars ?? {}).var ?? {}) as Record<string, unknown>;
           ctx.vars = { ...(ctx.vars ?? {}), var: { ...atuais, [a.nome]: preencher(a.valor, ctx) } };
@@ -167,7 +171,9 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
     }
     case "definir_campo": {
       if (!portas.definirCampo) throw new Error("este canal não sabe definir campo");
-      await portas.definirCampo(no.campo, preencher(no.valor, ctx));
+      const valor = preencher(no.valor, ctx);
+      await portas.definirCampo(no.campo, valor);
+      ctx.campos = { ...(ctx.campos ?? {}), [no.campo]: valor };
       return { porta: "saida" };
     }
     case "http": {

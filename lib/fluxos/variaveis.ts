@@ -18,6 +18,8 @@ export interface ContextoDoFluxo {
   texto?: string;
   /** O que os passos anteriores guardaram: a resposta de cada bloco HTTP, pelo id dele (`{{n3.campo}}`). */
   vars?: Record<string, unknown>;
+  /** Os campos do contato (`contacts.custom_fields`), lidos AO VIVO a cada início e retomada: nunca guardados na execução. */
+  campos?: Record<string, unknown>;
 }
 
 /** `dados.cliente.nome` ou `itens.0.id` dentro do que o bloco guardou; o que não existe vira `undefined`. */
@@ -62,6 +64,7 @@ export const VARIAVEIS_DISPONIVEIS: { chave: string; descricao: string }[] = [
   { chave: "data", descricao: "A data de hoje (dd/mm/aaaa)" },
   { chave: "hora_atual", descricao: "A hora agora (HH:MM)" },
   { chave: "dia_da_semana", descricao: "O dia da semana de hoje" },
+  { chave: "campo.chave", descricao: "O valor de um campo do contato" },
   { chave: "var.nome", descricao: "Uma variável que você definiu num passo de Ações" },
   { chave: "n3.campo", descricao: "Um dado da resposta de um passo Chamar uma URL (pelo id do passo)" },
 ];
@@ -82,6 +85,12 @@ function valorDaVariavel(chave: string, ctx: ContextoDoFluxo): string {
     origem: ctx.origem,
   };
   if (chave in valores) return valores[chave]!;
+  if (chave.startsWith("campo.")) {
+    // O campo do contato: só a chave plana (`campo.a.b` não lê nada), e o que não existe vira vazio.
+    const k = chave.slice("campo.".length);
+    if (!/^[a-z][a-z0-9_]*$/.test(k) || !ctx.campos || !Object.prototype.hasOwnProperty.call(ctx.campos, k)) return "";
+    return comoTexto(ctx.campos[k]);
+  }
   return chave.includes(".") ? comoTexto(lerCaminho(ctx.vars, chave)) : "";
 }
 

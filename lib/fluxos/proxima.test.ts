@@ -62,8 +62,8 @@ describe("dispararFluxos: a próxima publicação se fixa no primeiro comentári
       organizationId: ORG,
       agora: () => DEPOIS,
       hora: () => 14,
-      contato: async (e) => ({ contactId: `c-${e.participanteId}`, nome: "Maria", usuario: "maria", etiquetas: [] }),
-      contatoPorId: async () => ({ nome: "Maria", usuario: "maria", etiquetas: [] }),
+      contato: async (e) => ({ contactId: `c-${e.participanteId}`, nome: "Maria", usuario: "maria", etiquetas: [], campos: {} }),
+      contatoPorId: async () => ({ nome: "Maria", usuario: "maria", etiquetas: [], campos: {} }),
       portas: () => ({
         responderComentario: async () => undefined,
         enviarMensagem: async () => ({ mensagemId: "m" }),
@@ -122,8 +122,8 @@ describe("dispararFluxos: a próxima publicação se fixa no primeiro comentári
     const consultas: string[] = [];
     const deps = {
       db: b.db, organizationId: ORG, agora: () => DEPOIS, hora: () => 14,
-      contato: async () => ({ contactId: "c1", nome: null, usuario: null, etiquetas: [] }),
-      contatoPorId: async () => ({ nome: null, usuario: null, etiquetas: [] }),
+      contato: async () => ({ contactId: "c1", nome: null, usuario: null, etiquetas: [], campos: {} }),
+      contatoPorId: async () => ({ nome: null, usuario: null, etiquetas: [], campos: {} }),
       portas: () => ({ responderComentario: async () => undefined, enviarMensagem: async () => ({ mensagemId: "m" }), etiquetar: async () => undefined, aleatorio: () => 0, agora: () => DEPOIS }),
       midiaPublicadaEm: async (m: string) => (consultas.push(m), DEPOIS),
     } as DepsDoDisparo;

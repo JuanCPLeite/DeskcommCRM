@@ -99,9 +99,11 @@ export async function despacharUltimaDm(db: SupabaseClient, organizationId: stri
 
 /** O contato vivo: nome, @ e etiquetas de agora. Contato que sumiu devolve vazio (o fluxo segue sem {{nome}}). */
 export async function lerContato(db: SupabaseClient, org: string, contactId: string): Promise<Omit<ContatoDoDisparo, "contactId">> {
-  const { data } = await db.from("contacts").select("name, display_name, tags").eq("organization_id", org).eq("id", contactId).maybeSingle();
-  const linha = data as { name?: string | null; display_name?: string | null; tags?: string[] | null } | null;
+  const { data } = await db.from("contacts").select("name, display_name, tags, custom_fields").eq("organization_id", org).eq("id", contactId).maybeSingle();
+  const linha = data as { name?: string | null; display_name?: string | null; tags?: string[] | null; custom_fields?: unknown } | null;
+  const cf = linha?.custom_fields;
   return {
+    campos: cf && typeof cf === "object" && !Array.isArray(cf) ? (cf as Record<string, unknown>) : {},
     nome: linha?.name ?? null,
     usuario: linha?.display_name ? linha.display_name.replace(/^@/, "") : null,
     etiquetas: Array.isArray(linha?.tags) ? linha.tags : [],
@@ -127,7 +129,7 @@ export async function depsDoDisparoMeta(db: SupabaseClient, organizationId: stri
       const perfil = await perfilDoParticipante(dona.token, modo, contaId, e.participanteId);
       const contactId = await contatoDoParticipanteSocial(db, organizationId, paraSocialMessage(evento, perfil));
       const vivo = await lerContato(db, organizationId, contactId);
-      return { contactId, nome: perfil?.nome ?? vivo.nome, usuario: perfil?.usuario ?? vivo.usuario, etiquetas: vivo.etiquetas };
+      return { contactId, nome: perfil?.nome ?? vivo.nome, usuario: perfil?.usuario ?? vivo.usuario, etiquetas: vivo.etiquetas, campos: vivo.campos };
     },
 
     contatoPorId: (contactId) => lerContato(db, organizationId, contactId),

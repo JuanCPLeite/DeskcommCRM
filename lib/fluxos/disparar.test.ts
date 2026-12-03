@@ -42,11 +42,11 @@ function cenario(rascunho: unknown = FLUXO_MOLDE) {
     agora: () => AGORA,
     hora: () => 14,
     async contato(e) {
-      return { contactId: `contato-${e.participanteId}`, nome: "Maria Silva", usuario: "maria", etiquetas: [] };
+      return { contactId: `contato-${e.participanteId}`, nome: "Maria Silva", usuario: "maria", etiquetas: [], campos: {} };
     },
     // Ao retomar, o nome e as etiquetas vêm do contato VIVO (a execução não os guarda).
     async contatoPorId() {
-      return { nome: "Maria Silva", usuario: "maria", etiquetas: ["etiqueta-de-agora"] };
+      return { nome: "Maria Silva", usuario: "maria", etiquetas: ["etiqueta-de-agora"], campos: {} };
     },
     portas(args): PortasDoFluxo {
       return {

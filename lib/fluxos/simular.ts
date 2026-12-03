@@ -57,7 +57,7 @@ function contextoDe(f: Fluxo, e: EntradaDaSimulacao): ContextoDoFluxo {
   const g = gatilhoDaSimulacao(f, e.gatilhoId);
   const origem = origemDoEvento({ tipo: g.tipo === "live" ? "comentario" : g.tipo, texto: e.texto, midiaId: null, produto: null, aoVivo: g.tipo === "live" });
   const palavra = g.modo === "qualquer" ? null : (g.palavras[0] ?? null);
-  return { origem, palavra, primeiraVez: e.primeiraVez, etiquetas: new Set(e.etiquetas), nome: e.nome || null, usuario: "simulado", hora: new Date().getHours(), vars: {} };
+  return { origem, palavra, primeiraVez: e.primeiraVez, etiquetas: new Set(e.etiquetas), nome: e.nome || null, usuario: "simulado", hora: new Date().getHours(), vars: {}, campos: {} };
 }
 
 /** As portas falsas: cada uma anota a linha que apareceria na conversa. */
