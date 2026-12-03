@@ -60,6 +60,33 @@ describe("urlDoBotao", () => {
     expect(urlDoBotao("{{campo.link}}", ctx({ link: "https://shop.com/ p" }))).toBeNull();
   });
 
+  it("espaço no texto LITERAL do modelo não derruba o botão: o new URL normaliza e ele sai (regressão)", () => {
+    // Aceito pelo schema (`url().startsWith("https://")`) e enviado antes das variáveis existirem.
+    expect(urlDoBotao("https://wa.me/55119?text=Quero saber mais", ctx())).toBe("https://wa.me/55119?text=Quero%20saber%20mais");
+    expect(urlDoBotao("{{campo.link}}?text=Quero saber", ctx({ link: "https://wa.me/55119" }))).toBe("https://wa.me/55119?text=Quero%20saber");
+  });
+
+  it("espaço, CRLF ou controle no VALOR que entra cru continua null", () => {
+    expect(urlDoBotao("{{campo.link}}?a=1", ctx({ link: "https://shop.com/p q" }))).toBeNull();
+    expect(urlDoBotao("{{campo.link}}", ctx({ link: "https://shop.com/p\r\nX: y" }))).toBeNull();
+    expect(urlDoBotao("{{campo.link}}", ctx({ link: "https://shop.com/p\u0000" }))).toBeNull();
+    // Valor com espaço num lugar CODIFICADO não é lixo: vira %20.
+    expect(urlDoBotao("https://wa.me/55119?text={{campo.t}}", ctx({ t: "Quero saber\r\nmais" }))).toBe(
+      "https://wa.me/55119?text=Quero%20saber%0D%0Amais",
+    );
+  });
+
+  it("valor que é `.` ou `..` como segmento inteiro do caminho não escapa dele: null", () => {
+    expect(urlDoBotao("https://a.com/p/{{campo.x}}/y", ctx({ x: ".." }))).toBeNull();
+    expect(urlDoBotao("https://a.com/p/{{campo.x}}/y", ctx({ x: "." }))).toBeNull();
+    expect(urlDoBotao("https://a.com/p/{{campo.x}}", ctx({ x: ".." }))).toBeNull();
+    expect(urlDoBotao("{{campo.link}}/{{campo.x}}/y", ctx({ link: "https://a.com/p", x: ".." }))).toBeNull();
+    // Ponto que NÃO é o segmento inteiro, na consulta ou escrito pelo autor, segue valendo.
+    expect(urlDoBotao("https://a.com/p/{{campo.x}}", ctx({ x: "v1.2" }))).toBe("https://a.com/p/v1.2");
+    expect(urlDoBotao("https://a.com/p?x={{campo.x}}", ctx({ x: ".." }))).toBe("https://a.com/p?x=..");
+    expect(urlDoBotao("https://a.com/p/../q/{{campo.x}}", ctx({ x: "ok" }))).toBe("https://a.com/q/ok");
+  });
+
   it("usuário e senha na URL: null, também quando a variável inicial traz a URL inteira", () => {
     expect(urlDoBotao("{{campo.link}}", ctx({ link: "https://a@evil.com" }))).toBeNull();
     expect(urlDoBotao("{{campo.link}}", ctx({ link: "https://a:b@evil.com/x" }))).toBeNull();

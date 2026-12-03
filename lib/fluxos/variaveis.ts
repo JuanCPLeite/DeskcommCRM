@@ -104,6 +104,12 @@ export function preencher(texto: string, ctx: ContextoDoFluxo): string {
 
 const PADRAO_DE_VARIAVEL = /\{\{\s*([\w.]+)\s*\}\}/g;
 
+/** Quantos segmentos do CAMINHO são `.` ou `..` (inclusive `%2e`) — o que o `new URL` resolve em vez de manter. */
+function segmentosDePonto(url: string): number {
+  const caminho = (url.replace(/^https:\/\/[^/?#]*/i, "").split(/[?#]/)[0] ?? "").split("/");
+  return caminho.filter((parte) => /^(\.|%2e){1,2}$/i.test(parte)).length;
+}
+
 /**
  * A URL de um botão que pode levar variável, REVALIDADA depois de preenchida. Regras (a variável é dado de terceiros: o
  * nome que a pessoa escreveu num campo, a resposta de uma URL):
@@ -112,7 +118,9 @@ const PADRAO_DE_VARIAVEL = /\{\{\s*([\w.]+)\s*\}\}/g;
  *   lugar onde foi posto) e o host final tem de ser o do prefixo;
  * - modelo que COMEÇA em variável (`{{campo.link}}?utm=...`): a primeira variável pode trazer a URL inteira, e o resto do
  *   modelo segue codificado;
- * - nos dois: resultado `https:` bem formado, sem espaço nem quebra de linha e sem usuário/senha na URL.
+ * - nos dois: resultado `https:` bem formado e sem usuário/senha na URL; valor SUBSTITUÍDO nunca vira `.`/`..` de caminho,
+ *   e a variável que entra crua (a inicial) não pode ter espaço, quebra de linha nem caractere de controle. Espaço no texto
+ *   LITERAL do modelo é do autor do fluxo: o `new URL` o normaliza e o botão sai.
  * Devolve a URL NORMALIZADA (`href`), ou `null` quando não dá para enviar com segurança: quem chama omite o botão. Nunca lança.
  */
 export function urlDoBotao(modelo: string, ctx: ContextoDoFluxo): string | null {
@@ -120,17 +128,30 @@ export function urlDoBotao(modelo: string, ctx: ContextoDoFluxo): string | null 
     const codificar = (texto: string) => texto.replace(PADRAO_DE_VARIAVEL, (_, chave: string) => encodeURIComponent(valorDaVariavel(chave, ctx)));
     let resultado: string;
     let hostEsperado: string | null = null;
+    let baseDePontos = 0;
     const literal = /^https:\/\/([^/?#]*)/i.exec(modelo);
     if (literal) {
+      // DUAS guardas redundantes de propósito (defesa em profundidade): esta (variável na autoridade) e a igualdade de
+      // host mais abaixo. Medido tirando UMA de cada vez, contra variável no host, depois do host, na porta e valor
+      // `evil.com/x#`: cada uma sozinha recusa todos os casos (a outra nunca é a única a segurar), e sem as duas o
+      // `https://{{campo.h}}/x` com h=evil.com sai. Por isso não há teste que isole uma delas: seria sabotar o código.
       if (literal[1]!.includes("{{")) return null;
       hostEsperado = new URL(`https://${literal[1]}`).hostname;
       resultado = codificar(modelo);
     } else {
       const inicial = /^\{\{\s*([\w.]+)\s*\}\}/.exec(modelo);
       if (!inicial) return null;
-      resultado = valorDaVariavel(inicial[1]!, ctx) + codificar(modelo.slice(inicial[0].length));
+      const bruto = valorDaVariavel(inicial[1]!, ctx);
+      // Esta variável entra CRUA (é a URL inteira): espaço, quebra de linha ou caractere de controle nela é lixo de
+      // terceiros, não uma URL. Já o texto LITERAL do modelo pode ter espaço — o `new URL` o normaliza, como sempre.
+      if (/[\s\u0000-\u001f\u007f]/.test(bruto)) return null;
+      const resto = modelo.slice(inicial[0].length);
+      baseDePontos = segmentosDePonto(bruto) + segmentosDePonto(resto);
+      resultado = bruto + codificar(resto);
     }
-    if (/\s/.test(resultado)) return null;
+    // Um `.` ou `..` que veio de VARIÁVEL, como segmento inteiro do caminho, sairia do lugar onde foi posto
+    // (`/p/{{campo.x}}/y` com x=`..` vira `/y`): só valem os segmentos de ponto que o próprio modelo escreveu.
+    if (segmentosDePonto(resultado) > (literal ? segmentosDePonto(modelo) : baseDePontos)) return null;
     const u = new URL(resultado);
     if (u.protocol !== "https:" || !u.hostname || u.username !== "" || u.password !== "") return null;
     if (hostEsperado !== null && u.hostname !== hostEsperado) return null;
