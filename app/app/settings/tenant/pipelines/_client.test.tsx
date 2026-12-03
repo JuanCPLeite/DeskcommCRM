@@ -850,6 +850,15 @@ describe("atalho para os campos do contato só no funil padrão (#2791)", () => 
     );
   });
 
+  it("salvar o funil mantém o `escopo: contato` do campo legado, intacto", () => {
+    vi.mocked(updatePipelineConfig).mockClear();
+    render(<PipelinesClient pipelines={[funil(A, "Vendas", { settings: campo("contato") })]} podeEditarConfig />);
+    abrirEditores();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar vocabulário e campos" }));
+    const patch = vi.mocked(updatePipelineConfig).mock.calls.at(-1)![1];
+    expect(patch.fields?.[0]).toMatchObject({ key: "cpf", escopo: "contato" });
+  });
+
   it("'Contato' não é oferecido: não há seletor de escopo para campo novo", () => {
     render(<PipelinesClient pipelines={[funil(A, "Vendas")]} podeEditarConfig />);
     abrirEditores();
