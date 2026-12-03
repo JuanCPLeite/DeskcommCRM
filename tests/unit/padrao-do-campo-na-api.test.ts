@@ -87,7 +87,7 @@ const CAMPO_LIVRE = { key: "idades", label: "Idades das crianças", type: "text"
 
 function bancoDeContatos(
   fields: unknown[],
-  opcoes: { gravados?: Record<string, unknown>; outrosFunis?: unknown[][] } = {},
+  opcoes: { gravados?: Record<string, unknown>; outrosFunis?: unknown[][]; tabelaDeCampos?: unknown[] } = {},
 ) {
   const inserts: Array<Record<string, unknown>> = [];
   const updates: Array<Record<string, unknown>> = [];
@@ -131,13 +131,21 @@ function bancoDeContatos(
     });
     c.maybeSingle = async () => ({ data: linha(), error: null });
     c.then = (ok: (v: unknown) => unknown, ruim?: (e: unknown) => unknown) =>
-      Promise.resolve({
-        data:
-          tabela === "crm_pipelines"
-            ? [{ settings: { fields } }, ...(opcoes.outrosFunis ?? []).map((f) => ({ settings: { fields: f } }))]
-            : [],
-        error: null,
-      }).then(ok, ruim);
+      Promise.resolve(
+        // A tabela de definições do contato: sem `tabelaDeCampos` ela NÃO lê (clone meio atualizado) e vale o legado
+        // do funil — é o que estes casos do #2730 exercitam. Com ela, a tabela vale sozinha.
+        tabela === "contact_field_definitions" && opcoes.tabelaDeCampos === undefined
+          ? { data: null, error: { message: "relation does not exist" } }
+          : {
+              data:
+                tabela === "crm_pipelines"
+                  ? [{ settings: { fields } }, ...(opcoes.outrosFunis ?? []).map((f) => ({ settings: { fields: f } }))]
+                  : tabela === "contact_field_definitions"
+                    ? (opcoes.tabelaDeCampos ?? []).map((definicao, i) => ({ definicao, position: i }))
+                    : [],
+              error: null,
+            },
+      ).then(ok, ruim);
     return c;
   };
 
@@ -543,6 +551,29 @@ describe("as duas réguas filtram por escopo (#2852)", () => {
   it("contato: o padrão de um campo `contato` continua valendo", async () => {
     const doContato = { ...CAMPO_IDADES, escopo: "contato" };
     const { cliente, updates } = bancoDeContatos([doContato], { gravados: {} });
+
+    const erro = await recusa(
+      patchContactHandler(cliente, ctx, CONTATO, { custom_fields: { idades: "dois" } }),
+    );
+
+    expect(erro.status).toBe(422);
+    expect(updates).toHaveLength(0);
+  });
+
+  it("campo APAGADO em Configurações › Campos (tabela vazia) não é mais cobrado, mesmo com a cópia no funil", async () => {
+    const doContato = { ...CAMPO_IDADES, escopo: "contato" };
+    const { cliente, updates } = bancoDeContatos([doContato], { gravados: {}, tabelaDeCampos: [] });
+
+    await patchContactHandler(cliente, ctx, CONTATO, { custom_fields: { idades: "dois" } });
+
+    expect(updates).toHaveLength(1);
+  });
+
+  it("campo que ESTÁ na tabela é cobrado pela definição da tabela", async () => {
+    const { cliente, updates } = bancoDeContatos([], {
+      gravados: {},
+      tabelaDeCampos: [{ ...CAMPO_IDADES, escopo: "contato" }],
+    });
 
     const erro = await recusa(
       patchContactHandler(cliente, ctx, CONTATO, { custom_fields: { idades: "dois" } }),

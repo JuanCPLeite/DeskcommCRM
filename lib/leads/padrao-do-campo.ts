@@ -327,22 +327,40 @@ export async function defsDoPadraoDaOrg(
   organizationId: string,
   escopo: EscopoDoCampo = "negocio",
 ): Promise<DefComPadrao[]> {
-  const settings = await settingsDeTodosOsFunis(supabase, organizationId);
   if (escopo === "contato") {
-    let daTabela: CustomFieldDef[] = [];
-    try {
-      daTabela = await listarDefinicoes(supabase, organizationId);
-    } catch {
-      daTabela = [];
-    }
-    const naTabela = new Set(daTabela.map((d) => d.key));
-    const legado = (settings ?? [])
-      .flatMap((linha) => defsDoPadraoDoFunil(linha, "contato"))
-      .filter((d) => !naTabela.has(d.key));
-    return [...daTabela, ...legado];
+    // TABELA PRIMEIRO: leu a tabela, vale só ela — mesmo vazia. A migration copia
+    // os campos do funil para a tabela e os deixa no `settings`; unir as duas
+    // fontes faria o campo apagado em Configurações › Campos voltar do legado.
+    const daTabela = await definicoesDeContatoDaTabela(supabase, organizationId);
+    if (daTabela) return daTabela;
+    // Só quando a tabela não pôde ser lida (clone meio atualizado, erro de leitura)
+    // o legado volta a valer — e falha como sempre falhou: lista vazia.
+    const settings = await settingsDeTodosOsFunis(supabase, organizationId);
+    return (settings ?? []).flatMap((linha) => defsDoPadraoDoFunil(linha, "contato"));
   }
+  const settings = await settingsDeTodosOsFunis(supabase, organizationId);
   if (!settings) return [];
   return settings.flatMap((linha) => defsDoPadraoDoFunil(linha, escopo));
+}
+
+/**
+ * As definições de contato da TABELA `contact_field_definitions`, ou `null` quando
+ * a leitura falha (tabela ausente num clone meio atualizado, erro do banco).
+ * `[]` é resposta válida: "a organização não tem nenhuma", e é isso que mantém
+ * apagado o campo que foi apagado.
+ *
+ * É a leitura que os três leitores de contato compartilham — o julgamento do PATCH,
+ * o formulário e o diagnóstico do MCP —; cada um decide o que fazer com o `null`.
+ */
+export async function definicoesDeContatoDaTabela(
+  supabase: SupabaseClient,
+  organizationId: string,
+): Promise<CustomFieldDef[] | null> {
+  try {
+    return await listarDefinicoes(supabase, organizationId);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -359,19 +377,14 @@ export async function defsDeContatoDaOrg(
   supabase: SupabaseClient,
   organizationId: string,
 ): Promise<CustomFieldDef[]> {
-  // A tabela `contact_field_definitions` é a fonte; o funil é o legado que ainda
-  // não foi migrado. Mesma chave nos dois: a da tabela vence e aparece uma vez.
-  // Fail-open em cada metade: leitura que falha vale lista vazia, nunca exceção.
-  let daTabela: CustomFieldDef[] = [];
-  try {
-    daTabela = await listarDefinicoes(supabase, organizationId);
-  } catch {
-    daTabela = [];
-  }
+  // TABELA PRIMEIRO (mesma regra de `defsDoPadraoDaOrg`): leu a tabela, vale só
+  // ela, mesmo vazia — senão o campo apagado volta do `settings` do funil, onde a
+  // migration o deixou. O legado só responde quando a tabela não pôde ser lida,
+  // e aí falha como sempre falhou: lista vazia, nunca exceção.
+  const daTabela = await definicoesDeContatoDaTabela(supabase, organizationId);
+  if (daTabela) return daTabela;
   const settings = (await settingsDeTodosOsFunis(supabase, organizationId)) ?? [];
-  const vistos = new Set(daTabela.map((d) => d.key));
-  const legado = camposPorEscopoDosFunis(settings, "contato").filter((d) => !vistos.has(d.key));
-  return [...daTabela, ...legado];
+  return camposPorEscopoDosFunis(settings, "contato");
 }
 
 /**

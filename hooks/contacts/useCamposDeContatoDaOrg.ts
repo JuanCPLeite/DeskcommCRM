@@ -9,8 +9,9 @@ import { apiClient } from "@/lib/api/client";
  * lista de contatos abrir o `EditContactDialog` com a MESMA seção que a ficha
  * mostra.
  *
- * Uma chamada só: a rota faz a união dos campos de contato de todos os funis no
- * servidor, com a mesma leitura que o PATCH usa para julgar o `custom_fields`.
+ * Uma chamada só: a rota lê a tabela de definições (Configurações › Campos) no
+ * servidor, com a mesma leitura que o PATCH usa para julgar o `custom_fields`;
+ * o `settings` dos funis só entra se a tabela não puder ser lida.
  * Juntar os funis aqui seria a segunda régua — e N chamadas de definição.
  *
  * Sem organização não há o que perguntar (`enabled`); falha de leitura devolve
@@ -18,7 +19,9 @@ import { apiClient } from "@/lib/api/client";
  */
 export function useCamposDeContatoDaOrg(habilitado: boolean) {
   return useQuery({
-    queryKey: ["campos-de-contato-da-org"],
+    // Sob o prefixo `["contact-fields"]`: criar/editar/apagar em Configurações ›
+    // Campos (e o «Criar» dos Fluxos) invalidam esse prefixo e a lista acompanha.
+    queryKey: ["contact-fields", "da-org"],
     enabled: habilitado,
     staleTime: 60_000,
     queryFn: async (): Promise<CustomFieldDef[]> => {

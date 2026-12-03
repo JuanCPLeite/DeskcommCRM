@@ -1706,6 +1706,61 @@ function PipelineEditor({
           const condicoesDoCampo = condicoesDeclaradas(f.mostrar_quando);
           const linhas: CondicaoDeMostra[] =
             condicoesDoCampo.length > 0 ? condicoesDoCampo : [{ campo: "" }];
+          // Campo do CONTATO que ficou no funil é só a cópia antiga: a definição
+          // que vale mora em Configurações › Campos, e qualquer edição aqui seria
+          // IGNORADA (a tabela vence por chave). Então a linha é SOMENTE LEITURA,
+          // com uma ação só — remover a cópia. `handleSave` o regrava intacto.
+          if (escopoDoCampo(f) === "contato") {
+            return (
+              <Draggable key={`${f.key}-${i}`} draggableId={`campo-${i}`} index={i}>
+                {(arrastavel, instantaneo) => (
+                  <div
+                    ref={arrastavel.innerRef}
+                    {...arrastavel.draggableProps}
+                    className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-dashed border-border p-2 text-xs${
+                      instantaneo.isDragging ? " shadow-md ring-1 ring-accent/40" : ""
+                    }`}
+                    data-testid={`campo-${i + 1}`}
+                  >
+                    <span
+                      {...arrastavel.dragHandleProps}
+                      aria-label={`${t("Arrastar para reordenar")} ${f.label || f.key || i + 1}`}
+                      data-testid={`arrastar-campo-${i + 1}`}
+                      className="shrink-0 cursor-grab text-muted-foreground"
+                    >
+                      <DragHandle />
+                    </span>
+                    <span className="font-medium">{f.label || f.key}</span>
+                    <code className="text-muted-foreground">{f.key}</code>
+                    <span aria-label={`${t("Escopo do campo")} ${i + 1}`}>{t("Contato (legado)")}</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`${t("Remover campo")} ${f.label || i + 1}`}
+                      onClick={() => setFields(fields.filter((_, j) => j !== i))}
+                    >
+                      <Trash size={14} aria-hidden />
+                    </Button>
+                    <div
+                      className="flex w-full flex-wrap items-center gap-x-3 gap-y-1"
+                      data-testid={`atalho-campos-do-contato-${i + 1}`}
+                    >
+                      <span className="text-muted-foreground">
+                        {t("Só leitura aqui: o campo vive em Configurações › Campos. Esta cópia antiga do funil só pode ser removida.")}{" "}
+                        <Link
+                          href={TELA_DOS_CAMPOS_DO_CONTATO}
+                          className="font-medium text-foreground underline underline-offset-2"
+                        >
+                          {t("Configurações › Campos")}
+                        </Link>
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </Draggable>
+            );
+          }
           return (
           <Draggable key={`${f.key}-${i}`} draggableId={`campo-${i}`} index={i}>
           {(arrastavel, instantaneo) => (

@@ -1,6 +1,7 @@
 /**
- * GET /api/v1/contacts/campos-de-contato — as definições de campo do CONTATO de
- * TODOS os funis da organização, unidas por chave (issue #4929).
+ * GET /api/v1/contacts/campos-de-contato — as definições de campo do CONTATO da
+ * organização (issue #4929): a TABELA `contact_field_definitions` primeiro; o
+ * `settings` dos funis só responde se a tabela não puder ser lida.
  *
  * POR QUE EXISTE: o lápis da lista de contatos abre o MESMO `EditContactDialog`
  * da ficha, e a ficha passa `customFieldDefs` (os campos de escopo `contato` do

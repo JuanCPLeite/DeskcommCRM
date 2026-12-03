@@ -899,6 +899,21 @@ describe("atalho para os campos do contato só no funil padrão (#2791)", () => 
     expect(screen.getByText("Contato (legado)")).toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: /Escopo do campo/i })).toBeNull();
   });
+
+  it("a linha do campo legado do contato é SOMENTE LEITURA: sem edição, só remover", () => {
+    vi.mocked(updatePipelineConfig).mockClear();
+    render(<PipelinesClient pipelines={[funil(A, "Vendas", { settings: campo("contato") })]} podeEditarConfig />);
+    abrirEditores();
+    // a edição seria ignorada (a tabela vence por chave): não há campo para editar
+    expect(screen.queryByLabelText(/Rótulo do campo 1/i)).toBeNull();
+    expect(screen.queryByLabelText(/Chave do campo 1/i)).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /Tipo do campo 1/i })).toBeNull();
+    expect(screen.getByText(/Só leitura aqui/)).toBeInTheDocument();
+    // a única ação é remover a cópia
+    fireEvent.click(screen.getByRole("button", { name: /Remover campo/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar vocabulário e campos" }));
+    expect(vi.mocked(updatePipelineConfig).mock.calls.at(-1)![1].fields ?? []).toHaveLength(0);
+  });
 });
 
 /**

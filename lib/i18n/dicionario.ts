@@ -10493,6 +10493,9 @@ export const DICIONARIO: Traducoes = {
   "Campos do contato são criados em": { es: "Los campos del contacto se crean en" },
   "Configurações › Campos": { es: "Configuración › Campos" },
   "Contato (legado)": { es: "Contacto (heredado)" },
+  "Só leitura aqui: o campo vive em Configurações › Campos. Esta cópia antiga do funil só pode ser removida.": {
+    es: "Solo lectura aquí: el campo vive en Configuración › Campos. Esta copia antigua del embudo solo se puede quitar.",
+  },
   "Abrir Configurações › Campos em outra aba": { es: "Abrir Configuración › Campos en otra pestaña" },
   "Configure sua organização": { es: "Configura tu organización" },
   "Sua conta foi confirmada, mas a organização inicial ainda não foi criada. Informe o nome da sua empresa para concluir o primeiro acesso e abrir o onboarding do CRM.": {

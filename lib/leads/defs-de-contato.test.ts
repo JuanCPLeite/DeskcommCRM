@@ -50,17 +50,20 @@ function banco(opts: {
 
 const linhas = (...defs: unknown[]) => defs.map((definicao) => ({ definicao }));
 
-describe("defsDeContatoDaOrg — tabela vence o funil legado", () => {
-  it("une por chave: a da tabela aparece uma vez, o legado só entra no que falta", async () => {
+describe("defsDeContatoDaOrg — tabela primeiro, legado só se a tabela não lê", () => {
+  it("tabela lida vale SOZINHA: o legado do funil (copiado pela migration) não volta", async () => {
     const db = banco({
       tabela: linhas(campo("cpf", "CPF da tabela")),
       funis: [{ fields: [campo("cpf", "CPF legado"), campo("rg", "RG")] }],
     });
     const defs = await defsDeContatoDaOrg(db, "org-1");
-    expect(defs.map((d) => [d.key, d.label])).toEqual([
-      ["cpf", "CPF da tabela"],
-      ["rg", "RG"],
-    ]);
+    expect(defs.map((d) => [d.key, d.label])).toEqual([["cpf", "CPF da tabela"]]);
+  });
+
+  it("tabela VAZIA com legado presente devolve []: apagado em Campos fica apagado", async () => {
+    const db = banco({ tabela: [], funis: [{ fields: [campo("rg", "RG", "contato", { padrao: "^9" })] }] });
+    expect(await defsDeContatoDaOrg(db, "org-1")).toEqual([]);
+    expect(await defsDoPadraoDaOrg(db, "org-1", "contato")).toEqual([]);
   });
 
   it("organização sem nada devolve []", async () => {
@@ -90,17 +93,29 @@ describe("defsDeContatoDaOrg — tabela vence o funil legado", () => {
 });
 
 describe("defsDoPadraoDaOrg — o julgamento do PATCH", () => {
-  it("contato: tabela vence o legado por chave; negócio não olha a tabela", async () => {
+  it("contato: a tabela vale sozinha; negócio não olha a tabela", async () => {
     const db = banco({
       tabela: linhas(campo("cpf", "CPF da tabela")),
       funis: [{ fields: [campo("cpf", "CPF legado"), campo("rg", "RG"), campo("pedido", "Pedido", "negocio")] }],
     });
-    expect((await defsDoPadraoDaOrg(db, "org-1", "contato")).map((d) => d.label)).toEqual(["CPF da tabela", "RG"]);
+    expect((await defsDoPadraoDaOrg(db, "org-1", "contato")).map((d) => d.label)).toEqual(["CPF da tabela"]);
     expect((await defsDoPadraoDaOrg(db, "org-1", "negocio")).map((d) => d.key)).toEqual(["pedido"]);
+  });
+
+  it("erro de leitura da tabela: o legado (com chave repetida entre funis) segue julgado", async () => {
+    const db = banco({
+      erroTabela: true,
+      funis: [
+        { fields: [campo("cpf", "CPF A", "contato", { padrao: "^1" })] },
+        { fields: [campo("cpf", "CPF B", "contato", { padrao: "^9" })] },
+      ],
+    });
+    expect((await defsDoPadraoDaOrg(db, "org-1", "contato")).map((d) => d.padrao)).toEqual(["^1", "^9"]);
   });
 
   it("a mesma chave de contato em DOIS funis com padrões diferentes: os dois seguem julgados", async () => {
     const db = banco({
+      erroTabela: true, // legado só vale quando a tabela não lê
       funis: [
         { fields: [campo("cpf", "CPF A", "contato", { padrao: "^\\d{11}$" })] },
         { fields: [campo("cpf", "CPF B", "contato", { padrao: "^9" })] },
