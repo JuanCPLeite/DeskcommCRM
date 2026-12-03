@@ -110,6 +110,8 @@ const ERRO_EM_PORTUGUES: Record<string, string> = {
   mfa_required: "Confirme o segundo fator para mudar as etiquetas.",
   forbidden_tenant: "Você não está em nenhuma organização ativa.",
   destino_inexistente: DESTINO_INEXISTENTE,
+  tag_created_color_pending:
+    "A etiqueta foi criada, mas ficou com uma cor provisória. Tire a cor dela na lista de etiquetas.",
 };
 
 /**

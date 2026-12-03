@@ -132,37 +132,48 @@ export async function POST(req: NextRequest): Promise<Response> {
     // colapsados. A caixa digitada é preservada (nome de exibição).
     const nome = tag.replace(/\s+/g, " ").trim();
     const chave = normalizarParaBusca(nome);
-    const achadas: LinhaDeVocabulario[] = [];
-    // Duas sondas: a grafia digitada e a sem acento. A busca do banco só dobra
-    // a caixa; sem a segunda, "víp" não encontraria o "vip" que já existe.
-    for (const busca of new Set([nome.toLowerCase(), chave])) {
+    // A busca do banco só dobra a caixa, então ela não acha a variante com
+    // acento ("víp" x "vip"). Lê a lista SEM busca, página a página, e dobra
+    // caixa e acento aqui, dos dois lados.
+    // ponytail: no máximo 5 páginas de 200 (1000 nomes). Passando disso, a
+    // conferência segue só com o que viu: uma variante que esteja além da 1000a
+    // etiqueta não é vista e pode virar duplicata. Limite residual declarado.
+    const TAMANHO_DA_PAGINA = 200;
+    let jaCurada = false;
+    for (let pagina = 0; pagina < 5 && !jaCurada; pagina++) {
       const { data, error } = await db.rpc("fn_vocabulario_de_tags_pagina", {
-        p_org: auth.org.orgId, p_busca: busca, p_offset: 0, p_limit: 200,
+        p_org: auth.org.orgId, p_busca: "", p_offset: pagina * TAMANHO_DA_PAGINA, p_limit: TAMANHO_DA_PAGINA,
       });
-      const pagina = tagsPageResultSchema.safeParse(data);
-      if (error || !pagina.success)
+      const lida = tagsPageResultSchema.safeParse(data);
+      if (error || !lida.success)
         return fail("internal_error", "Não foi possível concluir a operação.", 500, { requestId });
-      achadas.push(...(pagina.data.items as LinhaDeVocabulario[]));
+      // Só o que está no vocabulário CURADO conta como "já existe": a etiqueta
+      // que só está em uso ou em regra (`no_vocabulario: false`) é curada aqui.
+      jaCurada = (lida.data.items as LinhaDeVocabulario[]).some(
+        (linha) => linha.no_vocabulario === true && normalizarParaBusca(linha.tag) === chave,
+      );
+      if ((pagina + 1) * TAMANHO_DA_PAGINA >= lida.data.total) break;
     }
-    if (achadas.some((linha) => normalizarParaBusca(linha.tag) === chave))
-      return ok({ acao, tag: nome, criada: false }, { requestId });
+    if (jaCurada) return ok({ acao, tag: nome, criada: false }, { requestId });
 
     // Reusa a ÚNICA escrita que põe uma etiqueta no vocabulário curado
     // (`definir_cor` ganha a entrada quando ela não existe), em vez de abrir
     // um caminho novo: dá a cor da paleta e a tira em seguida, o que deixa a
     // entrada no vocabulário, sem cor. Quem exige papel `manager` é a função.
-    for (const cor of [PALETA_DE_ETIQUETAS[0], null]) {
-      const { error } = await db.rpc("fn_vocabulario_de_tags_operar", {
-        p_org: auth.org.orgId, p_acao: "definir_cor", p_tag: nome, p_destino: null, p_cor: cor,
+    const definirCor = (corNova: string | null) =>
+      db.rpc("fn_vocabulario_de_tags_operar", {
+        p_org: auth.org.orgId, p_acao: "definir_cor", p_tag: nome, p_destino: null, p_cor: corNova,
       });
-      if (error) {
-        if (error.code === "42501")
-          return fail("forbidden", "Esta sessão não pode mudar as etiquetas da organização.", 403, { requestId });
-        if (error.code === "22023")
-          return fail("validation_failed", "Confira a etiqueta, o novo nome e a cor.", 422, { requestId });
-        return fail("internal_error", "Não foi possível concluir a operação.", 500, { requestId });
-      }
+    const { error: erroDaCriacao } = await definirCor(PALETA_DE_ETIQUETAS[0] ?? null);
+    if (erroDaCriacao) {
+      if (erroDaCriacao.code === "42501")
+        return fail("forbidden", "Esta sessão não pode mudar as etiquetas da organização.", 403, { requestId });
+      if (erroDaCriacao.code === "22023")
+        return fail("validation_failed", "Confira a etiqueta, o novo nome e a cor.", 422, { requestId });
+      return fail("internal_error", "Não foi possível concluir a operação.", 500, { requestId });
     }
+    // A etiqueta JÁ existe a partir daqui: audita antes do segundo passo, para
+    // que uma falha dele não deixe criação sem registro.
     void audit({
       action: "tag_vocabulary.changed",
       actorUserId: auth.user.id,
@@ -172,6 +183,15 @@ export async function POST(req: NextRequest): Promise<Response> {
       requestId,
       metadata: { acao, tag: nome },
     });
+    let { error: erroDaCor } = await definirCor(null);
+    if (erroDaCor) ({ error: erroDaCor } = await definirCor(null));
+    if (erroDaCor)
+      return fail(
+        "tag_created_color_pending",
+        "A etiqueta foi criada, mas ficou com uma cor provisória. Tire a cor dela na lista de etiquetas.",
+        500,
+        { requestId },
+      );
     return ok({ acao, tag: nome, criada: true }, { requestId });
   }
 

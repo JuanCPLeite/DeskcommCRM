@@ -11672,6 +11672,9 @@ export const DICIONARIO: Traducoes = {
   "Etiqueta criada.": { es: "Etiqueta creada." },
   "Nome da etiqueta": { es: "Nombre de la etiqueta" },
   "Essa etiqueta já existe.": { es: "Esa etiqueta ya existe." },
+  "A etiqueta foi criada, mas ficou com uma cor provisória. Tire a cor dela na lista de etiquetas.": {
+    es: "La etiqueta fue creada, pero quedó con un color provisional. Quítale el color en la lista de etiquetas.",
+  },
   "contato(s) importado(s)": { es: "contacto(s) importado(s)" },
   "linha(s) com problema": { es: "fila(s) con problema" },
   "Não foi possível importar o arquivo.": { es: "No se pudo importar el archivo." },

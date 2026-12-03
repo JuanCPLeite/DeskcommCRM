@@ -10072,5 +10072,6 @@
   "Criar etiqueta": "Create tag",
   "Etiqueta criada.": "Tag created.",
   "Nome da etiqueta": "Tag name",
-  "Essa etiqueta já existe.": "That tag already exists."
+  "Essa etiqueta já existe.": "That tag already exists.",
+  "A etiqueta foi criada, mas ficou com uma cor provisória. Tire a cor dela na lista de etiquetas.": "The tag was created, but it kept a provisional color. Clear its color in the tag list."
 }
