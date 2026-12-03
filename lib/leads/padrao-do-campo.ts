@@ -37,6 +37,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { ApiError } from "@/lib/api/types";
+import { listarDefinicoes } from "@/lib/contact-fields/store";
 import { traduzir } from "@/lib/i18n/dicionario";
 import type { Idioma } from "@/lib/i18n/idiomas";
 import { camposAlterados } from "@/lib/leads/campos-alterados";
@@ -320,6 +321,7 @@ export async function defsDoPadraoDaOrg(
   organizationId: string,
   escopo: EscopoDoCampo = "negocio",
 ): Promise<DefComPadrao[]> {
+  if (escopo === "contato") return defsDeContatoDaOrg(supabase, organizationId);
   const settings = await settingsDeTodosOsFunis(supabase, organizationId);
   if (!settings) return [];
   return settings.flatMap((linha) => defsDoPadraoDoFunil(linha, escopo));
@@ -339,9 +341,19 @@ export async function defsDeContatoDaOrg(
   supabase: SupabaseClient,
   organizationId: string,
 ): Promise<CustomFieldDef[]> {
-  const settings = await settingsDeTodosOsFunis(supabase, organizationId);
-  if (!settings) return [];
-  return camposPorEscopoDosFunis(settings, "contato");
+  // A tabela `contact_field_definitions` é a fonte; o funil é o legado que ainda
+  // não foi migrado. Mesma chave nos dois: a da tabela vence e aparece uma vez.
+  // Fail-open em cada metade: leitura que falha vale lista vazia, nunca exceção.
+  let daTabela: CustomFieldDef[] = [];
+  try {
+    daTabela = await listarDefinicoes(supabase, organizationId);
+  } catch {
+    daTabela = [];
+  }
+  const settings = (await settingsDeTodosOsFunis(supabase, organizationId)) ?? [];
+  const vistos = new Set(daTabela.map((d) => d.key));
+  const legado = camposPorEscopoDosFunis(settings, "contato").filter((d) => !vistos.has(d.key));
+  return [...daTabela, ...legado];
 }
 
 /**
