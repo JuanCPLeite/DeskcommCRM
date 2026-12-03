@@ -21,6 +21,7 @@ import {
 import { updatePipelineConfig } from "@/app/actions/settings/updatePipelineConfig";
 import type { PipelineConfigPatch } from "@/lib/schemas/settings";
 import { camposDoFunil, escopoDoCampo } from "@/lib/leads/campos-do-funil";
+import { TELA_DOS_CAMPOS_DO_CONTATO } from "@/components/contacts/ComoCriarCamposDoContato";
 import {
   DIAS_MAXIMO_DO_RECORTE,
   DIAS_MINIMO_DO_RECORTE,
@@ -2196,39 +2197,32 @@ function PipelineEditor({
               </p>
             </div>
             {/* ── A QUE PERTENCE O CAMPO (issue #2791) ──────────────────────
-                `negocio` (padrão) é o campo como ele sempre foi: aparece no
-                card e no dossiê do negócio, gravado em `crm_leads.custom_fields`.
-                `contato` tira o campo do card e o leva para a ficha do contato,
-                cujo valor mora em `contacts.custom_fields`. A chave só é
-                gravada quando vale `contato` — um funil sem ela continua
-                idêntico ao de antes. */}
-            {/* Fora do funil padrão o seletor só aparece para DESFAZER uma marca
-                "Contato" que já exista (gravada quando este era o padrão). */}
+                Campo do NEGÓCIO é o que este editor cria: aparece no card e no
+                dossiê, gravado em `crm_leads.custom_fields`. Campo do CONTATO
+                tem fonte única própria (Configurações › Campos): "Contato" não
+                é mais oferecido para campo novo, só mostramos o atalho. Um campo
+                que JÁ é `contato` neste funil fica listado como legado, somente
+                leitura quanto ao escopo — e `handleSave` o regrava intacto. */}
             {(ehFunilPadrao || escopoDoCampo(f) === "contato") && (
-              <div className="flex flex-wrap items-center gap-3 lg:col-span-4">
-                <span className="text-xs font-medium">{t("Este campo pertence a:")}</span>
-                <Select
-                  value={escopoDoCampo(f)}
-                  onValueChange={(escopo) => {
-                    const next = [...fields];
-                    const copia = { ...next[i] } as CustomFieldDef;
-                    if (escopo === "contato") copia.escopo = "contato";
-                    else delete (copia as { escopo?: unknown }).escopo;
-                    next[i] = copia;
-                    setFields(next);
-                  }}
-                >
-                  <SelectTrigger
-                    aria-label={`${t("Escopo do campo")} ${i + 1}`}
-                    className="h-8 w-40 text-xs"
+              <div
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs lg:col-span-4"
+                data-testid={`atalho-campos-do-contato-${i + 1}`}
+              >
+                {escopoDoCampo(f) === "contato" && (
+                  <>
+                    <span className="font-medium">{t("Este campo pertence a:")}</span>
+                    <span aria-label={`${t("Escopo do campo")} ${i + 1}`}>{t("Contato (legado)")}</span>
+                  </>
+                )}
+                <span className="text-muted-foreground">
+                  {t("Campos do contato são criados em")}{" "}
+                  <Link
+                    href={TELA_DOS_CAMPOS_DO_CONTATO}
+                    className="font-medium text-foreground underline underline-offset-2"
                   >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="negocio">{t("Negócio")}</SelectItem>
-                    <SelectItem value="contato">{t("Contato")}</SelectItem>
-                  </SelectContent>
-                </Select>
+                    {t("Configurações › Campos")}
+                  </Link>
+                </span>
               </div>
             )}
           </div>

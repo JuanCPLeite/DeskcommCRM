@@ -10485,15 +10485,15 @@ export const DICIONARIO: Traducoes = {
     es: "Campos personalizados definidos en los embudos de la organización.",
   },
   // ─── Onde criar campo do contato (#4744, `ComoCriarCamposDoContato`) ───
-  // Uma frase em pedaços: entre o primeiro e o segundo vem o NOME do funil
-  // padrão (em negrito, sem tradução); o terceiro é o texto do link, no fim.
-  "Você pode criar campos do contato na tela Etapas do funil: no funil": {
-    es: "Puedes crear campos del contacto en la pantalla Etapas del embudo: en el embudo",
+  // Uma frase em dois pedaços: a explicação e o texto do link, no fim.
+  "Você pode criar campos do contato em Configurações › Campos.": {
+    es: "Puedes crear campos del contacto en Configuración › Campos.",
   },
-  ", clique em “Editar vocabulário e campos deste funil” e em “Adicionar campo”. Em “Este campo pertence a:”, troque para “Contato” e salve.": {
-    es: ", haz clic en “Editar vocabulario y campos de este embudo” y en “Agregar campo”. En “Este campo pertenece a:”, cambia a “Contacto” y guarda.",
-  },
-  "Abrir Etapas do funil em outra aba": { es: "Abrir Etapas del embudo en otra pestaña" },
+  // Editor do funil: atalho para o campo do contato (fonte única, Configurações › Campos).
+  "Campos do contato são criados em": { es: "Los campos del contacto se crean en" },
+  "Configurações › Campos": { es: "Configuración › Campos" },
+  "Contato (legado)": { es: "Contacto (heredado)" },
+  "Abrir Configurações › Campos em outra aba": { es: "Abrir Configuración › Campos en otra pestaña" },
   "Configure sua organização": { es: "Configura tu organización" },
   "Sua conta foi confirmada, mas a organização inicial ainda não foi criada. Informe o nome da sua empresa para concluir o primeiro acesso e abrir o onboarding do CRM.": {
     es: "Tu cuenta ya está confirmada, pero todavía no se creó la organización inicial. Escribe el nombre de tu empresa para completar el primer acceso y abrir la configuración inicial del CRM.",

@@ -810,11 +810,11 @@ describe("editor: duas condições de mostrar no mesmo campo (#4041)", () => {
   });
 });
 
-describe("'Este campo pertence a' só no funil padrão (#2791)", () => {
-  // A ficha do contato lê as definições SÓ do funil padrão (/api/v1/pipelines/default).
-  // Marcar "Contato" num funil secundário tiraria o campo do card sem levá-lo à
-  // ficha: ele sumiria de toda tela. A régua é a da rota: `is_default`, senão o
-  // primeiro da lista (que a página entrega por `position`).
+describe("atalho para os campos do contato só no funil padrão (#2791)", () => {
+  // Campo do contato tem fonte única (Configurações › Campos): o editor do funil
+  // não oferece mais "Contato" para campo novo, só o atalho para lá — e só no
+  // funil padrão. Campo que JÁ é `contato` em qualquer funil segue listado como
+  // legado. A régua do padrão: `is_default`, senão o primeiro da lista.
   const campo = (escopo?: "contato") => ({
     fields: [{ key: "cpf", label: "CPF", type: "text", ...(escopo ? { escopo } : {}) }],
   });
@@ -829,14 +829,36 @@ describe("'Este campo pertence a' só no funil padrão (#2791)", () => {
   const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
-  it("sem nenhum funil marcado, o padrão é o primeiro — o seletor aparece só nele", () => {
+  it("sem nenhum funil marcado, o padrão é o primeiro — o atalho aparece só nele, sem seletor", () => {
     render(<PipelinesClient pipelines={[funil(A, "Vendas"), funil(B, "Pos")]} podeEditarConfig />);
     abrirEditores();
-    expect(screen.getAllByLabelText(/Escopo do campo 1/i)).toHaveLength(1);
-    expect(screen.getAllByText("Este campo pertence a:")).toHaveLength(1);
+    expect(screen.getAllByTestId("atalho-campos-do-contato-1")).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Configurações › Campos" })).toHaveLength(1);
+    expect(screen.queryByLabelText(/Escopo do campo 1/i)).toBeNull();
+    expect(screen.queryByText("Este campo pertence a:")).toBeNull();
   });
 
-  it("com is_default no segundo, o seletor sai do primeiro e vai para ele", () => {
+  it("o atalho diz onde criar campo do contato e leva a /app/settings/campos", () => {
+    render(<PipelinesClient pipelines={[funil(A, "Vendas")]} podeEditarConfig />);
+    abrirEditores();
+    expect(screen.getByTestId("atalho-campos-do-contato-1")).toHaveTextContent(
+      "Campos do contato são criados em Configurações › Campos",
+    );
+    expect(screen.getByRole("link", { name: "Configurações › Campos" })).toHaveAttribute(
+      "href",
+      "/app/settings/campos",
+    );
+  });
+
+  it("'Contato' não é oferecido: não há seletor de escopo para campo novo", () => {
+    render(<PipelinesClient pipelines={[funil(A, "Vendas")]} podeEditarConfig />);
+    abrirEditores();
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar campo/i }));
+    expect(screen.queryByRole("combobox", { name: /Escopo do campo/i })).toBeNull();
+    expect(screen.queryByLabelText(/Escopo do campo 2/i)).toBeNull();
+  });
+
+  it("com is_default no segundo, o atalho sai do primeiro e vai para ele", () => {
     const { container } = render(
       <PipelinesClient
         pipelines={[
@@ -849,12 +871,12 @@ describe("'Este campo pertence a' só no funil padrão (#2791)", () => {
     abrirEditores();
     const cards = container.querySelectorAll("h2");
     expect(cards[0]?.textContent).toBe("Vendas");
-    expect(screen.getAllByLabelText(/Escopo do campo 1/i)).toHaveLength(1);
+    expect(screen.getAllByTestId("atalho-campos-do-contato-1")).toHaveLength(1);
     const cardDoPos = cards[1]?.closest("div.space-y-6");
-    expect(cardDoPos?.textContent).toContain("Este campo pertence a:");
+    expect(cardDoPos?.textContent).toContain("Campos do contato são criados em");
   });
 
-  it("num funil secundário, um campo JÁ marcado Contato mantém o seletor para desfazer", () => {
+  it("um campo JÁ marcado Contato fica listado como legado, somente leitura, com o atalho", () => {
     render(
       <PipelinesClient
         pipelines={[funil(A, "Vendas"), funil(B, "Pos", { settings: campo("contato") })]}
@@ -862,7 +884,11 @@ describe("'Este campo pertence a' só no funil padrão (#2791)", () => {
       />,
     );
     abrirEditores();
-    expect(screen.getAllByLabelText(/Escopo do campo 1/i)).toHaveLength(2);
+    // um no funil padrão (negócio: só atalho) e o legado do secundário (rótulo + atalho)
+    expect(screen.getAllByTestId("atalho-campos-do-contato-1")).toHaveLength(2);
+    expect(screen.getAllByLabelText(/Escopo do campo 1/i)).toHaveLength(1);
+    expect(screen.getByText("Contato (legado)")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /Escopo do campo/i })).toBeNull();
   });
 });
 
@@ -934,7 +960,7 @@ describe("lista pesquisável: o controle de múltipla escolha no funil (#3182)",
     render(<PipelinesClient pipelines={[FUNIL_SEM_OPCOES]} podeEditarConfig />);
     abrirEditores();
     // controle: o editor ABRIU — sem isto o `toBeNull` abaixo passa com a tela fechada.
-    expect(screen.getByLabelText(/Escopo do campo 1/i)).toBeInTheDocument();
+    expect(screen.getByTestId("atalho-campos-do-contato-1")).toBeInTheDocument();
     expect(screen.queryByLabelText(/Permitir várias escolhas 1/i)).toBeNull();
   });
 });

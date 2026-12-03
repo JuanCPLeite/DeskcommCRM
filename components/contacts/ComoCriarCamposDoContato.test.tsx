@@ -4,14 +4,16 @@
  * Quem acabou de instalar abria "Novo contato" ou "Editar contato" procurando
  * onde acrescentar um campo e não achava nada: a caixa "Campos personalizados"
  * só existia quando já havia campo, e o lugar de criar (o funil padrão, em
- * Etapas do funil) não aparece na barra lateral. Aqui se mede, nas duas janelas:
+ * Etapas do funil) não aparece na barra lateral. Hoje o campo do contato tem
+ * tela própria (Configurações › Campos) e a leitura é a fonte única
+ * (`useCamposDoContato`). Aqui se mede, nas duas janelas:
  *
- *   • administrador, funil padrão lido e nenhum campo do contato → a dica
- *     aparece, com o nome do funil e o link para Etapas do funil em outra aba;
- *   • a dica NÃO aparece quando a resposta seria falsa ou inútil: o funil ainda
- *     não foi lido (ou nem é lido, como na edição pela lista de contatos), o
+ *   • gerente ou acima, leitura concluída e nenhum campo → a dica aparece, com o
+ *     link para Configurações › Campos em outra aba;
+ *   • a dica NÃO aparece quando a resposta seria falsa ou inútil: a leitura ainda
+ *     não terminou (ou nem é feita, como na edição pela lista de contatos), o
  *     papel não consegue criar campo, ou já existe campo (a caixa de sempre);
- *   • em espanhol, a frase inteira sai em espanhol, com os rótulos da outra tela.
+ *   • em espanhol, a frase inteira sai em espanhol.
  */
 import { createElement, type ReactElement } from "react";
 import { render, screen } from "@testing-library/react";
@@ -24,10 +26,10 @@ import type { CustomFieldDef } from "@/components/contacts/CustomFieldsEditor";
 import { IdiomaProvider } from "@/lib/i18n/IdiomaProvider";
 import type { Contact } from "@/lib/types/contacts";
 
-const { org, funilPadrao } = vi.hoisted(() => ({
+const { org, leitura } = vi.hoisted(() => ({
   org: { role: "admin" as string },
-  /** O que `useDefaultPipeline` devolve: `undefined` = a leitura ainda corre. */
-  funilPadrao: { data: undefined as unknown },
+  /** O que `useCamposDoContato` devolve: `isSuccess: false` = a leitura ainda corre. */
+  leitura: { data: [] as unknown[], isSuccess: false },
 }));
 
 vi.mock("@/hooks/auth/AuthProvider", () => ({
@@ -46,11 +48,9 @@ vi.mock("@/hooks/tags/useDefinirCorDaEtiqueta", () => ({
 vi.mock("@/hooks/contacts/useContactTagVocabulary", () => ({
   useContactTagVocabulary: () => ({ data: [], isError: false }),
 }));
-vi.mock("@/hooks/pipelines/useDefaultPipeline", () => ({
-  useDefaultPipeline: () => ({ data: funilPadrao.data }),
+vi.mock("@/hooks/contacts/useCamposDoContato", () => ({
+  useCamposDoContato: () => ({ data: leitura.data, isSuccess: leitura.isSuccess }),
 }));
-
-const NOME_DO_FUNIL = "Atendimento - Clínica Sorriso (novo)";
 
 const CAMPO_DO_CONTATO: CustomFieldDef = {
   key: "convenio",
@@ -59,15 +59,9 @@ const CAMPO_DO_CONTATO: CustomFieldDef = {
   escopo: "contato",
 } as CustomFieldDef;
 
-/** A frase inteira como o administrador lê, com o nome do funil no meio. */
-const DICA_PT =
-  "Você pode criar campos do contato na tela Etapas do funil: no funil Atendimento - Clínica Sorriso (novo), " +
-  "clique em “Editar vocabulário e campos deste funil” e em “Adicionar campo”. " +
-  "Em “Este campo pertence a:”, troque para “Contato” e salve. Abrir Etapas do funil em outra aba";
-const DICA_ES =
-  "Puedes crear campos del contacto en la pantalla Etapas del embudo: en el embudo Atendimento - Clínica Sorriso (novo), " +
-  "haz clic en “Editar vocabulario y campos de este embudo” y en “Agregar campo”. " +
-  "En “Este campo pertenece a:”, cambia a “Contacto” y guarda. Abrir Etapas del embudo en otra pestaña";
+/** A frase inteira como quem administra lê. */
+const DICA_PT = "Você pode criar campos do contato em Configurações › Campos. Abrir Configurações › Campos em outra aba";
+const DICA_ES = "Puedes crear campos del contacto en Configuración › Campos. Abrir Configuración › Campos en otra pestaña";
 
 const contato = {
   id: "33333333-3333-4333-8333-333333333333",
@@ -95,7 +89,7 @@ function edicao(
       open
       onOpenChange={vi.fn()}
       customFieldDefs={[]}
-      funilDosCampos={{ name: NOME_DO_FUNIL }}
+      camposLidos
       {...props}
     />,
   );
@@ -105,26 +99,25 @@ function cadastro(locale: "pt-BR" | "es" = "pt-BR") {
   return noIdioma(locale, <NewContactDialog open onOpenChange={vi.fn()} />);
 }
 
-function funilLido(fields: CustomFieldDef[] = []) {
-  funilPadrao.data = {
-    pipeline: { id: "p1", name: NOME_DO_FUNIL, settings: { fields } },
-    stages: [],
-  };
+function leituraConcluida(campos: CustomFieldDef[] = []) {
+  leitura.data = campos;
+  leitura.isSuccess = true;
 }
 
 const dica = () => screen.queryByTestId("como-criar-campos-do-contato");
 
 beforeEach(() => {
   org.role = "admin";
-  funilPadrao.data = undefined;
+  leitura.data = [];
+  leitura.isSuccess = false;
 });
 
 describe("Editar contato (a ficha)", () => {
-  it("administrador, funil lido e nenhum campo: diz onde criar, com link em outra aba", () => {
+  it("gerente, leitura concluída e nenhum campo: diz onde criar, com link em outra aba", () => {
     edicao();
     expect(dica()).toHaveTextContent(DICA_PT, { normalizeWhitespace: true });
     const link = screen.getByTestId("link-criar-campos-do-contato");
-    expect(link).toHaveAttribute("href", "/app/settings/tenant/pipelines");
+    expect(link).toHaveAttribute("href", "/app/settings/campos");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
@@ -134,13 +127,13 @@ describe("Editar contato (a ficha)", () => {
     expect(dica()).toHaveTextContent(DICA_ES, { normalizeWhitespace: true });
   });
 
-  it("sem o funil lido (a lista de contatos, ou a leitura em curso) não afirma que falta campo", () => {
-    edicao({ funilDosCampos: undefined });
+  it("sem a leitura concluída (a lista de contatos, ou a leitura em curso) não afirma que falta campo", () => {
+    edicao({ camposLidos: false });
     expect(dica()).toBeNull();
   });
 
-  it("gerente não vê a dica: criar campo é só do administrador", () => {
-    org.role = "manager";
+  it("gerente vê a dica; atendente não: criar campo é de quem gerencia", () => {
+    org.role = "agent";
     edicao();
     expect(dica()).toBeNull();
   });
@@ -153,34 +146,35 @@ describe("Editar contato (a ficha)", () => {
 });
 
 describe("Novo contato", () => {
-  it("administrador, funil lido e nenhum campo do contato: diz onde criar", () => {
-    funilLido();
+  it("gerente, leitura concluída e nenhum campo do contato: diz onde criar", () => {
+    leituraConcluida();
+    org.role = "manager";
     cadastro();
     expect(dica()).toHaveTextContent(DICA_PT, { normalizeWhitespace: true });
   });
 
-  it("enquanto o funil não chega, nada pisca", () => {
+  it("enquanto a leitura não termina, nada pisca", () => {
     cadastro();
     expect(dica()).toBeNull();
   });
 
   it("atendente não vê a dica", () => {
     org.role = "agent";
-    funilLido();
+    leituraConcluida();
     cadastro();
     expect(dica()).toBeNull();
   });
 
   it("com campo do contato, mostra o campo e nenhuma dica", () => {
-    funilLido([CAMPO_DO_CONTATO]);
+    leituraConcluida([CAMPO_DO_CONTATO]);
     cadastro();
     expect(dica()).toBeNull();
     expect(screen.getByText("Campos personalizados")).toBeInTheDocument();
   });
 
-  it("campo só do negócio não conta: a ficha do contato continua sem campo e a dica aparece", () => {
-    funilLido([{ key: "valor", label: "Valor", type: "text" } as CustomFieldDef]);
+  it("a dica não depende do funil: a fonte é a leitura única dos campos do contato", () => {
+    leituraConcluida();
     cadastro();
-    expect(dica()).toHaveTextContent(DICA_PT, { normalizeWhitespace: true });
+    expect(dica()).toBeInTheDocument();
   });
 });
