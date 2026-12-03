@@ -1,7 +1,8 @@
 /**
  * Configurações → Campos. Onde a organização define os campos personalizados do
- * CONTATO (o CPF, o convênio, o código do cliente) que a ficha, o cadastro e o
- * MCP passam a mostrar e gravar.
+ * CONTATO (o CPF, o convênio, o código do cliente) que a ficha e o cadastro
+ * passam a mostrar e gravar, que o PATCH passa a validar e que a ferramenta de
+ * diagnóstico do MCP (`crm_save_lead_diagnosis`) passa a respeitar.
  *
  * `manager` para entrar, igual a Tags: mudar a definição reescreve a ficha de
  * toda a organização — configuração, não atendimento. Mesmo critério da rota
