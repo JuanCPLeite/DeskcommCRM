@@ -10068,5 +10068,9 @@
   "Os campos personalizados do contato: criar, ajustar o tipo e o formato, ou excluir.": "Custom contact fields: create them, adjust the type and format, or delete them.",
   "Nome do campo": "Field name",
   "Opções": "Options",
-  "Link": "Link"
+  "Link": "Link",
+  "Criar etiqueta": "Create tag",
+  "Etiqueta criada.": "Tag created.",
+  "Nome da etiqueta": "Tag name",
+  "Essa etiqueta já existe.": "That tag already exists."
 }

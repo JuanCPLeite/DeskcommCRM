@@ -43,6 +43,8 @@ import { mfaEmDivida } from "@/lib/auth/server";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { vocabularioDeTagsSchema, type LinhaDeVocabulario } from "@/lib/schemas/tags";
 import { createClient } from "@/lib/supabase/server";
+import { normalizarParaBusca } from "@/lib/leads/campos-pesquisaveis";
+import { PALETA_DE_ETIQUETAS } from "@/lib/tags/cor-da-etiqueta";
 
 export const dynamic = "force-dynamic";
 
@@ -124,6 +126,55 @@ export async function POST(req: NextRequest): Promise<Response> {
   const { acao, tag, destino, cor } = parsed.data;
 
   const db = await createClient();
+
+  if (acao === "criar") {
+    // O nome entra como o vocabulário o lê: aparado e com os espaços internos
+    // colapsados. A caixa digitada é preservada (nome de exibição).
+    const nome = tag.replace(/\s+/g, " ").trim();
+    const chave = normalizarParaBusca(nome);
+    const achadas: LinhaDeVocabulario[] = [];
+    // Duas sondas: a grafia digitada e a sem acento. A busca do banco só dobra
+    // a caixa; sem a segunda, "víp" não encontraria o "vip" que já existe.
+    for (const busca of new Set([nome.toLowerCase(), chave])) {
+      const { data, error } = await db.rpc("fn_vocabulario_de_tags_pagina", {
+        p_org: auth.org.orgId, p_busca: busca, p_offset: 0, p_limit: 200,
+      });
+      const pagina = tagsPageResultSchema.safeParse(data);
+      if (error || !pagina.success)
+        return fail("internal_error", "Não foi possível concluir a operação.", 500, { requestId });
+      achadas.push(...(pagina.data.items as LinhaDeVocabulario[]));
+    }
+    if (achadas.some((linha) => normalizarParaBusca(linha.tag) === chave))
+      return ok({ acao, tag: nome, criada: false }, { requestId });
+
+    // Reusa a ÚNICA escrita que põe uma etiqueta no vocabulário curado
+    // (`definir_cor` ganha a entrada quando ela não existe), em vez de abrir
+    // um caminho novo: dá a cor da paleta e a tira em seguida, o que deixa a
+    // entrada no vocabulário, sem cor. Quem exige papel `manager` é a função.
+    for (const cor of [PALETA_DE_ETIQUETAS[0], null]) {
+      const { error } = await db.rpc("fn_vocabulario_de_tags_operar", {
+        p_org: auth.org.orgId, p_acao: "definir_cor", p_tag: nome, p_destino: null, p_cor: cor,
+      });
+      if (error) {
+        if (error.code === "42501")
+          return fail("forbidden", "Esta sessão não pode mudar as etiquetas da organização.", 403, { requestId });
+        if (error.code === "22023")
+          return fail("validation_failed", "Confira a etiqueta, o novo nome e a cor.", 422, { requestId });
+        return fail("internal_error", "Não foi possível concluir a operação.", 500, { requestId });
+      }
+    }
+    void audit({
+      action: "tag_vocabulary.changed",
+      actorUserId: auth.user.id,
+      organizationId: auth.org.orgId,
+      resourceType: "organization",
+      resourceId: auth.org.orgId,
+      requestId,
+      metadata: { acao, tag: nome },
+    });
+    return ok({ acao, tag: nome, criada: true }, { requestId });
+  }
+
   // #2855 — com a tela paginada, o destino da junção é digitado, não escolhido
   // numa lista. A função só recusa destino vazio: um nome que não existe faria
   // "juntar" virar um renomear sem aviso. A conferência é no vocabulário INTEIRO

@@ -25,7 +25,7 @@ import { corDeEtiquetaValida, normalizarCorDeEtiqueta } from "@/lib/tags/cor-da-
 export const TAG_MAX = 60;
 
 /** Ações do vocabulário. Cada uma é uma operação atômica do banco. */
-export const ACOES_DE_VOCABULARIO = ["renomear", "juntar", "excluir", "definir_cor"] as const;
+export const ACOES_DE_VOCABULARIO = ["renomear", "juntar", "excluir", "definir_cor", "criar"] as const;
 export type AcaoDeVocabulario = (typeof ACOES_DE_VOCABULARIO)[number];
 
 export const tagSchema = z
@@ -96,6 +96,17 @@ export const vocabularioDeTagsSchema = z
         path: ["cor"],
         message: "cor_invalida_para_acao",
       });
+      return;
+    }
+    // `criar` só fala do nome: destino aqui faria a tela prometer um renome.
+    if (valor.acao === "criar") {
+      if (valor.destino != null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["destino"],
+          message: "destino_invalido_para_acao",
+        });
+      }
       return;
     }
     if (valor.acao === "excluir") return;
