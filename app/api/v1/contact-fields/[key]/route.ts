@@ -11,6 +11,7 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { mfaEmDivida } from "@/lib/auth/server";
 import { atualizarDefinicao, excluirDefinicao } from "@/lib/contact-fields/store";
+import { recusaDoPadrao, separarRemocoes } from "@/lib/contact-fields/padrao-valido";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { customFieldSchema } from "@/lib/schemas/settings";
 import { createClient } from "@/lib/supabase/server";
@@ -29,7 +30,8 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
     return fail("mfa_required", "Confirme a verificação em duas etapas.", 403, { requestId });
 
   const { key } = await ctx.params;
-  const parsed = customFieldSchema.partial().safeParse(await req.json().catch(() => null));
+  const { corpo, remover } = separarRemocoes(await req.json().catch(() => null));
+  const parsed = customFieldSchema.partial().safeParse(corpo);
   if (!parsed.success) {
     return fail("validation_failed", "Confira os dados do campo.", 422, {
       requestId,
@@ -43,9 +45,14 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
     });
   }
 
+  const recusa = recusaDoPadrao(parsed.data.padrao);
+  if (recusa) {
+    return fail("validation_failed", "Confira o padrão do campo.", 422, { requestId, details: [recusa] });
+  }
+
   try {
     const db = await createClient();
-    const def = await atualizarDefinicao(db, auth.org.orgId, key, parsed.data);
+    const def = await atualizarDefinicao(db, auth.org.orgId, key, parsed.data, remover);
     if (!def) return fail("not_found", "Campo não encontrado.", 404, { requestId });
     void audit({
       action: "contact_field.updated",
@@ -55,7 +62,7 @@ export async function PATCH(req: NextRequest, ctx: Ctx): Promise<Response> {
       resourceType: "organization",
       resourceId: auth.org.orgId,
       requestId,
-      metadata: { key, campos: Object.keys(parsed.data) },
+      metadata: { key, campos: [...Object.keys(parsed.data), ...remover] },
     });
     return ok({ definicao: def }, { requestId });
   } catch {

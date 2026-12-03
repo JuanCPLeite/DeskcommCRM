@@ -18,6 +18,7 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { mfaEmDivida } from "@/lib/auth/server";
 import { criarDefinicao, listarDefinicoes } from "@/lib/contact-fields/store";
+import { recusaDoPadrao, separarRemocoes } from "@/lib/contact-fields/padrao-valido";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { customFieldSchema } from "@/lib/schemas/settings";
 import { createClient } from "@/lib/supabase/server";
@@ -46,12 +47,20 @@ export async function POST(req: NextRequest): Promise<Response> {
   if (await mfaEmDivida())
     return fail("mfa_required", "Confirme a verificação em duas etapas.", 403, { requestId });
 
-  const parsed = customFieldSchema.safeParse(await req.json().catch(() => null));
+  const { corpo } = separarRemocoes(await req.json().catch(() => null));
+  const parsed = customFieldSchema.safeParse(corpo);
   if (!parsed.success) {
     return fail("validation_failed", "Confira a chave, o nome e o tipo do campo.", 422, {
       requestId,
       details: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
     });
+  }
+
+  // O schema compartilhado não refina o `padrao` (de propósito): a recusa da regex
+  // quebrada é daqui — gravada, ela fecharia toda escrita naquele campo.
+  const recusa = recusaDoPadrao(parsed.data.padrao);
+  if (recusa) {
+    return fail("validation_failed", "Confira o padrão do campo.", 422, { requestId, details: [recusa] });
   }
 
   try {

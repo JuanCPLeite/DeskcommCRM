@@ -15,6 +15,20 @@ import { customFieldSchema, type CustomFieldDef } from "@/lib/schemas/settings";
 
 const TABELA = "contact_field_definitions";
 
+/**
+ * `padrao` e `mensagem_padrao` em branco NUNCA são gravados: um `padrao` vazio
+ * FECHA o campo (`padrao_invalido`, lib/leads/padrao-do-campo.ts) e uma mensagem
+ * vazia é só ruído. Em branco quer dizer "sem" — a chave sai da definição.
+ */
+function semBrancos<T extends Record<string, unknown>>(def: T): T {
+  const out: Record<string, unknown> = { ...def };
+  for (const k of ["padrao", "mensagem_padrao"]) {
+    const v = out[k];
+    if (v === null || (typeof v === "string" && v.trim() === "")) delete out[k];
+  }
+  return out as T;
+}
+
 function lerDefinicao(bruto: unknown): CustomFieldDef | null {
   const r = customFieldSchema.safeParse(bruto);
   return r.success ? r.data : null;
@@ -45,7 +59,7 @@ export async function criarDefinicao(
   org: string,
   def: CustomFieldDef,
 ): Promise<{ ok: true; def: CustomFieldDef } | { ok: false; motivo: "chave_repetida" }> {
-  const definicao = customFieldSchema.parse({ ...def, escopo: "contato" });
+  const definicao = customFieldSchema.parse(semBrancos({ ...def, escopo: "contato" }));
 
   const { data: ultima, error: erroPosicao } = await db
     .from(TABELA)
@@ -67,12 +81,20 @@ export async function criarDefinicao(
   return { ok: true, def: definicao };
 }
 
-/** Atualiza a definição. A `key` não muda (é a identidade e a chave em `contacts.custom_fields`). */
+/** As chaves que um PATCH pode pedir para REMOVER da definição (`null` no corpo). */
+export type ChaveRemovivel = "padrao" | "mensagem_padrao" | "options";
+
+/**
+ * Atualiza a definição. A `key` não muda (é a identidade e a chave em
+ * `contacts.custom_fields`). `remover` tira a chave da definição: o merge
+ * `{...base, ...parcial}` sozinho nunca apaga nada, e JSON não carrega `undefined`.
+ */
 export async function atualizarDefinicao(
   db: SupabaseClient,
   org: string,
   key: string,
   parcial: Partial<CustomFieldDef>,
+  remover: readonly ChaveRemovivel[] = [],
 ): Promise<CustomFieldDef | null> {
   const { data: atual, error: erroLeitura } = await db
     .from(TABELA)
@@ -86,7 +108,9 @@ export async function atualizarDefinicao(
   const base = lerDefinicao((atual as { definicao?: unknown }).definicao);
   // Linha com `definicao` corrompida: não há o que mesclar, e lançar ZodError aqui seria 500.
   if (!base) return null;
-  const definicao = customFieldSchema.parse({ ...base, ...parcial, key, escopo: "contato" });
+  const mesclada: Record<string, unknown> = semBrancos({ ...base, ...parcial, key, escopo: "contato" });
+  for (const k of remover) delete mesclada[k];
+  const definicao = customFieldSchema.parse(mesclada);
   const { error } = await db
     .from(TABELA)
     .update({ definicao, updated_at: new Date().toISOString() })

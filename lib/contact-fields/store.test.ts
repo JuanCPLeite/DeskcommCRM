@@ -114,6 +114,29 @@ describe("store de definições de campo do contato", () => {
     expect(await atualizarDefinicao(db, "org-1", "nao-existe", { label: "x" })).toBeNull();
   });
 
+  it("atualizar com remover tira a chave da definição guardada (o merge sozinho nunca apaga)", async () => {
+    const { db, linhas } = bancoMinimo();
+    await criarDefinicao(db, "org-1", def("placa", { padrao: "^a$", mensagem_padrao: "x", options: [{ value: "a", label: "A" }] }));
+    const sem = await atualizarDefinicao(db, "org-1", "placa", { label: "Placa" }, ["padrao", "mensagem_padrao", "options"]);
+    expect(sem).not.toHaveProperty("padrao");
+    expect(sem).not.toHaveProperty("mensagem_padrao");
+    expect(sem).not.toHaveProperty("options");
+    expect(linhas[0]!.definicao).not.toHaveProperty("padrao");
+    // sem `remover`, o que não viaja continua como estava
+    await criarDefinicao(db, "org-1", def("rg", { padrao: "^b$" }));
+    expect(await atualizarDefinicao(db, "org-1", "rg", { label: "RG" })).toMatchObject({ padrao: "^b$" });
+  });
+
+  it("padrão em branco nunca é gravado, nem ao criar nem ao atualizar", async () => {
+    const { db, linhas } = bancoMinimo();
+    await criarDefinicao(db, "org-1", def("a", { padrao: "  ", mensagem_padrao: "" }));
+    expect(linhas[0]!.definicao).not.toHaveProperty("padrao");
+    expect(linhas[0]!.definicao).not.toHaveProperty("mensagem_padrao");
+    await criarDefinicao(db, "org-1", def("b", { padrao: "^x$" }));
+    await atualizarDefinicao(db, "org-1", "b", { padrao: "" });
+    expect(linhas[1]!.definicao).not.toHaveProperty("padrao");
+  });
+
   it("a position da próxima definição ignora outras organizações", async () => {
     const { db, linhas } = bancoMinimo([
       { organization_id: "org-2", key: "x", position: 9, definicao: def("x", { escopo: "contato" }) },

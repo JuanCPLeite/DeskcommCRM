@@ -149,7 +149,13 @@ export function PainelDeCampos({ podeEscrever }: { podeEscrever: boolean }) {
   function mensagemDoErro(e: unknown): string {
     if (e instanceof ApiError) {
       if (e.code === "custom_field_key_taken") return t("Já existe um campo do contato com essa chave.");
-      if (e.code === "validation_failed") return t("Confira a chave, o nome e o tipo do campo.");
+      if (e.code === "validation_failed") {
+        // A rota manda `details` como lista de { path, message }; o padrão tem frase própria.
+        const detalhes = e.details as unknown;
+        if (Array.isArray(detalhes) && detalhes.some((d) => (d as { path?: string })?.path === "padrao"))
+          return t("O padrão não é uma expressão regular válida.");
+        return t("Confira a chave, o nome e o tipo do campo.");
+      }
       if (e.code === "forbidden") return t("Só um gerente ou administrador da organização pode mudar os campos.");
       if (e.code === "mfa_required") return t("Confirme o segundo fator para mudar os campos.");
       if (!e.semEnvelope && e.message && e.status < 500) return e.message;
@@ -172,14 +178,17 @@ export function PainelDeCampos({ podeEscrever }: { podeEscrever: boolean }) {
       setErro(t("Informe ao menos uma opção."));
       return;
     }
+    const temPadrao = comPadrao && padrao !== "";
+    const mensagem = rascunho.mensagem_padrao.trim();
     const corpo = {
       label: rascunho.label.trim(),
       type: rascunho.type,
-      ...(comOpcoes ? { options: opcoes } : criando ? {} : { options: undefined }),
-      ...(comPadrao && padrao !== "" ? { padrao } : {}),
-      ...(comPadrao && padrao !== "" && rascunho.mensagem_padrao.trim() !== ""
-        ? { mensagem_padrao: rascunho.mensagem_padrao.trim() }
-        : {}),
+      // Criar: o que não existe não viaja. Editar: o que a pessoa esvaziou (ou o
+      // tipo deixou de usar) viaja como `null` — o PATCH só substitui o que vem,
+      // e `undefined` some no JSON, deixando a chave antiga na definição.
+      ...(comOpcoes ? { options: opcoes } : criando ? {} : { options: null }),
+      ...(temPadrao ? { padrao } : criando ? {} : { padrao: null }),
+      ...(temPadrao && mensagem !== "" ? { mensagem_padrao: mensagem } : criando ? {} : { mensagem_padrao: null }),
     };
     setOcupado(true);
     setErro(null);
@@ -187,13 +196,7 @@ export function PainelDeCampos({ podeEscrever }: { podeEscrever: boolean }) {
       if (criando) {
         await apiClient.post("/api/v1/contact-fields", { key: rascunho.key, ...corpo });
       } else {
-        // PATCH parcial só substitui o que viaja: apagar o padrão exige mandar o
-        // campo vazio, senão o valor antigo ficaria na definição.
-        await apiClient.patch(`/api/v1/contact-fields/${encodeURIComponent(rascunho.editando!)}`, {
-          ...corpo,
-          padrao: comPadrao ? padrao || undefined : undefined,
-          mensagem_padrao: comPadrao ? rascunho.mensagem_padrao.trim() || undefined : undefined,
-        });
+        await apiClient.patch(`/api/v1/contact-fields/${encodeURIComponent(rascunho.editando!)}`, corpo);
       }
       await queryClient.invalidateQueries({ queryKey: ["contact-fields"] });
       toast.success(criando ? t("Campo criado.") : t("Campo atualizado."));
@@ -226,7 +229,7 @@ export function PainelDeCampos({ podeEscrever }: { podeEscrever: boolean }) {
     !rascunho ||
     rascunho.label.trim() === "" ||
     rascunho.key === "" ||
-    !/^[a-z][a-z0-9_]*$/i.test(rascunho.key);
+    !/^[a-z][a-z0-9_]*$/.test(rascunho.key);
 
   return (
     <div className="flex flex-col gap-4">
@@ -337,7 +340,7 @@ export function PainelDeCampos({ podeEscrever }: { podeEscrever: boolean }) {
               value={rascunho.key}
               maxLength={40}
               readOnly={rascunho.editando !== null}
-              onChange={(e) => mudar({ key: e.target.value, chaveTocada: true })}
+              onChange={(e) => mudar({ key: e.target.value.toLowerCase(), chaveTocada: true })}
             />
             <p className="text-xs text-muted-foreground">
               {rascunho.editando !== null

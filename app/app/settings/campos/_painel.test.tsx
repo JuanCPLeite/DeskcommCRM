@@ -23,6 +23,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.f
 const DEFINICOES = [
   { key: "cpf", label: "CPF", type: "text", escopo: "contato" },
   { key: "convenio", label: "Convênio", type: "select", escopo: "contato", options: [{ value: "a", label: "A" }] },
+  { key: "placa", label: "Placa", type: "text", escopo: "contato", padrao: "^[A-Z]{3}$", mensagem_padrao: "Use 3 letras" },
 ];
 
 function montar(podeEscrever = true) {
@@ -113,6 +114,73 @@ describe("PainelDeCampos", () => {
     expect(screen.getByText(/os valores já gravados nos contatos ficam guardados/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Confirmar" }));
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith("/api/v1/contact-fields/cpf"));
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+  });
+
+  it("editar: a chave é somente leitura e o PATCH vai para a chave do campo, relendo a lista", async () => {
+    const user = userEvent.setup();
+    api.patch.mockResolvedValue({ data: { definicao: {} } });
+    montar();
+    await screen.findByText("Convênio");
+    await user.click(screen.getAllByRole("button", { name: "Editar" })[0]!);
+    const chave = screen.getByLabelText("Chave");
+    expect(chave).toHaveValue("cpf");
+    expect(chave).toHaveAttribute("readonly");
+    await user.type(chave, "x");
+    expect(chave).toHaveValue("cpf");
+    const rotulo = screen.getByLabelText("Nome do campo");
+    await user.clear(rotulo);
+    await user.type(rotulo, "CPF do titular");
+    expect(chave).toHaveValue("cpf");
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith(
+        "/api/v1/contact-fields/cpf",
+        expect.objectContaining({ label: "CPF do titular", type: "text" }),
+      ),
+    );
+    expect(api.post).not.toHaveBeenCalled();
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+  });
+
+  it("editar e esvaziar o padrão manda null (e não some do JSON): padrão, mensagem e opções", async () => {
+    const user = userEvent.setup();
+    api.patch.mockResolvedValue({ data: { definicao: {} } });
+    montar();
+    await screen.findByText("Placa");
+    // 3ª linha: Placa
+    await user.click(screen.getAllByRole("button", { name: "Editar" })[2]!);
+    const padrao = screen.getByLabelText("Padrão (expressão regular)");
+    expect(padrao).toHaveValue("^[A-Z]{3}$");
+    await user.clear(padrao);
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+    const [url, corpo] = api.patch.mock.calls[0]!;
+    expect(url).toBe("/api/v1/contact-fields/placa");
+    expect(corpo).toMatchObject({ padrao: null, mensagem_padrao: null, options: null });
+    // o que o JSON leva: `null` sobrevive, `undefined` não
+    expect(JSON.parse(JSON.stringify(corpo))).toHaveProperty("padrao", null);
+  });
+
+  it("editar um campo que deixa de ser lista manda options null", async () => {
+    const user = userEvent.setup();
+    api.patch.mockResolvedValue({ data: { definicao: {} } });
+    montar();
+    await screen.findByText("Convênio");
+    await user.click(screen.getAllByRole("button", { name: "Editar" })[1]!);
+    await user.selectOptions(screen.getByLabelText("Tipo"), "text");
+    await user.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+    expect(api.patch.mock.calls[0]![1]).toMatchObject({ type: "text", options: null, padrao: null });
+  });
+
+  it("a chave digitada em maiúsculas vira minúscula e a sugestão não a sobrescreve depois", async () => {
+    const user = userEvent.setup();
+    montar();
+    await screen.findByText("Convênio");
+    await user.click(screen.getByRole("button", { name: "Novo campo" }));
+    await user.type(screen.getByLabelText("Chave"), "ABC");
+    expect(screen.getByLabelText("Chave")).toHaveValue("abc");
   });
 
   it("quem só lê vê a lista e nenhum controle de escrita", async () => {

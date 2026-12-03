@@ -154,6 +154,64 @@ describe("/api/v1/contact-fields", () => {
     expect(auditar).not.toHaveBeenCalled();
   });
 
+  describe("padrão (regex)", () => {
+    const guardado = () => banco.linhas[0]!.definicao as Record<string, unknown>;
+
+    it("POST com regex quebrada: 422 validation_failed com detalhe em padrao, sem gravar nem auditar", async () => {
+      const r = await POST(req(def("placa", { padrao: "^(" })));
+      expect(r.status).toBe(422);
+      const corpo = (await r.json()) as { error: { code: string; details: Array<{ path: string }> } };
+      expect(corpo.error.code).toBe("validation_failed");
+      expect(corpo.error.details.map((d) => d.path)).toEqual(["padrao"]);
+      expect(banco.linhas).toHaveLength(0);
+      expect(auditar).not.toHaveBeenCalled();
+    });
+
+    it("PATCH com regex quebrada: 422, a definição e a auditoria ficam como estavam", async () => {
+      await POST(req(def("placa", { padrao: "^[A-Z]+$" })));
+      auditar.mockClear();
+      const r = await PATCH(req({ padrao: "[" }), ctx("placa"));
+      expect(r.status).toBe(422);
+      expect((await json(r)).error?.code).toBe("validation_failed");
+      expect(guardado().padrao).toBe("^[A-Z]+$");
+      expect(auditar).not.toHaveBeenCalled();
+    });
+
+    it("POST e PATCH com regex válida gravam o padrão", async () => {
+      expect((await POST(req(def("placa", { padrao: "^[A-Z]{3}$" })))).status).toBe(201);
+      expect(guardado().padrao).toBe("^[A-Z]{3}$");
+      expect((await PATCH(req({ padrao: "^[0-9]+$" }), ctx("placa"))).status).toBe(200);
+      expect(guardado().padrao).toBe("^[0-9]+$");
+    });
+
+    it("PATCH com padrao null remove a chave (e a mensagem, e as opções) da definição guardada", async () => {
+      await POST(
+        req(def("sit", { type: "select", options: [{ value: "a", label: "A" }], padrao: "^a$", mensagem_padrao: "so a" })),
+      );
+      auditar.mockClear();
+      const r = await PATCH(req({ padrao: null, mensagem_padrao: null, options: null }), ctx("sit"));
+      expect(r.status).toBe(200);
+      for (const k of ["padrao", "mensagem_padrao", "options"]) expect(guardado()).not.toHaveProperty(k);
+      expect(Object.keys((await json(r)).data.definicao)).not.toContain("padrao");
+      expect(auditar.mock.calls[0]![0]).toMatchObject({
+        metadata: { campos: expect.arrayContaining(["padrao", "mensagem_padrao", "options"]) },
+      });
+    });
+
+    it('PATCH com padrao "" (ou só espaços) remove a chave: nunca grava padrão vazio', async () => {
+      await POST(req(def("placa", { padrao: "^a$", mensagem_padrao: "x" })));
+      expect((await PATCH(req({ padrao: "   ", mensagem_padrao: "" }), ctx("placa"))).status).toBe(200);
+      expect(guardado()).not.toHaveProperty("padrao");
+      expect(guardado()).not.toHaveProperty("mensagem_padrao");
+    });
+
+    it('POST com padrao "" ou null não grava a chave', async () => {
+      expect((await POST(req(def("a", { padrao: "" })))).status).toBe(201);
+      expect((await POST(req(def("b", { padrao: null })))).status).toBe(201);
+      for (const l of banco.linhas) expect(l.definicao).not.toHaveProperty("padrao");
+    });
+  });
+
   it("DELETE remove e audita uma vez; inexistente é 404", async () => {
     await POST(req(def("cpf")));
     auditar.mockClear();
