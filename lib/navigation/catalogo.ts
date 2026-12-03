@@ -1227,6 +1227,19 @@ export const NAV_CATALOG = [
     minRole: "manager",
   },
   {
+    // Os campos personalizados do CONTATO (CPF, convênio, código do cliente).
+    // Mesmo `manager` de Tags e da rota `/api/v1/contact-fields`: mudar a
+    // definição reescreve a ficha de toda a organização. É o destino do link
+    // `TELA_DOS_CAMPOS_DO_CONTATO` do cadastro e da ficha.
+    href: "/app/settings/campos",
+    label: "Campos",
+    description: "Os campos personalizados do contato: criar, ajustar o tipo e o formato, ou excluir.",
+    icon: "ListChecks",
+    group: "organizacao",
+    section: "Sua empresa",
+    minRole: "manager",
+  },
+  {
     // A área única dos recursos opcionais (pedido do mantenedor, doc 73/80):
     // tudo o que a empresa pode ligar, com o estado e o caminho até a tela onde
     // se liga. Só leitura — quem liga continua sendo a tela do assunto.
