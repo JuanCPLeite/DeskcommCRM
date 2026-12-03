@@ -6187,6 +6187,45 @@ export type Database = {
           },
         ];
       };
+      contact_field_definitions: {
+        Row: {
+          created_at: string;
+          definicao: Json;
+          id: string;
+          key: string;
+          organization_id: string;
+          position: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          definicao: Json;
+          id?: string;
+          key: string;
+          organization_id: string;
+          position?: number;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          definicao?: Json;
+          id?: string;
+          key?: string;
+          organization_id?: string;
+          position?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "contact_field_definitions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       contact_field_proposals: {
         Row: {
           campo: string;
