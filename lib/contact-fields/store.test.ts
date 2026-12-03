@@ -114,6 +114,42 @@ describe("store de definições de campo do contato", () => {
     expect(await atualizarDefinicao(db, "org-1", "nao-existe", { label: "x" })).toBeNull();
   });
 
+  it("a position da próxima definição ignora outras organizações", async () => {
+    const { db, linhas } = bancoMinimo([
+      { organization_id: "org-2", key: "x", position: 9, definicao: def("x", { escopo: "contato" }) },
+    ]);
+    await criarDefinicao(db, "org-1", def("cpf"));
+    expect(linhas.find((l) => l.organization_id === "org-1")?.position).toBe(0);
+  });
+
+  it("atualizar e excluir só alcançam a organização pedida (mesma chave nas duas)", async () => {
+    const { db } = bancoMinimo();
+    await criarDefinicao(db, "org-1", def("cpf"));
+    await criarDefinicao(db, "org-2", def("cpf"));
+
+    await atualizarDefinicao(db, "org-1", "cpf", { label: "Só da 1" });
+    expect((await listarDefinicoes(db, "org-2"))[0]?.label).toBe("CPF");
+    expect((await listarDefinicoes(db, "org-1"))[0]?.label).toBe("Só da 1");
+
+    expect(await excluirDefinicao(db, "org-1", "cpf")).toBe(true);
+    expect((await listarDefinicoes(db, "org-2")).map((d) => d.key)).toEqual(["cpf"]);
+    expect(await listarDefinicoes(db, "org-1")).toEqual([]);
+  });
+
+  it("atualizar uma chave que só existe em outra organização devolve null", async () => {
+    const { db } = bancoMinimo();
+    await criarDefinicao(db, "org-2", def("cpf"));
+    expect(await atualizarDefinicao(db, "org-1", "cpf", { label: "x" })).toBeNull();
+    expect((await listarDefinicoes(db, "org-2"))[0]?.label).toBe("CPF");
+  });
+
+  it("definicao corrompida no banco: atualizar devolve null em vez de lançar", async () => {
+    const { db } = bancoMinimo([
+      { organization_id: "org-1", key: "cpf", position: 0, definicao: { lixo: true } },
+    ]);
+    expect(await atualizarDefinicao(db, "org-1", "cpf", { label: "x" })).toBeNull();
+  });
+
   it("exclui: true na primeira vez, false depois", async () => {
     const { db } = bancoMinimo();
     await criarDefinicao(db, "org-1", def("cpf"));

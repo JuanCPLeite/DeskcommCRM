@@ -84,12 +84,9 @@ export async function atualizarDefinicao(
   if (!atual) return null;
 
   const base = lerDefinicao((atual as { definicao?: unknown }).definicao);
-  const definicao = customFieldSchema.parse({
-    ...(base ?? {}),
-    ...parcial,
-    key,
-    escopo: "contato",
-  });
+  // Linha com `definicao` corrompida: não há o que mesclar, e lançar ZodError aqui seria 500.
+  if (!base) return null;
+  const definicao = customFieldSchema.parse({ ...base, ...parcial, key, escopo: "contato" });
   const { error } = await db
     .from(TABELA)
     .update({ definicao, updated_at: new Date().toISOString() })

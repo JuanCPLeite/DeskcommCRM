@@ -315,14 +315,32 @@ async function settingsDeTodosOsFunis(
  * Falha de leitura devolve lista vazia — fail-open do resto da casa
  * (`settingsDoFunil` faz o mesmo): sem definição não há o que cobrar, e a
  * escrita segue como hoje em vez de a rota cair.
+ *
+ * No escopo `contato` a tabela `contact_field_definitions` vem primeiro e vence
+ * o legado por chave; mas as definições legadas de cada funil são mantidas COM
+ * as chaves repetidas entre funis — `validaPadroes` agrupa por chave e julga
+ * todos os candidatos, então deduplicar aqui deixaria de cobrar o segundo padrão.
+ * (A leitura deduplicada, para formulário, é `defsDeContatoDaOrg`.)
  */
 export async function defsDoPadraoDaOrg(
   supabase: SupabaseClient,
   organizationId: string,
   escopo: EscopoDoCampo = "negocio",
 ): Promise<DefComPadrao[]> {
-  if (escopo === "contato") return defsDeContatoDaOrg(supabase, organizationId);
   const settings = await settingsDeTodosOsFunis(supabase, organizationId);
+  if (escopo === "contato") {
+    let daTabela: CustomFieldDef[] = [];
+    try {
+      daTabela = await listarDefinicoes(supabase, organizationId);
+    } catch {
+      daTabela = [];
+    }
+    const naTabela = new Set(daTabela.map((d) => d.key));
+    const legado = (settings ?? [])
+      .flatMap((linha) => defsDoPadraoDoFunil(linha, "contato"))
+      .filter((d) => !naTabela.has(d.key));
+    return [...daTabela, ...legado];
+  }
   if (!settings) return [];
   return settings.flatMap((linha) => defsDoPadraoDoFunil(linha, escopo));
 }
@@ -331,11 +349,11 @@ export async function defsDoPadraoDaOrg(
  * As definições de CONTATO de todos os funis, unidas por chave (#4929) — o que o
  * diálogo de edição do contato tem de mostrar.
  *
- * É a MESMA leitura de `defsDoPadraoDaOrg` e a MESMA união que o PATCH julga,
- * com a diferença de vir inteira (`CustomFieldDef`, com `options`, `required` e
- * `mostrar_quando`) e sem chave repetida: o formulário desenha um campo por
- * chave, e a definição que aparece é a primeira da ordem em que o servidor as
- * julga. Servida por UMA chamada — a lista de contatos não pergunta por funil.
+ * Mesmas fontes de `defsDoPadraoDaOrg` (tabela + funis), mas SEM chave repetida:
+ * o formulário desenha um campo por chave, e a definição que aparece é a da
+ * tabela ou, na falta, a primeira da ordem dos funis. O PATCH, ao contrário,
+ * julga as duplicatas entre funis (`defsDoPadraoDaOrg`). Servida por UMA
+ * chamada — a lista de contatos não pergunta por funil.
  */
 export async function defsDeContatoDaOrg(
   supabase: SupabaseClient,

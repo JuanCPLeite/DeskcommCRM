@@ -3,29 +3,42 @@ import { describe, expect, it } from "vitest";
 
 import { defsDeContatoDaOrg, defsDoPadraoDaOrg } from "./padrao-do-campo";
 
-const campo = (key: string, label: string, escopo: "contato" | "negocio" = "contato") => ({
+const campo = (key: string, label: string, escopo: "contato" | "negocio" = "contato", extra = {}) => ({
   key,
   label,
   type: "text",
   escopo,
+  ...extra,
 });
 
-/** `tabela` = linhas de contact_field_definitions; `funis` = settings dos funis; `erroTabela` simula falha. */
-function banco(opts: { tabela?: unknown[]; funis?: unknown[]; erroTabela?: boolean }): SupabaseClient {
+/**
+ * `tabela` = linhas de contact_field_definitions ({ organization_id, definicao });
+ * `funis` = settings dos funis da org-1; `erroTabela` simula falha. O fake HONRA `.eq`.
+ */
+function banco(opts: {
+  tabela?: Array<{ organization_id?: string; definicao: unknown }>;
+  funis?: unknown[];
+  erroTabela?: boolean;
+}): SupabaseClient {
   const from = (nome: string) => {
+    const filtros: Array<[string, unknown]> = [];
     const resultado = () => {
       if (nome === "contact_field_definitions") {
         if (opts.erroTabela) return { data: null, error: { message: "boom" } };
-        return { data: (opts.tabela ?? []).map((definicao, i) => ({ definicao, position: i })), error: null };
+        const linhas = (opts.tabela ?? [])
+          .map((l, i) => ({ organization_id: "org-1", position: i, ...l }))
+          .filter((l) => filtros.every(([c, v]) => (l as Record<string, unknown>)[c] === v));
+        return { data: linhas, error: null };
       }
       if (nome === "crm_pipelines") {
-        return { data: (opts.funis ?? []).map((settings) => ({ settings })), error: null };
+        const doOrg1 = filtros.every(([c, v]) => c !== "organization_id" || v === "org-1");
+        return { data: doOrg1 ? (opts.funis ?? []).map((settings) => ({ settings })) : [], error: null };
       }
       throw new Error(`tabela inesperada ${nome}`);
     };
     const q: Record<string, unknown> = {
       select: () => q,
-      eq: () => q,
+      eq: (c: string, v: unknown) => (filtros.push([c, v]), q),
       order: () => q,
       then: (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) =>
         Promise.resolve().then(resultado).then(ok, ko),
@@ -35,10 +48,12 @@ function banco(opts: { tabela?: unknown[]; funis?: unknown[]; erroTabela?: boole
   return { from } as unknown as SupabaseClient;
 }
 
+const linhas = (...defs: unknown[]) => defs.map((definicao) => ({ definicao }));
+
 describe("defsDeContatoDaOrg — tabela vence o funil legado", () => {
   it("une por chave: a da tabela aparece uma vez, o legado só entra no que falta", async () => {
     const db = banco({
-      tabela: [campo("cpf", "CPF da tabela")],
+      tabela: linhas(campo("cpf", "CPF da tabela")),
       funis: [{ fields: [campo("cpf", "CPF legado"), campo("rg", "RG")] }],
     });
     const defs = await defsDeContatoDaOrg(db, "org-1");
@@ -53,7 +68,7 @@ describe("defsDeContatoDaOrg — tabela vence o funil legado", () => {
   });
 
   it("pula linha malformada da tabela sem lançar", async () => {
-    const db = banco({ tabela: [{ lixo: 1 }, campo("cpf", "CPF")] });
+    const db = banco({ tabela: linhas({ lixo: 1 }, campo("cpf", "CPF")) });
     expect((await defsDeContatoDaOrg(db, "org-1")).map((d) => d.key)).toEqual(["cpf"]);
   });
 
@@ -62,12 +77,38 @@ describe("defsDeContatoDaOrg — tabela vence o funil legado", () => {
     expect((await defsDeContatoDaOrg(db, "org-1")).map((d) => d.key)).toEqual(["rg"]);
   });
 
-  it("defsDoPadraoDaOrg(contato) lê a mesma união; negócio não olha a tabela", async () => {
+  it("linha da tabela de OUTRA organização não aparece", async () => {
     const db = banco({
-      tabela: [campo("cpf", "CPF da tabela")],
+      tabela: [
+        { organization_id: "org-2", definicao: campo("segredo", "De outra org") },
+        { organization_id: "org-1", definicao: campo("cpf", "CPF") },
+      ],
+    });
+    expect((await defsDeContatoDaOrg(db, "org-1")).map((d) => d.key)).toEqual(["cpf"]);
+    expect((await defsDoPadraoDaOrg(db, "org-1", "contato")).map((d) => d.key)).toEqual(["cpf"]);
+  });
+});
+
+describe("defsDoPadraoDaOrg — o julgamento do PATCH", () => {
+  it("contato: tabela vence o legado por chave; negócio não olha a tabela", async () => {
+    const db = banco({
+      tabela: linhas(campo("cpf", "CPF da tabela")),
       funis: [{ fields: [campo("cpf", "CPF legado"), campo("rg", "RG"), campo("pedido", "Pedido", "negocio")] }],
     });
     expect((await defsDoPadraoDaOrg(db, "org-1", "contato")).map((d) => d.label)).toEqual(["CPF da tabela", "RG"]);
     expect((await defsDoPadraoDaOrg(db, "org-1", "negocio")).map((d) => d.key)).toEqual(["pedido"]);
+  });
+
+  it("a mesma chave de contato em DOIS funis com padrões diferentes: os dois seguem julgados", async () => {
+    const db = banco({
+      funis: [
+        { fields: [campo("cpf", "CPF A", "contato", { padrao: "^\\d{11}$" })] },
+        { fields: [campo("cpf", "CPF B", "contato", { padrao: "^9" })] },
+      ],
+    });
+    const defs = await defsDoPadraoDaOrg(db, "org-1", "contato");
+    expect(defs.map((d) => d.padrao)).toEqual(["^\\d{11}$", "^9"]);
+    // e a leitura de formulário continua com uma só por chave
+    expect((await defsDeContatoDaOrg(db, "org-1")).map((d) => d.label)).toEqual(["CPF A"]);
   });
 });
