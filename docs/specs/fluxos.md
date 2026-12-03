@@ -98,6 +98,13 @@ A **origem** de cada evento vem automática (`comentario_post|reel|anuncio|live`
 | `notificar` | Aviso à equipe |
 | `retornar_ferramenta` | Devolve resultado ao agente que chamou (gatilho `agente_ferramenta`) |
 
+### Variáveis do contato e URL de botão
+- **`{{campo.chave}}`** lê o valor de um campo do contato (`contacts.custom_fields`), lido ao vivo a cada início e retomada (não fica guardado na execução). Só chave plana (`campo.a.b` não lê nada); campo sem valor vira vazio.
+- **Definição dos campos:** uma lista por organização, na tabela `contact_field_definitions` (tela Configurações › Campos, rota `/api/v1/contact-fields`). Antes cada funil guardava a sua cópia em `pipeline.settings.fields`; a migration 9629 copiou as definições de escopo contato (o funil mais antigo vence chave repetida) e não mudou nenhum valor.
+- **`definir_campo`** grava no contato e **atualiza o contexto**: o passo seguinte já enxerga o valor novo em `{{campo.chave}}`. O valor aceita variável, inclusive `{{campo.outra}}`.
+- **URL do botão** (`acao: url`) aceita variável e é revalidada depois de preenchida (`urlDoBotao`, `lib/fluxos/variaveis.ts`): o modelo começa com `https://` ou com `{{`. Com host literal, variável no host (antes do primeiro `/`, `?` ou `#`) é recusada e o host final tem de ser o literal; todo valor depois dele entra codificado. Modelo que começa em variável deixa a primeira trazer a URL inteira, e o resto entra codificado. O resultado tem de ser `https:` bem formado, sem espaço nem quebra de linha e sem usuário/senha. URL inválida: o botão é omitido e o histórico da execução ganha o aviso «botão X sem link válido».
+- **Editor:** o botão "Inserir variável" oferece as variáveis nos campos de texto do painel do nó, e o seletor de campo oferece "Criar «x»", que cria a **definição** do campo (tipo texto) antes de escolhê-lo.
+
 ## 4. Execução
 
 Uma **execução** é uma linha: fluxo, versão publicada, contato, conta, nó atual, contexto e, se estiver parada, **quando acordar** ou **o que a acorda**.

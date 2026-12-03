@@ -146,5 +146,7 @@ de exemplo do dono.
   desta entrega precisa de número livre medido, não do `ls`.
 - A régua de padrão do campo (#2730) e a `obrigatorio_em` (#1536) precisam seguir valendo: a tabela
   carrega os mesmos atributos e os testes existentes dessas réguas rodam sem mudança.
-- `crm_lead_activities` e a ficha não mudam; a gravação de campo continua passando pelo PATCH/handler
-  que já audita e dispara `campo_alterado`.
+- `crm_lead_activities` não muda, e a gravação de campo continua passando pelo PATCH/handler
+  que já audita e dispara `campo_alterado`. **A ficha do contato, o `NewContactDialog` e o editor de campos
+  do funil MUDAM** (passam a ler a rota única `/api/v1/contact-fields`; o editor do funil deixa de criar
+  campo de escopo `contato`): a frase anterior, "a ficha não muda", estava errada.
