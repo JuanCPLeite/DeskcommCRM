@@ -110,7 +110,98 @@ const ERRO_EM_PORTUGUES: Record<string, string> = {
   mfa_required: "Confirme o segundo fator para mudar as etiquetas.",
   forbidden_tenant: "Você não está em nenhuma organização ativa.",
   destino_inexistente: DESTINO_INEXISTENTE,
+  tag_created_color_pending:
+    "A etiqueta foi criada, mas ficou com uma cor provisória. Tire a cor dela na lista de etiquetas.",
 };
+
+/**
+ * "Criar etiqueta": põe um nome no vocabulário curado SEM usá-lo em nenhum
+ * contato (a etiqueta nasce com uso zero e fica disponível nos seletores).
+ * Só quem pode escrever o vocabulário (manager+) vê o controle; o servidor
+ * recusa de novo. Repetida (sem diferença de caixa ou acento) é 200 sem criar.
+ */
+export function CriarEtiqueta({ idioma, podeEscrever }: { idioma: Idioma; podeEscrever: boolean }) {
+  const t = (texto: string) => traduzir(texto, idioma);
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [aberto, setAberto] = useState(false);
+  const [nome, setNome] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  if (!podeEscrever) return null;
+
+  async function criar() {
+    setOcupado(true);
+    try {
+      const resposta = await fetch("/api/v1/tags/vocabulario", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ acao: "criar", tag: nome }),
+      });
+      const corpo = (await resposta.json().catch(() => null)) as
+        | { data?: { criada?: boolean }; error?: { code?: string } }
+        | null;
+      if (!resposta.ok) {
+        const codigo = corpo?.error?.code ?? "internal_error";
+        toast.error(t(ERRO_EM_PORTUGUES[codigo] ?? "Não foi possível concluir agora. Tente de novo."));
+        return;
+      }
+      if (corpo?.data?.criada === false) {
+        toast.info(t("Essa etiqueta já existe."));
+      } else {
+        toast.success(t("Etiqueta criada."));
+        invalidarCoresDasEtiquetas(queryClient);
+        for (const queryKey of CHAVES_COM_NOME_DE_ETIQUETA) {
+          void queryClient.invalidateQueries({ queryKey: [...queryKey] });
+        }
+        router.refresh();
+      }
+      setNome("");
+      setAberto(false);
+    } catch {
+      toast.error(
+        t("Não foi possível falar com o servidor. Recarregue a página e confira antes de tentar de novo."),
+      );
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  if (!aberto) {
+    return (
+      <div>
+        <Button variant="outline" onClick={() => setAberto(true)}>
+          {t("Criar etiqueta")}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <form
+      className="flex max-w-xl items-end gap-2"
+      onSubmit={(evento) => {
+        evento.preventDefault();
+        if (nome.trim().length > 0 && !ocupado) void criar();
+      }}
+    >
+      <div className="flex flex-1 flex-col gap-2">
+        <Label htmlFor="nome-da-etiqueta-nova">{t("Nome da etiqueta")}</Label>
+        <Input
+          id="nome-da-etiqueta-nova"
+          value={nome}
+          onChange={(evento) => setNome(evento.target.value)}
+          maxLength={60}
+          autoFocus
+        />
+      </div>
+      <Button type="submit" disabled={ocupado || nome.trim().length === 0}>
+        {ocupado ? t("Aplicando...") : t("Criar")}
+      </Button>
+      <Button type="button" variant="ghost" disabled={ocupado} onClick={() => setAberto(false)}>
+        {t("Cancelar")}
+      </Button>
+    </form>
+  );
+}
 
 export function PainelDeTags({ tags, idioma, paginado = false }: { tags: LinhaDeVocabulario[]; idioma: Idioma; paginado?: boolean }) {
   const t = (texto: string) => traduzir(texto, idioma);

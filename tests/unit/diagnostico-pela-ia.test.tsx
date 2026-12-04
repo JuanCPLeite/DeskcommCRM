@@ -90,6 +90,8 @@ function fichaDaEquipe(): Record<string, unknown> {
 interface Banco {
   contacts: Linha[];
   crm_pipelines: Linha[];
+  /** A fonte das definições de campo do contato (Configurações › Campos). */
+  contact_field_definitions: Linha[];
   rpc: Array<{ nome: string; args: Linha }>;
   /** Anonimiza a ficha ENTRE a leitura do handler e a gravação. */
   anonimizarAntesDaGravacao?: string;
@@ -115,6 +117,7 @@ function novoBanco(): Banco {
       },
     ],
     crm_pipelines: [],
+    contact_field_definitions: [],
     rpc: [],
   };
 }
@@ -122,7 +125,7 @@ function novoBanco(): Banco {
 /** Dublê que aplica `eq` e recusa tabela que não conhece (prova que a conferência de campos não roda). */
 function clienteFalso(banco: Banco) {
   const from = (tabela: string) => {
-    if (tabela !== "contacts" && tabela !== "crm_pipelines") {
+    if (tabela !== "contacts" && tabela !== "crm_pipelines" && tabela !== "contact_field_definitions") {
       throw new Error(`tabela inesperada: ${tabela}`);
     }
     let linhas = [...((banco as unknown as Record<string, Linha[]>)[tabela] ?? [])];
@@ -328,9 +331,10 @@ describe("os outros custom_fields ficam como estavam", () => {
 
   it("campo de contato declarado pela organização (segmento) não é sobrescrito", async () => {
     const banco = novoBanco();
-    banco.crm_pipelines.push({
+    // Criado em Configurações › Campos: a definição mora SÓ na tabela, nunca no funil.
+    banco.contact_field_definitions.push({
       organization_id: ORG,
-      settings: { fields: [{ key: "segmento", label: "Segmento", type: "select", escopo: "contato" }] },
+      definicao: { key: "segmento", label: "Segmento", type: "select", escopo: "contato" },
     });
     const r = await executar(banco, { contact_id: DO_TURNO, segmento: "Padaria", resumo: "Ok." });
     expect(r).toMatchObject({ gravado: true, campos: ["resumo"], preservados: ["segmento"] });
@@ -483,9 +487,9 @@ describe("token de integração precisa de contacts:write (a mesma régua do crm
 });
 
 describe("leitura dos campos da organização falhou: fecha, não grava", () => {
-  it("⭐ crm_pipelines com erro: recusa indisponivel, nada vai ao banco", async () => {
+  it("⭐ tabela de campos com erro: recusa indisponivel, nada vai ao banco", async () => {
     const banco = novoBanco();
-    banco.falhaNaLeitura = "crm_pipelines";
+    banco.falhaNaLeitura = "contact_field_definitions";
     const r = await executar(banco, { contact_id: DO_TURNO, segmento: "clínica" });
     expect(r).toMatchObject({ gravado: false, motivo: "indisponivel" });
     expect(banco.rpc).toEqual([]);

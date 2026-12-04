@@ -25,8 +25,7 @@ import { useContactTagVocabulary } from "@/hooks/contacts/useContactTagVocabular
 import { useDefinirCorDaEtiqueta } from "@/hooks/tags/useDefinirCorDaEtiqueta";
 import { AbrirConversaAposSalvar } from "@/components/channels/AbrirConversaAposSalvar";
 import type { AlvoDeConversa } from "@/components/channels/SeletorDeCanalParaConversa";
-import { useDefaultPipeline } from "@/hooks/pipelines/useDefaultPipeline";
-import { camposDoFunil, camposPorEscopo } from "@/lib/leads/campos-do-funil";
+import { useCamposDoContato } from "@/hooks/contacts/useCamposDoContato";
 import { CustomFieldsEditor } from "@/components/contacts/CustomFieldsEditor";
 import { ComoCriarCamposDoContato } from "@/components/contacts/ComoCriarCamposDoContato";
 import { EtiquetasDoContato } from "@/components/contacts/EtiquetasDoContato";
@@ -89,14 +88,13 @@ export function NewContactDialog({
   const org = useActiveOrg();
   const perfil = perfilDoPais(org?.country);
   const create = useCreateContact(leadId);
-  // Mesma definição da ficha: campos do contato no funil padrão, sem defaults de nicho.
-  const pipeline = useDefaultPipeline(open && Boolean(org));
-  const campos = camposPorEscopo(camposDoFunil(pipeline.data?.pipeline?.settings), "contato");
-  // A dica de onde criar campo (#4744) espera o funil LIDO: enquanto a leitura
+  // Mesma fonte da ficha: a leitura única dos campos do contato.
+  const camposLidos = useCamposDoContato(open && Boolean(org));
+  const campos = camposLidos.data ?? [];
+  // A dica de onde criar campo (#4744) espera a leitura CONCLUÍDA: enquanto ela
   // corre, `campos` também é `[]`, e a dica piscaria para quem já tem campo.
-  // Só admin: `updatePipelineConfig` recusa os outros papéis.
-  const funilDosCampos = pipeline.data?.pipeline ?? null;
-  const podeCriarCampos = roleAtLeast(org?.role, "admin");
+  // Só manager: a escrita da definição (`/api/v1/contact-fields`) recusa abaixo disso.
+  const podeCriarCampos = roleAtLeast(org?.role, "manager");
   /**
    * A CONVERSA A ABRIR DEPOIS DE SALVAR (#3483) — `null` = nada pendente.
    *
@@ -393,8 +391,7 @@ export function NewContactDialog({
               />
             </div>
           ) : (
-            podeCriarCampos &&
-            funilDosCampos && <ComoCriarCamposDoContato nomeDoFunil={funilDosCampos.name} />
+            podeCriarCampos && camposLidos.isSuccess && <ComoCriarCamposDoContato />
           )}
           {serverError && (
             <p className="text-sm text-error-fg">{serverError}</p>

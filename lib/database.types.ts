@@ -5529,6 +5529,9 @@ export type Database = {
           datafy_phone_number_id: string | null;
           datafy_token_encrypted: string | null;
           datafy_waba_id: string | null;
+          social_token_encrypted: string | null;
+          social_token_expires_at: string | null;
+          social_account_id: string | null;
           display_name: string | null;
           engine: string;
           entry_pipeline_id: string | null;
@@ -5574,6 +5577,9 @@ export type Database = {
           datafy_phone_number_id?: string | null;
           datafy_token_encrypted?: string | null;
           datafy_waba_id?: string | null;
+          social_token_encrypted?: string | null;
+          social_token_expires_at?: string | null;
+          social_account_id?: string | null;
           display_name?: string | null;
           engine?: string;
           entry_pipeline_id?: string | null;
@@ -5618,6 +5624,9 @@ export type Database = {
           datafy_phone_number_id?: string | null;
           datafy_token_encrypted?: string | null;
           datafy_waba_id?: string | null;
+          social_token_encrypted?: string | null;
+          social_token_expires_at?: string | null;
+          social_account_id?: string | null;
           display_name?: string | null;
           engine?: string;
           entry_pipeline_id?: string | null;
@@ -6173,6 +6182,45 @@ export type Database = {
             foreignKeyName: "config_aviso_de_caso_organization_id_fkey";
             columns: ["organization_id"];
             isOneToOne: true;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      contact_field_definitions: {
+        Row: {
+          created_at: string;
+          definicao: Json;
+          id: string;
+          key: string;
+          organization_id: string;
+          position: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          definicao: Json;
+          id?: string;
+          key: string;
+          organization_id: string;
+          position?: number;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          definicao?: Json;
+          id?: string;
+          key?: string;
+          organization_id?: string;
+          position?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "contact_field_definitions_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
             referencedRelation: "organizations";
             referencedColumns: ["id"];
           },
@@ -9090,6 +9138,147 @@ export type Database = {
             columns: ["reverses_entry_id"];
             isOneToOne: false;
             referencedRelation: "financial_entries";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      fluxo_execucoes: {
+        Row: {
+          acordar_em: string | null;
+          contact_id: string;
+          contexto: Json;
+          created_at: string;
+          espera_por: string | null;
+          estado: string;
+          evento_chave: string;
+          fluxo_id: string;
+          fluxo_versao: number;
+          historico: Json;
+          id: string;
+          motivo: string | null;
+          no_atual: string | null;
+          organization_id: string;
+          social_account_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          acordar_em?: string | null;
+          contact_id: string;
+          contexto?: Json;
+          created_at?: string;
+          espera_por?: string | null;
+          estado?: string;
+          evento_chave: string;
+          fluxo_id: string;
+          fluxo_versao: number;
+          historico?: Json;
+          id?: string;
+          motivo?: string | null;
+          no_atual?: string | null;
+          organization_id: string;
+          social_account_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          acordar_em?: string | null;
+          contact_id?: string;
+          contexto?: Json;
+          created_at?: string;
+          espera_por?: string | null;
+          estado?: string;
+          evento_chave?: string;
+          fluxo_id?: string;
+          fluxo_versao?: number;
+          historico?: Json;
+          id?: string;
+          motivo?: string | null;
+          no_atual?: string | null;
+          organization_id?: string;
+          social_account_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fluxo_execucoes_contact_id_fkey";
+            columns: ["contact_id"];
+            isOneToOne: false;
+            referencedRelation: "contacts";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fluxo_execucoes_fluxo_id_fkey";
+            columns: ["fluxo_id"];
+            isOneToOne: false;
+            referencedRelation: "fluxos";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fluxo_execucoes_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      fluxos: {
+        Row: {
+          archived_at: string | null;
+          ativo: boolean;
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          nome: string;
+          organization_id: string;
+          publicado: Json | null;
+          publicado_em: string | null;
+          rascunho: Json;
+          updated_at: string;
+          versao: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          archived_at?: string | null;
+          ativo?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          nome: string;
+          organization_id: string;
+          publicado?: Json | null;
+          publicado_em?: string | null;
+          rascunho?: Json;
+          updated_at?: string;
+          versao?: number;
+        };
+        Update: {
+          archived_at?: string | null;
+          ativo?: boolean;
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          nome?: string;
+          organization_id?: string;
+          publicado?: Json | null;
+          publicado_em?: string | null;
+          rascunho?: Json;
+          updated_at?: string;
+          versao?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fluxos_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fluxos_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
             referencedColumns: ["id"];
           },
         ];
@@ -12866,6 +13055,40 @@ export type Database = {
         Update: {
           app_secret_encrypted?: string | null;
           id?: number;
+          updated_at?: string;
+          updated_by?: string | null;
+          verify_token_created_at?: string | null;
+          verify_token_encrypted?: string | null;
+        };
+        Relationships: [];
+      };
+      platform_meta_social_app: {
+        Row: {
+          app_id: string | null;
+          app_secret_encrypted: string | null;
+          id: number;
+          login_config_id: string | null;
+          updated_at: string;
+          updated_by: string | null;
+          verify_token_created_at: string | null;
+          verify_token_encrypted: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          app_id?: string | null;
+          app_secret_encrypted?: string | null;
+          id?: number;
+          login_config_id?: string | null;
+          updated_at?: string;
+          updated_by?: string | null;
+          verify_token_created_at?: string | null;
+          verify_token_encrypted?: string | null;
+        };
+        Update: {
+          app_id?: string | null;
+          app_secret_encrypted?: string | null;
+          id?: number;
+          login_config_id?: string | null;
           updated_at?: string;
           updated_by?: string | null;
           verify_token_created_at?: string | null;

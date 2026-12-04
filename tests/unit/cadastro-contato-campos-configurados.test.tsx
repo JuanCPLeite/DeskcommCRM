@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ fields: [] as unknown[], save: vi.fn(), enabled: vi.fn(), leadId: vi.fn() }));
 vi.mock("@/hooks/auth/AuthProvider", () => ({ useActiveOrg: () => ({ orgId: "11111111-1111-4111-8111-111111111111", role: "agent", country: "BR" }), useAuth: () => ({ activeOrg: null }) }));
 vi.mock("@/hooks/i18n/useT", () => ({ useT: () => (s: string) => s }));
-vi.mock("@/hooks/pipelines/useDefaultPipeline", () => ({ useDefaultPipeline: (enabled: boolean) => { state.enabled(enabled); return { data: { pipeline: { settings: { fields: state.fields } } } }; } }));
+// A fonte única já devolve só campos do contato; o diálogo NÃO lê o funil.
+vi.mock("@/hooks/contacts/useCamposDoContato", () => ({ useCamposDoContato: (enabled: boolean) => { state.enabled(enabled); return { data: state.fields, isSuccess: true }; } }));
+vi.mock("@/hooks/pipelines/useDefaultPipeline", () => ({ useDefaultPipeline: () => { throw new Error("o cadastro não deve ler o funil"); } }));
 vi.mock("@/hooks/contacts/useCreateContact", () => ({ useCreateContact: (leadId?: string) => { state.leadId(leadId); return { mutateAsync: state.save, isPending: false }; } }));
 vi.mock("@/hooks/contacts/useContactTagVocabulary", () => ({ useContactTagVocabulary: () => ({ data: [], isError: false }) }));
 vi.mock("@/hooks/tags/useDefinirCorDaEtiqueta", () => ({ useDefinirCorDaEtiqueta: () => ({ definirCor: vi.fn() }) }));
@@ -12,12 +14,12 @@ vi.mock("@/components/contacts/EtiquetasDoContato", () => ({ EtiquetasDoContato:
 vi.mock("@/components/channels/AbrirConversaAposSalvar", () => ({ AbrirConversaAposSalvar: () => null }));
 import { NewContactDialog } from "@/components/contacts/NewContactDialog";
 function mount(open = true) { return render(<QueryClientProvider client={new QueryClient()}><NewContactDialog open={open} onOpenChange={() => {}} permitirIniciarConversa={false} /></QueryClientProvider>); }
-beforeEach(() => { vi.clearAllMocks(); state.fields = [{ key: "preferencia", label: "Preferência", type: "text", escopo: "contato" }, { key: "etapa_extra", label: "Só negócio", type: "text", escopo: "negocio" }]; state.save.mockResolvedValue({ data: { contact: { id: "synthetic" } } }); });
+beforeEach(() => { vi.clearAllMocks(); state.fields = [{ key: "preferencia", label: "Preferência", type: "text", escopo: "contato" }]; state.save.mockResolvedValue({ data: { contact: { id: "synthetic" } } }); });
 afterEach(cleanup);
 describe("campos configurados no cadastro", () => {
-  it("mostra somente campos do contato e envia o valor pela criação nativa", async () => {
+  it("mostra o campo vindo da fonte única (não do funil) e envia o valor pela criação nativa", async () => {
     mount();
-    expect(screen.queryByText("Só negócio")).toBeNull();
+    expect(state.enabled).toHaveBeenLastCalledWith(true);
     fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Pessoa sintética" } });
     fireEvent.change(screen.getByLabelText("Preferência"), { target: { value: "Manhã" } });
     fireEvent.click(screen.getByRole("button", { name: "Criar contato" }));

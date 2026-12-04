@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useContact } from "@/hooks/contacts/useContact";
+import { useCamposDoContato } from "@/hooks/contacts/useCamposDoContato";
 import { useUnblockContact } from "@/hooks/contacts/useUnblockContact";
 import {
   useMarkPersonalContact,
@@ -42,7 +43,6 @@ import { useHierarquiaDoAnuncio } from "@/hooks/contacts/useHierarquiaDoAnuncio"
 import { useContactTagVocabulary } from "@/hooks/contacts/useContactTagVocabulary";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { useDefaultPipeline } from "@/hooks/pipelines/useDefaultPipeline";
-import { camposDoFunil, camposPorEscopo } from "@/lib/leads/campos-do-funil";
 import { canonicalTagsDoFunil } from "@/lib/contacts/etiquetas";
 import { ROLE_RANK, roleAtLeast } from "@/lib/auth/types";
 import { TimelineView } from "@/components/contacts/TimelineView";
@@ -92,8 +92,9 @@ export function ContactDetailClient({
   const q = useContact(contactId);
   const { user, activeOrg } = useAuth();
   const clientesLigado = activeOrg?.cliente_pela_agenda === true;
-  // As DEFINIÇÕES continuam no funil (`crm_pipelines.settings.fields[]`) — só o
-  // VALOR mora no contato. `camposDoFunil` é o mesmo leitor que o Kanban usa.
+  // As DEFINIÇÕES do campo do contato vêm da fonte única (`useCamposDoContato`);
+  // o funil padrão segue lido aqui só para as etiquetas canônicas.
+  const camposDoContato = useCamposDoContato(Boolean(activeOrg));
   const pipelineQuery = useDefaultPipeline(Boolean(activeOrg));
   // As duas fontes do autocompletar de etiquetas (issue #2732). Os dois hooks
   // ficam ANTES dos early returns pelo mesmo motivo do `desbloquear` abaixo:
@@ -752,11 +753,8 @@ export function ContactDetailClient({
         contact={contact}
         open={editOpen}
         onOpenChange={setEditOpen}
-        customFieldDefs={camposPorEscopo(
-          camposDoFunil(pipelineQuery.data?.pipeline.settings ?? null),
-          "contato",
-        )}
-        funilDosCampos={pipelineQuery.data?.pipeline ?? null}
+        customFieldDefs={camposDoContato.data ?? []}
+        camposLidos={camposDoContato.isSuccess}
         vocabulario={vocabularioDeEtiquetas.data}
         canonicalTags={canonicalTags}
       />

@@ -9590,15 +9590,22 @@ alter table public.channel_sessions
   add column if not exists telegram_bot_id text,
   add column if not exists telegram_token_encrypted bytea;
 
+-- meta_social (migration 9513) — canal DIRETO com a Meta; as colunas nascem
+-- ANTES das constraints abaixo, que as referenciam.
+alter table public.channel_sessions
+  add column if not exists social_account_id text,
+  add column if not exists social_token_encrypted bytea,
+  add column if not exists social_token_expires_at timestamptz;
+
 alter table public.channel_sessions
   drop constraint if exists channel_sessions_provider_check;
 
 alter table public.channel_sessions
   add constraint channel_sessions_provider_check
   -- 'wacalls' (0233), 'zernio_social' (0368), 'datafy' (0387) e 'telegram'
-  -- (9342) somados AQUI — UM bloco só por constraint (não duplicar drop+add
-  -- por migration).
-  check (provider = any (array['waha'::text, 'meta_cloud'::text, 'zernio'::text, 'wacalls'::text, 'zernio_social'::text, 'datafy'::text, 'telegram'::text]));
+  -- (9342) e 'meta_social' (9513) somados AQUI — UM bloco só por constraint
+  -- (não duplicar drop+add por migration).
+  check (provider = any (array['waha'::text, 'meta_cloud'::text, 'zernio'::text, 'wacalls'::text, 'zernio_social'::text, 'datafy'::text, 'telegram'::text, 'meta_social'::text]));
 
 alter table public.channel_sessions
   drop constraint if exists channel_sessions_provider_ref_check;
@@ -9613,7 +9620,9 @@ alter table public.channel_sessions
     (provider = 'wacalls'    and wacalls_session_id    is not null) or
     (provider = 'datafy'     and datafy_phone_number_id is not null) or
     -- Bot do Telegram (migration 9342): endereça pelo id do robô.
-    (provider = 'telegram'   and telegram_bot_id      is not null)
+    (provider = 'telegram'   and telegram_bot_id      is not null) or
+    -- Conexão direta com a Meta (migration 9513): endereça pelo id da conta.
+    (provider = 'meta_social' and social_account_id    is not null)
   );
 
 comment on column public.channel_sessions.zernio_account_id is
@@ -14802,7 +14811,9 @@ alter table public.webhook_events_log
     -- (migration 9342, #3486) o robô do Telegram. Sem ele aqui, todo update do
     -- robô logava "não consegui abrir a linha" e o corpo cru não era guardado
     -- (medido na prova de tela). O corpo do update não carrega o token.
-    'telegram'
+    'telegram',
+    -- (migration 9513) a conexão direta com a Meta (Instagram/Facebook).
+    'meta_social'
   ));
 
 -- ---- a marca da instalação sai do .env e vai para o banco (migration 0155) ----
@@ -25135,11 +25146,9 @@ as $$
     'whatsapp.chat_id_not_recognized',
     'whatsapp.conversation_mark_failed',
     -- contato, lead, organização e plataforma
-    -- ('lead.reopened' saiu na 0534 e 'lead.updated' na 9383: ganharam consumidor)
+    -- ('lead.reopened' saiu na 0534, 'lead.updated' na 9383 e 'contact.created'/'contact.updated' na 9602: ganharam consumidor)
     'contact.anonymized',
-    'contact.created',
     'contact.deleted',
-    'contact.updated',
     'crm.activity_write_failed',
     'incident.resolved',
     'lead.bulk_assigned',
@@ -83383,6 +83392,164 @@ update public.crm_leads l
 -- ---- anonimizar alcança as fichas fundidas: a cascata (migration 9243) ----
 -- Espelho de supabase/migrations/20261107120001_9243_anonimizar_alcanca_fichas_fundidas.sql.
 -- O bloco de dados está no fim do arquivo: precisa de todos os gatilhos de anonimização criados.
+-- ─── A ligação do canal direto com a Meta é do servidor ────────────────────
+-- Estende o gatilho de 9093/9104: `social_account_id` decide a que organização o
+-- webhook da Meta entrega as DMs daquela conta, e `social_token_encrypted` é
+-- o acesso a ela. A tabela tem GRANT ALL para `authenticated` e as policies deixam
+-- o admin alterar a própria linha direto pela API do banco: sem esta trava, um
+-- admin "reservaria" a conta Instagram de outra empresa (o índice único passaria a
+-- barrar a conexão legítima dela) e plantaria um token. É o corpo da 9104 inteiro,
+-- mais as colunas do canal direto — a última definição da função é a que vale.
+create or replace function public.fn_channel_sessions_ligacao_ao_provedor_e_do_servidor()
+returns trigger language plpgsql set search_path = public, pg_temp as $$
+begin
+  if current_user not in ('authenticated', 'anon') then
+    -- `new` é nulo no DELETE: devolvê-lo cancelaria a exclusão do servidor.
+    return coalesce(new, old);
+  end if;
+  if tg_op = 'DELETE' then
+    if old.zernio_credencial_da_instalacao then
+      raise exception 'canal_ligacao_ao_provedor_e_do_servidor' using errcode = '42501';
+    end if;
+    return old;
+  end if;
+  if tg_op = 'INSERT' then
+    if new.zernio_credencial_da_instalacao
+       or new.zernio_account_id is not null
+       or new.zernio_profile_id is not null
+       or new.zernio_webhook_id is not null
+       -- 9104: a credencial do número oficial também é do servidor.
+       or new.meta_token_encrypted is not null
+       or new.meta_phone_number_id is not null
+       or new.meta_waba_id is not null
+       -- 9513: a ligação do canal direto com a Meta também.
+       or new.social_account_id is not null
+       or new.social_token_encrypted is not null then
+      raise exception 'canal_ligacao_ao_provedor_e_do_servidor' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+  if (new.zernio_credencial_da_instalacao, new.zernio_account_id, new.zernio_profile_id, new.zernio_webhook_id)
+       is distinct from
+     (old.zernio_credencial_da_instalacao, old.zernio_account_id, old.zernio_profile_id, old.zernio_webhook_id)
+     -- 9104: a credencial do número oficial também é do servidor.
+     or (new.meta_token_encrypted, new.meta_phone_number_id, new.meta_waba_id)
+       is distinct from
+     (old.meta_token_encrypted, old.meta_phone_number_id, old.meta_waba_id)
+     -- 9513: a ligação do canal direto com a Meta também.
+     or (new.social_account_id, new.social_token_encrypted, new.social_token_expires_at)
+       is distinct from
+     (old.social_account_id, old.social_token_encrypted, old.social_token_expires_at)
+     -- 9513: desarquivar o canal direto também é do servidor — senão o admin 'reserva' a
+     -- conta já desconectada (o webhook voltaria a entregar nela) e bloqueia a reconexão legítima.
+     or (old.provider = 'meta_social' and old.archived_at is not null and new.archived_at is null)
+     or (old.zernio_credencial_da_instalacao and
+         (new.archived_at, new.provider, new.organization_id, new.phone_number)
+           is distinct from
+         (old.archived_at, old.provider, old.organization_id, old.phone_number)) then
+    raise exception 'canal_ligacao_ao_provedor_e_do_servidor' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.fn_channel_sessions_ligacao_ao_provedor_e_do_servidor() from public, anon, authenticated;
+
+-- Fluxos em grafo (migration 9517): o fluxo guardado como JSON e cada passagem de uma pessoa por ele,
+-- com o ponto onde parou. Ver supabase/migrations/20261128200000_9517_fluxos.sql.
+-- ─── Por quê ───────────────────────────────────────────────────────────────
+-- O comentário, a DM e a resposta a um Story no Instagram passam a poder disparar um
+-- fluxo montado num canvas (docs/specs/fluxos.md). O fluxo é um grafo guardado como
+-- JSON; a execução precisa DORMIR (esperando um tempo, uma resposta ou o clique de um
+-- botão) e acordar com o evento certo, então ela é uma linha com estado, e não uma
+-- chamada em memória.
+--
+-- ─── O que muda ────────────────────────────────────────────────────────────
+-- 1. `fluxos`: nome, ativo, rascunho (o que o canvas edita) e publicado (o que o motor
+--    roda), com a versão que sobe a cada publicação.
+-- 2. `fluxo_execucoes`: a passagem de um contato por um fluxo. `evento_chave`
+--    (`comment:<id>`, `mid:<id>`) é única por fluxo: a Meta reentrega o webhook, e a
+--    segunda entrega NÃO pode mandar a segunda DM (o INSERT perde com 23505).
+-- 3. RLS por organização nas duas; o executor (service role) filtra a organização.
+
+create table if not exists public.fluxos (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  nome text not null,
+  ativo boolean not null default false,
+  rascunho jsonb not null default '{}'::jsonb,
+  publicado jsonb,
+  versao integer not null default 0,
+  publicado_em timestamptz,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  archived_at timestamptz,
+  constraint fluxos_nome_check check (btrim(nome) <> ''),
+  -- Ativo sem publicado não existe: o motor não tem o que rodar.
+  constraint fluxos_ativo_exige_publicado check (not ativo or publicado is not null)
+);
+
+create index if not exists idx_fluxos_org_ativos
+  on public.fluxos (organization_id)
+  where ativo and archived_at is null;
+
+create table if not exists public.fluxo_execucoes (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  -- Apagar o fluxo não apaga o histórico de quem passou por ele: o fluxo é arquivado, não excluído.
+  fluxo_id uuid not null references public.fluxos(id) on delete restrict,
+  fluxo_versao integer not null,
+  contact_id uuid not null references public.contacts(id) on delete cascade,
+  social_account_id text not null,
+  evento_chave text not null,
+  estado text not null default 'rodando',
+  no_atual text,
+  contexto jsonb not null default '{}'::jsonb,
+  historico jsonb not null default '[]'::jsonb,
+  espera_por text,
+  acordar_em timestamptz,
+  motivo text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint fluxo_execucoes_estado_check
+    check (estado in ('rodando', 'esperando', 'concluida', 'falhou', 'cancelada')),
+  constraint fluxo_execucoes_espera_check
+    check (espera_por is null or espera_por in ('tempo', 'resposta', 'clique')),
+  constraint fluxo_execucoes_chave_check check (btrim(evento_chave) <> '')
+);
+
+create unique index if not exists uq_fluxo_execucoes_evento
+  on public.fluxo_execucoes (organization_id, fluxo_id, evento_chave);
+
+-- O cron que acorda as esperas varre só o que está esperando.
+create index if not exists idx_fluxo_execucoes_acordar
+  on public.fluxo_execucoes (acordar_em)
+  where estado = 'esperando' and acordar_em is not null;
+
+-- O clique do botão e a resposta em texto procuram a execução parada daquele contato naquela conta.
+create index if not exists idx_fluxo_execucoes_contato_esperando
+  on public.fluxo_execucoes (organization_id, contact_id, social_account_id)
+  where estado = 'esperando';
+
+create index if not exists idx_fluxo_execucoes_fluxo
+  on public.fluxo_execucoes (organization_id, fluxo_id, created_at desc);
+
+alter table public.fluxos enable row level security;
+alter table public.fluxo_execucoes enable row level security;
+
+drop policy if exists tenant_isolation_fluxos_all on public.fluxos;
+create policy tenant_isolation_fluxos_all on public.fluxos
+  for all
+  using (organization_id in (select public.fn_user_org_ids()))
+  with check (organization_id in (select public.fn_user_org_ids()));
+
+drop policy if exists tenant_isolation_fluxo_execucoes_all on public.fluxo_execucoes;
+create policy tenant_isolation_fluxo_execucoes_all on public.fluxo_execucoes
+  for all
+  using (organization_id in (select public.fn_user_org_ids()))
+  with check (organization_id in (select public.fn_user_org_ids()));
+
 -- Põe um arquivo na fila de remoção. Quem chama já provou pela forma do caminho que
 -- ele é desta organização, então a linha que exista com o mesmo caminho passa a ser
 -- dela, pendente: sem isso o ponteiro sairia e o arquivo ficaria.
@@ -84214,7 +84381,6 @@ create trigger trg_contacts_fusao_e_anonimizacao_so_pelo_servidor_ao_criar
 -- Todo escritor da fila de remoção de arquivos é do servidor: a sessão só lê.
 revoke all on table public.storage_redaction_queue from authenticated;
 grant select on table public.storage_redaction_queue to authenticated;
-
 
 
 -- ---- VARREDURA anon: função nova nasce exposta em quem ATUALIZA (migration 0116) ----
@@ -89783,5 +89949,206 @@ comment on column public.crm_metas.alvo is
 
 comment on table public.crm_metas is
   'Meta mensal da organização por indicador (#3025 fatia 1, valor na #4796). `pipeline_id` nulo + `vendedor_id` nulo = meta da EMPRESA; `pipeline_id` preenchido = meta do funil; `vendedor_id` preenchido = meta do vendedor. Leitura org-scoped; escrita manager+ (Server Action definirMetaMensal, com auditoria).';
+
+notify pgrst, 'reload schema';
+
+-- ---- canal direto com a Meta, Instagram/Facebook (migration 9513) ----
+-- O vocabulário (`channel_sessions.provider`, `channel_sessions_provider_ref_check`
+-- e `webhook_events_log_provider_check`) e as colunas foram somados nos blocos
+-- ÚNICOS de cada constraint, lá em cima; este bloco acrescenta o índice, os
+-- comentários e a tabela de credenciais do app (exclusiva do servidor).
+create unique index if not exists channel_sessions_social_account_id_ativo_unique
+  on public.channel_sessions (social_account_id)
+  where archived_at is null and social_account_id is not null;
+
+do $canal_meta_social$
+begin
+  if to_regclass('public.channel_sessions') is not null then
+    comment on column public.channel_sessions.social_account_id is
+      'Id da conta Instagram/Facebook que a Graph API endereça (IG user id). É o sessionRef do canal meta_social e a chave que o webhook da Meta usa para achar a organização.';
+    comment on column public.channel_sessions.social_token_encrypted is
+      'Token do login unificado cifrado por fn_encrypt_oauth. Nunca volta para a tela nem para o log.';
+    comment on index public.channel_sessions_social_account_id_ativo_unique is
+      'Uma conta Meta é UMA conexão ativa: o webhook resolve a organização por ela, e duas organizações com a mesma conta misturariam as caixas de entrada.';
+  end if;
+end
+$canal_meta_social$;
+
+create table if not exists public.platform_meta_social_app (
+  id smallint primary key default 1,
+  app_id text,
+  login_config_id text,
+  app_secret_encrypted bytea,
+  verify_token_encrypted bytea,
+  verify_token_created_at timestamptz,
+  updated_at timestamptz not null default now(),
+  updated_by uuid,
+  constraint platform_meta_social_app_singleton check (id = 1)
+);
+
+comment on table public.platform_meta_social_app is
+  'O app Meta DESTA INSTALAÇÃO para Instagram/Facebook (singleton): ID do app e da configuração do login (públicos), chave secreta que assina o webhook e token de verificação do handshake (cifrados). Server-side only: RLS ligada sem policies e grants revogados de anon/authenticated.';
+
+alter table public.platform_meta_social_app enable row level security;
+
+revoke all on public.platform_meta_social_app from anon, authenticated;
+grant select, insert, update on public.platform_meta_social_app to service_role;
+
+drop trigger if exists trg_platform_meta_social_app_updated_at on public.platform_meta_social_app;
+create trigger trg_platform_meta_social_app_updated_at
+  before update on public.platform_meta_social_app
+  for each row execute function public.fn_set_updated_at();
+
+notify pgrst, 'reload schema';
+
+-- ─── 9593 · gatilho Webhook dos Fluxos ───
+
+-- ─── Por quê ───────────────────────────────────────────────────────────────
+-- Um sistema de fora (checkout, formulário, n8n) precisa poder iniciar um fluxo para um contato. A chamada
+-- chega com um JSON em formato livre: guardamos o que chegou e o que o mapeamento entendeu, porque quem
+-- configura precisa VER o corpo real para apontar os campos, e quem opera precisa saber por que uma entrega
+-- foi recusada.
+--
+-- ─── O que muda ────────────────────────────────────────────────────────────
+-- 1. `fluxos.webhook_token` (único, é o caminho da URL), `webhook_segredo_cifrado` (HMAC da chamada) e
+--    `webhook_ouvindo_ate` (enquanto no futuro, as chamadas só são registradas, sem executar).
+-- 2. `fluxo_webhook_entregas`: uma linha por chamada. RLS por organização; o receptor (service role) filtra a
+--    organização resolvida pelo token, nunca pelo corpo.
+
+alter table public.fluxos add column if not exists webhook_token text;
+alter table public.fluxos add column if not exists webhook_segredo_cifrado bytea;
+alter table public.fluxos add column if not exists webhook_ouvindo_ate timestamptz;
+
+create unique index if not exists uq_fluxos_webhook_token
+  on public.fluxos (webhook_token)
+  where webhook_token is not null;
+
+create table if not exists public.fluxo_webhook_entregas (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  fluxo_id uuid not null references public.fluxos(id) on delete cascade,
+  estado text not null,
+  motivo text,
+  -- Chave de idempotência enviada por quem chamou (Idempotency-Key); a mesma chave não executa duas vezes.
+  chave text,
+  -- Hash do corpo bruto: o mesmo corpo repetido em poucos minutos é duplicata.
+  corpo_hash text,
+  tamanho_bytes integer not null default 0,
+  corpo jsonb,
+  mapeamento jsonb,
+  contact_id uuid references public.contacts(id) on delete set null,
+  execucao_id uuid references public.fluxo_execucoes(id) on delete set null,
+  created_at timestamptz not null default now(),
+  constraint fluxo_webhook_entregas_estado_check
+    check (estado in ('executada', 'ouvida', 'duplicada', 'recusada'))
+);
+
+create unique index if not exists uq_fluxo_webhook_entregas_chave
+  on public.fluxo_webhook_entregas (organization_id, fluxo_id, chave)
+  where chave is not null and estado = 'executada';
+
+create index if not exists idx_fluxo_webhook_entregas_fluxo
+  on public.fluxo_webhook_entregas (organization_id, fluxo_id, created_at desc);
+
+alter table public.fluxo_webhook_entregas enable row level security;
+
+drop policy if exists tenant_isolation_fluxo_webhook_entregas_all on public.fluxo_webhook_entregas;
+create policy tenant_isolation_fluxo_webhook_entregas_all on public.fluxo_webhook_entregas
+  for all
+  using (organization_id in (select public.fn_user_org_ids()))
+  with check (organization_id in (select public.fn_user_org_ids()));
+
+-- O segredo cifrado só é lido pelas rotas do servidor (service role), e nenhuma rota o devolve: a tela vê o segredo uma vez, ao gerar.
+
+notify pgrst, 'reload schema';
+
+-- ─── 9629 · definições de campo do contato (tabela global) ───
+
+-- ---- contact_field_definitions: definição de campo do contato, global por organização (migration 9629) ----
+--
+-- Hoje a definição de um campo do contato vive em `crm_pipelines.settings.fields` (`escopo: "contato"`),
+-- repetida por funil. Os Fluxos precisam de UMA lista por organização (variáveis do contato).
+-- A `definicao` guarda o `CustomFieldDef` inteiro: o schema central é o Zod `customFieldSchema`, então
+-- nenhum atributo vira coluna (doutrina DIRC / anti-pattern 6 evitado pelo schema central).
+--
+-- O BACKFILL roda UMA vez, na criação da tabela: a tabela passa a ser a fonte da verdade, e rodar de novo
+-- (o apêndice do baseline reaplica a cada update) ressuscitaria campo que o usuário apagou.
+-- Chave repetida entre funis: o funil mais antigo vence. Item sem `key` ou `label` de texto é pulado.
+do $m$
+declare
+  v_nova boolean := to_regclass('public.contact_field_definitions') is null;
+begin
+  create table if not exists public.contact_field_definitions (
+    id uuid primary key default gen_random_uuid(),
+    organization_id uuid not null references public.organizations(id) on delete cascade,
+    key text not null,
+    position integer not null default 0,
+    definicao jsonb not null,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    constraint contact_field_definitions_org_key_uq unique (organization_id, key),
+    constraint contact_field_definitions_definicao_check
+      check (definicao->>'key' = key and coalesce(definicao->>'escopo', 'contato') = 'contato')
+  );
+
+  if v_nova then
+    insert into public.contact_field_definitions (organization_id, key, position, definicao)
+    select organization_id, key, (row_number() over (partition by organization_id order by ord) - 1)::int, definicao
+    from (
+      select distinct on (f.organization_id, f.key) f.organization_id, f.key, f.definicao, f.ord
+      from (
+        select p.organization_id,
+               e.elem->>'key' as key,
+               e.elem as definicao,
+               row_number() over (partition by p.organization_id order by p.created_at, p.id, e.n) as ord
+        from public.crm_pipelines p
+        cross join lateral jsonb_array_elements(
+          case when jsonb_typeof(p.settings->'fields') = 'array' then p.settings->'fields' else '[]'::jsonb end
+        ) with ordinality as e(elem, n)
+        where jsonb_typeof(e.elem) = 'object'
+          and e.elem->>'escopo' = 'contato'
+          and jsonb_typeof(e.elem->'key') = 'string'
+          and jsonb_typeof(e.elem->'label') = 'string'
+          and e.elem->>'key' <> ''
+      ) f
+      order by f.organization_id, f.key, f.ord
+    ) d
+    on conflict (organization_id, key) do nothing;
+  end if;
+end
+$m$;
+
+create index if not exists idx_contact_field_definitions_org_position
+  on public.contact_field_definitions (organization_id, position);
+
+comment on table public.contact_field_definitions is
+  'Definição (CustomFieldDef inteiro em `definicao`) dos campos personalizados do contato, uma lista global por organização. Substitui crm_pipelines.settings.fields com escopo contato.';
+
+alter table public.contact_field_definitions enable row level security;
+
+drop policy if exists tenant_isolation_contact_field_definitions_select on public.contact_field_definitions;
+create policy tenant_isolation_contact_field_definitions_select on public.contact_field_definitions
+  for select
+  using (organization_id in (select public.fn_user_org_ids()));
+
+drop policy if exists tenant_isolation_contact_field_definitions_write on public.contact_field_definitions;
+create policy tenant_isolation_contact_field_definitions_write on public.contact_field_definitions
+  for all
+  using (
+    organization_id in (select public.fn_user_org_ids())
+    and public.fn_role_at_least(organization_id, 'manager')
+  )
+  with check (
+    organization_id in (select public.fn_user_org_ids())
+    and public.fn_role_at_least(organization_id, 'manager')
+  );
+
+revoke all on public.contact_field_definitions from anon;
+grant select, insert, update, delete on public.contact_field_definitions to authenticated, service_role;
+
+drop trigger if exists trg_contact_field_definitions_updated_at on public.contact_field_definitions;
+create trigger trg_contact_field_definitions_updated_at
+  before update on public.contact_field_definitions
+  for each row execute function public.fn_set_updated_at();
 
 notify pgrst, 'reload schema';

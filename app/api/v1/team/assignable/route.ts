@@ -61,9 +61,13 @@ export async function GET(req: NextRequest): Promise<Response> {
   const members: AssignableMember[] = await Promise.all(
     memberships.map(async (m) => {
       const { data: userRes } = await admin.auth.admin.getUserById(m.user_id);
+      const meta = userRes?.user?.user_metadata as { full_name?: string; name?: string } | undefined;
+      // Quem nunca preencheu o nome aparecia como um pedaço de id em toda lista de pessoas: cai para o nome do
+      // provedor de login e, por fim, para a parte local do e-mail.
+      const doEmail = userRes?.user?.email?.split("@")[0]?.trim();
       return {
         ...m,
-        full_name: (userRes?.user?.user_metadata?.full_name as string | undefined) ?? null,
+        full_name: meta?.full_name?.trim() || meta?.name?.trim() || doEmail || null,
       };
     }),
   );

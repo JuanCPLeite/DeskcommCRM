@@ -41,7 +41,6 @@ import { useContactTagVocabulary } from "@/hooks/contacts/useContactTagVocabular
 import { CustomFieldsEditor, type CustomFieldDef } from "@/components/contacts/CustomFieldsEditor";
 import { CamposDeEndereco } from "@/components/contacts/CamposDeEndereco";
 import { ComoCriarCamposDoContato } from "@/components/contacts/ComoCriarCamposDoContato";
-import type { Pipeline } from "@/lib/kanban/types";
 
 import { EtiquetasDoContato } from "@/components/contacts/EtiquetasDoContato";
 import { useDefinirCorDaEtiqueta } from "@/hooks/tags/useDefinirCorDaEtiqueta";
@@ -97,8 +96,8 @@ interface Props {
    */
   camposDeTodosOsFunis?: boolean;
   /**
-   * O funil padrão de onde `customFieldDefs` SAIU — presente só quando a leitura
-   * terminou (#4744). Com ele e nenhum campo, o administrador vê onde criar.
+   * A leitura dos campos do contato (`useCamposDoContato`) terminou (#4744). Com
+   * ela e nenhum campo, quem gerencia vê onde criar.
    *
    * ⚠️ NÃO É `customFieldDefs.length === 0`. A lista de contatos abre este mesmo
    * diálogo sem funil único (passa a união dos funis, #4929, e `[]` enquanto a
@@ -106,7 +105,7 @@ interface Props {
    * casos "vazio" não quer dizer "a empresa não tem campo", e a dica diria isso a
    * quem já tem.
    */
-  funilDosCampos?: Pick<Pipeline, "name"> | null;
+  camposLidos?: boolean;
   /** Etiquetas já usadas na organização (`useContactTagVocabulary`). */
   vocabulario?: readonly string[] | null;
   /** `pipelines.settings.canonical_tags` do funil padrão. */
@@ -119,7 +118,7 @@ export function EditContactDialog({
   onOpenChange,
   customFieldDefs = [],
   camposDeTodosOsFunis = false,
-  funilDosCampos,
+  camposLidos,
   vocabulario,
   canonicalTags,
 }: Props) {
@@ -133,9 +132,9 @@ export function EditContactDialog({
   // papéis a paleta nem chega ao campo — a régua é "a tela não oferece o que a
   // escrita recusa" (#2718), a MESMA do `SeletorDeCorDaEtiqueta`.
   const podeDefinirCor = roleAtLeast(org?.role, "manager");
-  // Criar campo é `updatePipelineConfig`, que recusa abaixo de admin: a dica de
-  // onde criar só aparece para quem consegue criar (#4744, mesma régua do #2718).
-  const podeCriarCampos = roleAtLeast(org?.role, "admin");
+  // Criar campo é a escrita de `/api/v1/contact-fields`, que recusa abaixo de
+  // manager: a dica de onde criar só aparece para quem consegue criar (#4744).
+  const podeCriarCampos = roleAtLeast(org?.role, "manager");
   const [serverError, setServerError] = useState<string | null>(null);
 
   const form = useForm<FormShape>({
@@ -463,8 +462,7 @@ export function EditContactDialog({
               />
             </div>
           ) : (
-            podeCriarCampos &&
-            funilDosCampos && <ComoCriarCamposDoContato nomeDoFunil={funilDosCampos.name} />
+            podeCriarCampos && camposLidos && <ComoCriarCamposDoContato />
           )}
           {serverError && (
             <p role="alert" className="text-sm text-error-fg">

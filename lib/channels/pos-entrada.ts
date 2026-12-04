@@ -39,6 +39,7 @@
  * dentro, com log, e o seguinte roda mesmo assim.
  */
 import { audit } from "@/lib/audit";
+import { temFluxoEsperandoResposta } from "@/lib/fluxos/store";
 import { idsDosCanaisDesativados } from "@/lib/channels/desativado";
 import { encerraDemanda } from "@/lib/leads/encerramento";
 import { garantirLeadDaConversa } from "@/lib/leads/nascimento-do-lead";
@@ -147,6 +148,12 @@ export interface EntradaDeMensagem {
    * nascia com `source = 'whatsapp'`.
    */
   canal?: string;
+  /**
+   * Um FLUXO tomou esta mensagem (ela casa o gatilho de um fluxo ativo): quem responde é o fluxo, e o agente de IA
+   * não acorda por cima. Ausente = nenhum fluxo a tomou. Só decide o despacho do agente; os outros dois efeitos
+   * (sair da lista, abrir a demanda) rodam igual.
+   */
+  fluxoTomaAMensagem?: boolean;
 }
 
 /**
@@ -254,11 +261,38 @@ export async function aplicarEfeitosPosEntrada(
   // UMA VOZ: a resposta do cliente avança o follow-up DESTE contato antes de o
   // turno do agente ser pedido.
   await acelerarFollowupDoInbound(admin, sinal);
-  await pedirDespachoDoAgente(admin, entrada);
+  await pedirDespachoDoAgente(admin, await entradaAposOsFluxos(admin, entrada));
   // O dreno do event_log vem DEPOIS do despacho: nenhum handler dele decide se
   // o agente fala (o "cliente voltou" é previsto por `deveCederTurnoAoRetorno`
   // nas duas ordens), e cada evento drenado aqui atrasava o pedido do turno.
   await drenarEventosDoInbound(admin, sinal);
+}
+
+/**
+ * FLUXOS · a mensagem de WhatsApp pode ser de um fluxo.
+ *
+ * Só para o canal sem `canal` (WhatsApp): o Instagram e o Facebook disparam pelo próprio webhook, antes da ingestão.
+ * Quando um fluxo fica com a mensagem (iniciou ou retomou), o agente de IA não acorda por cima: devolvemos a entrada
+ * marcada, e `pedirDespachoDoAgente` já sabe pular. Nunca lança — falhou, o agente atende como sempre atendeu.
+ * O import é tardio de propósito: o envio do fluxo passa pela porta de saída, que importa este arquivo de volta.
+ */
+async function entradaAposOsFluxos(admin: Admin, entrada: EntradaDeMensagem): Promise<EntradaDeMensagem> {
+  if (entrada.canal !== undefined || entrada.fluxoTomaAMensagem || !entrada.messageId) return entrada;
+  try {
+    const { dispararDoWhatsapp } = await import("./whatsapp-fluxos");
+    const tomou = await dispararDoWhatsapp(admin, {
+      organizationId: entrada.organizationId,
+      contactId: entrada.contactId,
+      conversationId: entrada.conversationId,
+      channelSessionId: entrada.channelSessionId,
+      messageId: entrada.messageId,
+      texto: entrada.texto,
+    });
+    return tomou ? { ...entrada, fluxoTomaAMensagem: true } : entrada;
+  } catch (err) {
+    logger.warn("pos-entrada: fluxo do WhatsApp falhou — o agente atende", { organization_id: entrada.organizationId, detail: err instanceof Error ? err.message.slice(0, 120) : "unknown" });
+    return entrada;
+  }
 }
 
 /**
@@ -1256,6 +1290,22 @@ async function pedirDespachoDoAgente(admin: Admin, entrada: EntradaDeMensagem): 
       organization_id: entrada.organizationId,
       detail: err instanceof Error ? err.message.slice(0, 120) : "unknown",
     });
+  }
+
+  // A vez é do FLUXO: ou a mensagem casa o gatilho de um fluxo ativo, ou há um fluxo parado esperando esta pessoa
+  // (clique ou resposta, por até 24 h). O agente volta a atender assim que o fluxo termina ou passa a vez a ele.
+  // Falha para dentro de propósito, como o resto: na dúvida, despacha.
+  if (entrada.fluxoTomaAMensagem) {
+    logger.info("pos-entrada: um fluxo tomou a mensagem — despacho do agente pulado", { organization_id: entrada.organizationId, conversation_id: entrada.conversationId, origem: entrada.origem });
+    return;
+  }
+  try {
+    if (await temFluxoEsperandoResposta(admin, entrada.organizationId, entrada.contactId)) {
+      logger.info("pos-entrada: fluxo esperando esta pessoa — despacho do agente pulado", { organization_id: entrada.organizationId, conversation_id: entrada.conversationId, origem: entrada.origem });
+      return;
+    }
+  } catch (err) {
+    logger.warn("pos-entrada: leitura de fluxo em andamento falhou — despachando", { organization_id: entrada.organizationId, detail: err instanceof Error ? err.message.slice(0, 120) : "unknown" });
   }
 
   const { error } = await admin.rpc("emit_event" as never, {

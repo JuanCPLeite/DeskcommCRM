@@ -39,7 +39,7 @@ import { tagsDaEquipeDaOrg, tagsInternasDaOrg } from "@/lib/schemas/settings";
 import type { LinhaDeVocabulario } from "@/lib/schemas/tags";
 import { createClient } from "@/lib/supabase/server";
 
-import { PainelDeTags } from "./_painel";
+import { CriarEtiqueta, PainelDeTags } from "./_painel";
 import { TagsInternasForm } from "./_tags-internas-form";
 
 export const metadata = { title: "Tags" };
@@ -115,6 +115,8 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
           defaultValue={search} maxLength={60}/>
         <Button type="submit">{t("Buscar")}</Button>
       </form>
+      {/* A tela inteira já exige manager+ (redirect acima): é o mesmo portão da rota. */}
+      <CriarEtiqueta idioma={idioma} podeEscrever />
       {error || !result.success ? (
         // A falha NÃO vira lista vazia: "nenhuma etiqueta" e "não consegui ler"
         // levam o operador a decisões opostas (uma convida a criar tudo de novo).

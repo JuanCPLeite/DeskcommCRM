@@ -125,6 +125,8 @@ export async function ingestZernioInbound(
      * e a primeira entrega pode estar com os efeitos em curso.
      */
     retomada?: boolean;
+    /** Um fluxo tomou esta mensagem: o agente de IA não acorda por cima (ver `EntradaDeMensagem`). */
+    fluxoTomaAMensagem?: boolean;
   },
 ): Promise<ZernioIngestResult> {
   const lida = input.socialMessage ?? parseZernioInbound(input.payload);
@@ -555,6 +557,7 @@ async function efeitosDaEntrada(
     channelSessionId: string;
     requestId?: string;
     socialMessage?: Pick<SocialMessage, "platform">;
+    fluxoTomaAMensagem?: boolean;
   },
   msg: ZernioInboundMessage,
   contactId: string,
@@ -583,6 +586,7 @@ async function efeitosDaEntrada(
     // A rede é o canal que os dois ramos acima já gravaram em
     // `conversations.channel`; sem ela o negócio nasce como WhatsApp.
     canal: input.socialMessage?.platform,
+    fluxoTomaAMensagem: input.fluxoTomaAMensagem,
   });
 }
 
@@ -1044,6 +1048,15 @@ function identidadeDaDm(
 }
 
 /**
+ * A ficha de quem interagiu pela rede social, para quem NÃO tem conversa ainda (o autor de um comentário que
+ * dispara um fluxo). Mesmo caminho da DM: achar pela identidade (inclusive a deixada por uma fusão) ou criar.
+ */
+export async function contatoDoParticipanteSocial(admin: SupabaseClient, org: string, social: SocialMessage): Promise<string> {
+  const identity = `${social.platform}:${social.accountId}:${social.participantId}`;
+  return contatoDaRedeSocial(admin, org, identity, social.identity.displayName ?? null, social);
+}
+
+/**
  * A ficha de quem escreveu pela rede social (#3764, fatia 1).
  *
  * Procura PRIMEIRO em `contact_identities`, porque é lá que a fusão deixa a
@@ -1086,7 +1099,7 @@ async function contatoDaRedeSocial(
     if (typeof dono === "string") return dono;
   }
 
-  const contactId = await upsertSocialContact(admin, org, identity, name);
+  const contactId = await upsertSocialContact(admin, org, identity, name, social.identity.username ?? null);
   if (perfil) {
     const { error } = await admin.from("contact_identities").insert({
       organization_id: org,
@@ -1116,7 +1129,10 @@ async function upsertSocialContact(
   org: string,
   identity: string,
   name: string | null,
+  /** O @ da rede, sem o arroba. Vai em `display_name` (o rótulo do canal): a busca de contatos já a consulta. */
+  username: string | null = null,
 ): Promise<string> {
+  const arroba = username ? `@${username.replace(/^@/, "")}` : null;
   // Contato FUNDIDO não é alvo: ele aponta para o vencedor da fusão, e
   // escrever nele é escrever num cadastro que ninguém mais lê — o mesmo motivo
   // de `contato-por-telefone`. Aqui a guarda ainda evita um segundo defeito: o
@@ -1125,20 +1141,26 @@ async function upsertSocialContact(
   // legítimo, e sem o filtro o `.maybeSingle()` estoura.
   const { data: existing, error: readError } = await admin
     .from("contacts")
-    .select("id")
+    .select("id, display_name")
     .eq("organization_id", org)
     .eq("social_identity", identity)
     .is("is_merged_into", null)
     .maybeSingle();
   if (readError) throw new Error("social_contact_lookup_failed");
-  if (existing) return existing.id as string;
+  if (existing) {
+    // Contato que já existia sem o @ (criado antes de o perfil ser consultado): completa, uma vez.
+    if (arroba && (existing as { display_name?: string | null }).display_name !== arroba) {
+      await admin.from("contacts").update({ display_name: arroba }).eq("organization_id", org).eq("id", existing.id as string);
+    }
+    return existing.id as string;
+  }
   const { data, error } = await admin
     .from("contacts")
     .insert({
       organization_id: org,
       social_identity: identity,
       name,
-      display_name: name,
+      display_name: arroba ?? name,
       source: "social",
     })
     .select("id")

@@ -61,7 +61,7 @@ import {
   type EntradaDoAgente,
 } from "@/lib/contacts/diagnostico-do-contato";
 import type { Actor } from "@/lib/api/handlers/types";
-import { defsDoPadraoDoFunil } from "@/lib/leads/padrao-do-campo";
+import { definicoesDeContatoDaTabela } from "@/lib/leads/padrao-do-campo";
 
 import { McpAuthError } from "../auth";
 import type { McpContext, McpToolDefinition } from "../types";
@@ -94,24 +94,18 @@ export function exigeEscopoDaFicha(ctx: Pick<McpContext, "tokenScopes">): void {
 }
 
 /**
- * As chaves dos campos de CONTATO que a organização declarou nos funis, ou
- * `null` quando a leitura falha. É a mesma leitura de `defsDoPadraoDaOrg`, que
- * é fail-open de propósito para as rotas; aqui a falha precisa ser vista.
+ * As chaves dos campos de CONTATO da organização — a TABELA
+ * `contact_field_definitions` (Configurações › Campos), a mesma fonte que o
+ * PATCH e a ficha leem —, ou `null` quando a leitura falha.
+ *
+ * Aqui a falha FECHA (`null`), ao contrário de `defsDoPadraoDaOrg`, que é
+ * fail-open para as rotas: não há queda para o `settings` do funil, porque a
+ * cópia legada pode conter campo que já foi apagado e deixaria de proteger o
+ * que foi criado só na tabela.
  */
 async function chavesDaOrganizacao(ctx: McpContext): Promise<string[] | null> {
-  try {
-    const { data, error } = await ctx.supabase
-      .from("crm_pipelines")
-      .select("settings")
-      .eq("organization_id", ctx.organizationId)
-      .order("created_at", { ascending: true });
-    if (error || !Array.isArray(data)) return null;
-    return (data as Array<{ settings?: unknown }>)
-      .flatMap((linha) => defsDoPadraoDoFunil(linha?.settings, "contato"))
-      .map((def) => def.key);
-  } catch {
-    return null;
-  }
+  const defs = await definicoesDeContatoDaTabela(ctx.supabase, ctx.organizationId);
+  return defs ? defs.map((def) => def.key) : null;
 }
 
 const diagnosticoShape = {
@@ -213,7 +207,7 @@ export const crmSaveLeadDiagnosis: McpToolDefinition<typeof diagnosticoShape> = 
     for (const campo of CAMPOS_DO_AGENTE) {
       if (input[campo] !== undefined) entrada[campo] = input[campo];
     }
-    // Campo de CONTATO declarado pela organização nos funis é dela (tipo,
+    // Campo de CONTATO declarado pela organização em Configurações › Campos é dela (tipo,
     // opções, padrão). Fecha na falha: sem saber quais chaves são dela, não grava.
     const daOrganizacao = await chavesDaOrganizacao(ctx);
     if (daOrganizacao === null) return recusa("indisponivel");

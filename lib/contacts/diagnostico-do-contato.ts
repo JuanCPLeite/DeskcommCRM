@@ -256,7 +256,7 @@ export function aplicarDiagnostico(
  * tocada, pela mesma decisão dos links (spec 26 §7.1).
  *
  * `chavesDaOrganizacao` são as chaves dos campos de CONTATO que a organização
- * declarou nos funis (`defsDoPadraoDaOrg(..., "contato")`). Se uma delas é
+ * declarou (`definicoesDeContatoDaTabela`). Se uma delas é
  * `segmento`, o campo é DELA, com o tipo, as opções e o padrão que ela
  * escolheu: a categoria do Maps não entra. Sem isto, um campo `segmento` com
  * padrão (`^(Varejo|Serviços)$`) recusava a criação do contato com 422, e a

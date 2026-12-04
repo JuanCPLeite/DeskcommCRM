@@ -72,10 +72,15 @@ describe("o campo de contato não vaza para o card (issue #2791)", () => {
 });
 
 describe("a fiação: cada tela pede o escopo certo (issue #2791)", () => {
-  it("a ficha do contato filtra por `contato`", () => {
-    const arquivo = fonte("app/app/contacts/[id]/_client.tsx");
-    expect(arquivo).toContain('camposPorEscopo(');
-    expect(arquivo).toContain('"contato"');
+  it("a ficha do contato e o cadastro leem a fonte única, não o funil", () => {
+    const ficha = fonte("app/app/contacts/[id]/_client.tsx");
+    expect(ficha).toContain("useCamposDoContato(");
+    expect(ficha).toContain("customFieldDefs={camposDoContato.data");
+    expect(ficha).not.toContain('camposPorEscopo(');
+    const cadastro = fonte("components/contacts/NewContactDialog.tsx");
+    expect(cadastro).toContain("useCamposDoContato(");
+    expect(cadastro).not.toContain("camposPorEscopo(");
+    expect(cadastro).not.toContain("useDefaultPipeline");
   });
 
   it("o card do quadro, o calendário e o resumo da inbox filtram por `negocio`", () => {

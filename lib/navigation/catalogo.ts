@@ -280,6 +280,20 @@ export const NAV_CATALOG = [
     // campanha é montada de vez em quando, não aberta todo dia.
   },
   {
+    // O que acontece DEPOIS que alguém interage: comenta, responde um Story, manda uma DM, clica num botão.
+    // Campanha é a empresa falando primeiro para uma lista; Fluxo é a empresa respondendo, passo a passo,
+    // a quem falou com ela. Por isso é outro item — e está no sidebar, não só no hub: é a tela que a
+    // pessoa abre todo dia para ver o que a automação fez (docs/specs/fluxos.md).
+    href: "/app/fluxos",
+    label: "Fluxos",
+    description: "Respostas automáticas a comentários, DMs e Stories do Instagram, montadas num canvas.",
+    icon: "FlowArrow",
+    group: "crm",
+    section: "O dia a dia da venda",
+    sidebar: true,
+    minRole: "manager",
+  },
+  {
     href: "/app/contacts",
     label: "Contatos",
     description: "As pessoas do outro lado da conversa e seu histórico.",
@@ -1208,6 +1222,19 @@ export const NAV_CATALOG = [
     description:
       "O vocabulário de etiquetas da empresa: onde cada uma é usada e como renomear, juntar ou excluir.",
     icon: "Tag",
+    group: "organizacao",
+    section: "Sua empresa",
+    minRole: "manager",
+  },
+  {
+    // Os campos personalizados do CONTATO (CPF, convênio, código do cliente).
+    // Mesmo `manager` de Tags e da rota `/api/v1/contact-fields`: mudar a
+    // definição reescreve a ficha de toda a organização. É o destino do link
+    // `TELA_DOS_CAMPOS_DO_CONTATO` do cadastro e da ficha.
+    href: "/app/settings/campos",
+    label: "Campos",
+    description: "Os campos personalizados do contato: criar, ajustar o tipo e o formato, ou excluir.",
+    icon: "ListChecks",
     group: "organizacao",
     section: "Sua empresa",
     minRole: "manager",
