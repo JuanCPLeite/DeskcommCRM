@@ -45,6 +45,13 @@ function legivel(err: unknown): Error {
   return err instanceof Error ? err : new Error(String(err));
 }
 
+/** Valor devolvido quando a Meta respondeu "erro desconhecido" (código 1): a DM provavelmente saiu, mas sem id para provar. */
+export const MENSAGEM_INCERTA = "incerta";
+
+function ehEnvioIncerto(err: unknown): boolean {
+  return err instanceof ErroDeComentario && err.codigo === "meta_recusou" && err.numerosDaMeta?.codigo === 1 && err.numerosDaMeta.subcodigo === undefined;
+}
+
 function botoesDaMeta(execucaoId: string, botoes: MensagemParaEnviar["conteudos"][number]["botoes"]): BotaoDaMeta[] {
   return botoes.map((b) =>
     b.acao === "url"
@@ -86,11 +93,23 @@ export function criarPortasMeta(e: EntradaDasPortas): PortasDoFluxo {
       let mensagemId = "";
       try {
         for (const parte of mensagem.conteudos) {
-          const r = await enviarMensagem(e.conta, destinatario, {
-            texto: parte.texto,
-            botoes: botoesDaMeta(e.execucaoId, parte.botoes),
-            respostasRapidas: (parte.respostasRapidas ?? []).map((q) => ({ titulo: q.titulo, payload: `fluxo:${e.execucaoId}:${q.id}` })),
-          });
+          let r: { destinatarioId: string; mensagemId: string };
+          try {
+            r = await enviarMensagem(e.conta, destinatario, {
+              texto: parte.texto,
+              botoes: botoesDaMeta(e.execucaoId, parte.botoes),
+              respostasRapidas: (parte.respostasRapidas ?? []).map((q) => ({ titulo: q.titulo, payload: `fluxo:${e.execucaoId}:${q.id}` })),
+            });
+          } catch (err) {
+            // Código 1 sem subcódigo é o "erro desconhecido" da Meta: a DM costuma ter saído (medido em 04/12/2026, o eco
+            // chega em seguida). Envio em dobro é pior que não-envio: não repete, e o fluxo segue como enviado.
+            if (!ehEnvioIncerto(err)) throw err;
+            mensagemId = MENSAGEM_INCERTA;
+            // Sem o id da pessoa (resposta privada) não há como endereçar a próxima parte: para aqui, sem repetir.
+            if (privada) respostaPrivadaEnviada = true;
+            if (privada && "comment_id" in destinatario) break;
+            continue;
+          }
           mensagemId = r.mensagemId;
           // Depois da primeira parte da resposta privada a conversa existe: as seguintes vão para a PESSOA.
           if (privada) respostaPrivadaEnviada = true;

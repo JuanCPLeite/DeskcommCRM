@@ -198,6 +198,36 @@ describe("erros da Meta", () => {
     expect((b as Error).message).not.toContain("código");
   });
 
+  it("código 1 ('erro desconhecido') é envio incerto: não falha, não repete e o fluxo segue", async () => {
+    respostas.push({ ok: false, corpo: { error: { message: "An unknown error has occurred.", code: 1 } } });
+    const r = await criarPortasMeta(entrada()).enviarMensagem({ envio: "dentro_da_janela", conteudos: [{ texto: "Oi", botoes: [] }] });
+    expect(r.mensagemId).toBe("incerta");
+    expect(chamadas).toHaveLength(1);
+  });
+
+  it("código 1 com subcódigo, ou outro código, continua sendo recusa", async () => {
+    respostas.push({ ok: false, corpo: { error: { message: "x", code: 1, error_subcode: 2018001 } } });
+    await expect(criarPortasMeta(entrada()).enviarMensagem({ envio: "dentro_da_janela", conteudos: [{ texto: "Oi", botoes: [] }] })).rejects.toThrow(/A Meta recusou/);
+    respostas.push({ ok: false, corpo: { error: { message: "x", code: 100, error_subcode: 2534037 } } });
+    await expect(criarPortasMeta(entrada()).enviarMensagem({ envio: "dentro_da_janela", conteudos: [{ texto: "Oi", botoes: [] }] })).rejects.toThrow(/2534037/);
+  });
+
+  it("código 1 numa parte da DM: as outras partes seguem, cada uma enviada uma vez só", async () => {
+    respostas.push({ ok: false, corpo: { error: { message: "x", code: 1 } } });
+    const r = await criarPortasMeta(entrada()).enviarMensagem({ envio: "dentro_da_janela", conteudos: [{ texto: "um", botoes: [] }, { texto: "dois", botoes: [] }] });
+    expect(chamadas.map((c) => (c.corpo.message as { text: string }).text)).toEqual(["um", "dois"]);
+    expect(r.mensagemId).toBe("mid-2");
+  });
+
+  it("código 1 na resposta privada: não repete nem tenta as partes seguintes, e a segunda resposta continua barrada", async () => {
+    respostas.push({ ok: false, corpo: { error: { message: "x", code: 1 } } });
+    const portas = criarPortasMeta(entrada());
+    const r = await portas.enviarMensagem({ envio: "resposta_privada", conteudos: [{ texto: "um", botoes: [] }, { texto: "dois", botoes: [] }] });
+    expect(r.mensagemId).toBe("incerta");
+    expect(chamadas).toHaveLength(1);
+    await expect(portas.enviarMensagem({ envio: "resposta_privada", conteudos: [{ texto: "de novo", botoes: [] }] })).rejects.toThrow(/resposta_privada_ja_enviada/);
+  });
+
   it("resposta sem id de mensagem não é tratada como sucesso (a DM pode ter saído)", async () => {
     respostas.push({ ok: true, corpo: {} });
     await expect(criarPortasMeta(entrada()).enviarMensagem({ envio: "dentro_da_janela", conteudos: [{ texto: "oi", botoes: [] }] })).rejects.toThrow(/sem confirmação/i);
