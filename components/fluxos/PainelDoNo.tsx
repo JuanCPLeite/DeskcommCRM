@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { useT } from "@/hooks/i18n/useT";
 import { VARIAVEIS_DISPONIVEIS } from "@/lib/fluxos/variaveis";
 import { dividirIgual } from "@/lib/fluxos/ui/editar";
-import { GATILHOS_SEM_TEXTO, mensagemTemEscolhas, ORIGENS, TIPOS_DE_GATILHO, type Acao, type Botao, type Condicao, type ConteudoDeMensagem, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
+import { GATILHOS_SEM_TEXTO, mensagemTemEscolhas, normalizarOrigem, ORIGENS_OFERECIDAS, TIPOS_DE_GATILHO, type Acao, type Botao, type Condicao, type ConteudoDeMensagem, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useFluxos, useFunisDoFluxo, type ContaDoFluxo } from "@/hooks/fluxos/useFluxos";
 import { Plus, Trash, X } from "@/lib/ui/icons";
@@ -262,16 +262,19 @@ function PainelDaMensagem({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "mens
           className={selectClasse}
           value={n.envio}
           aria-label={t("Como enviar")}
-          onChange={(e) => onChange((x) => (x.tipo === "mensagem" ? { ...x, envio: e.target.value as "dentro_da_janela" | "resposta_privada" } : x))}
+          onChange={(e) => onChange((x) => (x.tipo === "mensagem" ? { ...x, envio: e.target.value as "automatico" | "dentro_da_janela" | "resposta_privada" } : x))}
         >
+          <option value="automatico">{t("automático (resposta privada ao comentário ou DM)")}</option>
           <option value="dentro_da_janela">{t("dentro da janela de 24 horas")}</option>
           <option value="resposta_privada">{t("como resposta privada ao comentário")}</option>
         </select>
       </Frase>
       <p className="text-xs text-muted-foreground">
-        {n.envio === "resposta_privada"
-          ? t("Vale uma única vez por comentário, em até 7 dias. Serve para quem comentou e ainda não escreveu para você.")
-          : t("Só sai se a pessoa escreveu para você nas últimas 24 horas. Fora disso o passo falha e o fluxo segue pela saída de erro.")}
+        {n.envio === "automatico"
+          ? t("Se o fluxo começou por um comentário e a resposta privada dele ainda não foi usada, sai como resposta privada (uma por comentário, em até 7 dias). Nos demais casos sai como DM, só se a pessoa escreveu nas últimas 24 horas.")
+          : n.envio === "resposta_privada"
+            ? t("Vale uma única vez por comentário, em até 7 dias. Serve para quem comentou e ainda não escreveu para você.")
+            : t("Só sai se a pessoa escreveu para você nas últimas 24 horas. Fora disso o passo falha e o fluxo segue pela saída de erro.")}
       </p>
       {n.conteudos.map((c, i) => (
         <div key={i} className="space-y-2 rounded-lg border border-border p-3">
@@ -522,7 +525,7 @@ const CAMPOS: { id: Campo; rotulo: string }[] = [
 function condicaoPadrao(campo: Campo): Condicao {
   switch (campo) {
     case "origem":
-      return { campo, op: "igual", valor: "comentario_reel" };
+      return { campo, op: "igual", valor: "comentario_publicacao" };
     case "palavra":
       return { campo, op: "contem", valor: "" };
     case "primeira_vez":
@@ -551,8 +554,8 @@ function CondicaoEditor({ c, onChange, onRemover, podeRemover }: { c: Condicao; 
             <option value="igual">{t("é")}</option>
             <option value="diferente">{t("não é")}</option>
           </select>
-          <select className={selectClasse} value={String(c.valor)} aria-label={t("Valor")} onChange={(e) => onChange({ ...c, valor: e.target.value })}>
-            {ORIGENS.map((o) => (
+          <select className={selectClasse} value={normalizarOrigem(String(c.valor))} aria-label={t("Valor")} onChange={(e) => onChange({ ...c, valor: e.target.value })}>
+            {ORIGENS_OFERECIDAS.map((o) => (
               <option key={o} value={o}>
                 {t(ROTULO_DA_ORIGEM[o] ?? o)}
               </option>

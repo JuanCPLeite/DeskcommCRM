@@ -62,7 +62,7 @@ describe("adicionarPasso (a montagem progressiva)", () => {
     const c = adicionarPasso(base(), "g1", "saida", "condicao");
     expect(c.fluxo.nos[0]).toMatchObject({ tipo: "condicao", combinar: "e" });
     const m = adicionarPasso(base(), "g1", "saida", "mensagem");
-    expect(m.fluxo.nos[0]).toMatchObject({ tipo: "mensagem", envio: "dentro_da_janela" });
+    expect(m.fluxo.nos[0]).toMatchObject({ tipo: "mensagem", envio: "automatico" });
     expect(lerFluxo(m.fluxo).ok).toBe(true);
     const r = adicionarPasso(base(), "g1", "saida", "randomizador");
     expect(lerFluxo(r.fluxo).ok).toBe(true);
@@ -220,5 +220,29 @@ describe("gatilhos num node só", () => {
     const dois = adicionarGatilho(base());
     const f = { ...dois, gatilhos: [dois.gatilhos[0]!, { ...dois.gatilhos[1]!, modo: "contem" as const, palavras: [] }] };
     expect(avisosDoFluxo(f).g1!.join(" ")).toMatch(/Gatilho 2.*palavra/);
+  });
+});
+
+describe("avisos de comentário e resposta privada", () => {
+  const fluxoCom = (envio: string, tipoDoGatilho = "comentario") => {
+    const r = lerFluxo({
+      nome: "T",
+      gatilhos: [{ id: "g1", tipo: tipoDoGatilho, palavras: ["molde"], modo: "contem" }],
+      nos: [{ id: "n1", tipo: "mensagem", envio, conteudos: [{ tipo: "texto", texto: "Oi" }] }],
+      ligacoes: [{ de: "g1", porta: "saida", para: "n1" }],
+    });
+    if (!r.ok) throw new Error(r.problemas.join("|"));
+    return r.fluxo;
+  };
+
+  it("avisa na primeira mensagem de um fluxo de comentário que só vale uma resposta privada", () => {
+    for (const envio of ["automatico", "resposta_privada"]) {
+      expect(avisosDoFluxo(fluxoCom(envio)).n1!.join(" ")).toMatch(/Em comentário, esta mensagem sai como resposta privada/);
+    }
+  });
+
+  it("não avisa quando a mensagem é DM na janela ou o gatilho não é comentário", () => {
+    expect(avisosDoFluxo(fluxoCom("dentro_da_janela")).n1).toBeUndefined();
+    expect(avisosDoFluxo(fluxoCom("automatico", "dm")).n1).toBeUndefined();
   });
 });

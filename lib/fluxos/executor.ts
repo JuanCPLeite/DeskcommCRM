@@ -136,7 +136,16 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
         conteudos = no.conteudos.map(montar);
       }
       // A repetição responde a alguém que acabou de escrever: sempre dentro da janela, mesmo que o passo seja resposta privada.
-      await portas.enviarMensagem({ envio: repeticao ? "dentro_da_janela" : no.envio, conteudos });
+      // `automatico`: resposta privada se o fluxo nasceu de um comentário E ela ainda não foi usada; senão, DM na janela.
+      const envio: MensagemParaEnviar["envio"] = repeticao
+        ? "dentro_da_janela"
+        : no.envio === "automatico"
+          ? ctx.origem.startsWith("comentario") && !ctx.respostaPrivadaUsada
+            ? "resposta_privada"
+            : "dentro_da_janela"
+          : no.envio;
+      await portas.enviarMensagem({ envio, conteudos });
+      if (envio === "resposta_privada") ctx.respostaPrivadaUsada = true;
       if (repeticao && no.repetir) ctx.repeticoes = { ...ctx.repeticoes, [no.id]: feitas };
       const detalhe = [repeticao && no.repetir ? `repetição ${feitas} de ${no.repetir.vezes}` : null, ...avisos].filter(Boolean).join("; ") || undefined;
       // Com botão postback a conversa passa a depender do que a pessoa fizer: clicar (porta do botão) ou

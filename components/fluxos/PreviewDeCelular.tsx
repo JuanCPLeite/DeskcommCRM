@@ -18,7 +18,7 @@ const PESSOA_DE_EXEMPLO: ContextoDoFluxo = {
   hora: 14,
 };
 
-export function PreviewDeCelular({ conteudos, envio }: { conteudos: ConteudoDeMensagem[]; envio: "dentro_da_janela" | "resposta_privada" }) {
+export function PreviewDeCelular({ conteudos, envio }: { conteudos: ConteudoDeMensagem[]; envio: "automatico" | "dentro_da_janela" | "resposta_privada" }) {
   const t = useT();
   return (
     <div className="mx-auto w-full max-w-[260px] rounded-[28px] border-4 border-border bg-surface-elevated p-3" data-testid="preview-de-celular" aria-label={t("Como a pessoa vai ver")}>

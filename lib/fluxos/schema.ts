@@ -15,6 +15,7 @@ export const MIDIA_PROXIMA = "proxima";
 
 /** De onde veio o evento. É a variável `origem` que as condições e os textos enxergam. */
 export const ORIGENS = [
+  "comentario_publicacao",
   "comentario_post",
   "comentario_reel",
   "comentario_live",
@@ -28,6 +29,17 @@ export const ORIGENS = [
   "campo_alterado",
 ] as const;
 export type Origem = (typeof ORIGENS)[number];
+
+/**
+ * Post e Reels viram UMA origem, `comentario_publicacao`: para o uso a diferença que o Instagram faz não muda nada.
+ * Os dois valores antigos continuam válidos na LEITURA (fluxos salvos, condições, execuções em andamento) e se
+ * normalizam para o novo; nada novo grava nem oferece os antigos.
+ */
+export const ORIGENS_LEGADAS: readonly Origem[] = ["comentario_post", "comentario_reel"];
+export const ORIGENS_OFERECIDAS: readonly Origem[] = ORIGENS.filter((o) => !ORIGENS_LEGADAS.includes(o));
+export function normalizarOrigem(valor: string): string {
+  return valor === "comentario_post" || valor === "comentario_reel" ? "comentario_publicacao" : valor;
+}
 
 /** Os tipos de gatilho da fatia A (Instagram), cada um casando um grupo de origens. */
 export const TIPOS_DE_GATILHO = ["comentario", "dm", "resposta_story", "live", "webhook", "manual", "etiqueta_adicionada", "contato_criado", "campo_alterado"] as const;
@@ -173,8 +185,12 @@ export const noSchema = z.discriminatedUnion("tipo", [
   z.strictObject({
     id: idCurto,
     tipo: z.literal("mensagem"),
-    /** `dentro_da_janela`: DM comum (até 24 h da última mensagem da pessoa). `resposta_privada`: a única resposta por comentário. */
-    envio: z.enum(["dentro_da_janela", "resposta_privada"]).default("dentro_da_janela"),
+    /**
+     * `automatico` (o padrão de passo novo): se o fluxo nasceu de um comentário e a resposta privada dele ainda não foi
+     * usada, sai como resposta privada; em qualquer outro caso, como DM na janela. `dentro_da_janela`: DM comum (até
+     * 24 h da última mensagem da pessoa). `resposta_privada`: a única resposta por comentário. Os dois últimos são "forçado".
+     */
+    envio: z.enum(["automatico", "dentro_da_janela", "resposta_privada"]).default("dentro_da_janela"),
     conteudos: z.array(conteudoSchema).min(1).max(5),
     /**
      * Acompanhamento: a mensagem espera a pessoa clicar ou responder por `aguardar_segundos`. Vencido o prazo sem

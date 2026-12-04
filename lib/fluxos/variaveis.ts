@@ -3,7 +3,7 @@
  * contato. Puro: não toca em banco nem em rede.
  */
 import { normalizar } from "./casar";
-import type { Condicao, Origem } from "./schema";
+import { normalizarOrigem, type Condicao, type Origem } from "./schema";
 
 export interface ContextoDoFluxo {
   origem: Origem;
@@ -22,6 +22,8 @@ export interface ContextoDoFluxo {
   campos?: Record<string, unknown>;
   /** Quantas vezes a mensagem de cada nó já foi repetida (id do nó → vezes). Só contagem: não identifica ninguém. */
   repeticoes?: Record<string, number>;
+  /** A resposta privada do comentário de origem já saiu (a Meta aceita uma por comentário): o envio automático passa a DM. */
+  respostaPrivadaUsada?: boolean;
 }
 
 /** `dados.cliente.nome` ou `itens.0.id` dentro do que o bloco guardou; o que não existe vira `undefined`. */
@@ -178,14 +180,14 @@ export function condicaoVale(c: Condicao, ctx: ContextoDoFluxo): boolean {
     return a <= b ? ctx.hora >= a && ctx.hora < b : ctx.hora >= a || ctx.hora < b;
   }
   const atual: string | boolean =
-    c.campo === "origem" ? ctx.origem : c.campo === "palavra" ? ctx.palavra ?? "" : c.campo === "primeira_vez" ? ctx.primeiraVez : "";
+    c.campo === "origem" ? normalizarOrigem(ctx.origem) : c.campo === "palavra" ? ctx.palavra ?? "" : c.campo === "primeira_vez" ? ctx.primeiraVez : "";
   if (typeof atual === "boolean") {
     if (c.op === "igual") return atual === c.valor;
     if (c.op === "diferente") return atual !== c.valor;
     return false;
   }
   const a = normalizar(atual);
-  const v = normalizar(String(c.valor));
+  const v = normalizar(c.campo === "origem" ? normalizarOrigem(String(c.valor)) : String(c.valor));
   if (c.op === "igual") return a === v;
   if (c.op === "diferente") return a !== v;
   if (c.op === "contem") return a.includes(v);

@@ -7,7 +7,7 @@
  *  - mudar um nó PODA as ligações que deixaram de ter porta (tirou o botão, sumiu a ligação dele);
  *  - adicionar um passo numa porta que já leva a algum lugar o INSERE no meio, em vez de apagar o que havia.
  */
-import { TIPOS_DE_GATILHO, portasDoNo, type Fluxo, type Gatilho, type Ligacao, type NoDoFluxo, type TipoDeNo } from "../schema";
+import { destinoDoGatilho, TIPOS_DE_GATILHO, portasDoNo, type Fluxo, type Gatilho, type Ligacao, type NoDoFluxo, type TipoDeNo } from "../schema";
 
 const LARGURA_DA_COLUNA = 360;
 const ALTURA_DA_LINHA = 170;
@@ -27,11 +27,11 @@ export function proximoId(f: Fluxo, prefixo: "n" | "g"): string {
 export function novoNo(tipo: TipoDeNo, id: string): NoDoFluxo {
   switch (tipo) {
     case "mensagem":
-      return { id, tipo, envio: "dentro_da_janela", conteudos: [{ tipo: "texto", texto: "Olá, {{nome}}!", botoes: [], respostas_rapidas: [] }] };
+      return { id, tipo, envio: "automatico", conteudos: [{ tipo: "texto", texto: "Olá, {{nome}}!", botoes: [], respostas_rapidas: [] }] };
     case "responder_comentario":
       return { id, tipo, textos: ["Te mandei no privado! 💌"] };
     case "condicao":
-      return { id, tipo, condicoes: [{ campo: "origem", op: "igual", valor: "comentario_reel" }], combinar: "e" };
+      return { id, tipo, condicoes: [{ campo: "origem", op: "igual", valor: "comentario_publicacao" }], combinar: "e" };
     case "esperar":
       return { id, tipo, espera: { tipo: "tempo", segundos: 3600 } };
     case "etiquetar":
@@ -217,6 +217,15 @@ export function avisosDoFluxo(f: Fluxo): Record<string, string[]> {
       poe(noDosGatilhos, i === 0 ? "Falta a palavra que dispara o fluxo." : `Gatilho ${i + 1}: falta a palavra que dispara o fluxo.`);
     }
   });
+  // A Meta aceita UMA resposta privada por comentário: a primeira mensagem sai assim, e as seguintes são DM comum, que só
+  // chega se a pessoa já respondeu ou clicou. Avisa na mensagem que o gatilho de comentário abre.
+  for (const g of f.gatilhos) {
+    if (g.tipo !== "comentario" && g.tipo !== "live") continue;
+    const primeira = f.nos.find((n) => n.id === destinoDoGatilho(f, g.id));
+    if (primeira?.tipo === "mensagem" && primeira.envio !== "dentro_da_janela" && !(avisos[primeira.id] ?? []).some((a) => a.startsWith("Em comentário"))) {
+      poe(primeira.id, "Em comentário, esta mensagem sai como resposta privada (a Meta aceita uma por comentário). As seguintes só chegam depois que a pessoa responder ou clicar.");
+    }
+  }
   for (const n of f.nos) {
     if (n.tipo === "mensagem") {
       for (const b of n.conteudos.flatMap((c) => c.botoes)) {

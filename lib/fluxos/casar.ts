@@ -48,9 +48,8 @@ export function origemDoEvento(e: EventoDoFluxo): Origem {
   if (e.tipo === "dm") return "dm";
   if (e.tipo === "resposta_story") return "resposta_story";
   if (e.aoVivo) return "comentario_live";
-  if (e.produto === "REELS") return "comentario_reel";
   if (e.produto === "AD") return "comentario_anuncio";
-  return "comentario_post";
+  return "comentario_publicacao";
 }
 
 /** O gatilho do tipo certo que casa com o evento, e a palavra que casou. */

@@ -510,3 +510,50 @@ describe("executar: repetição", () => {
     expect(g.chamadas).toEqual(["etiqueta:adicionar:erro-tratado"]);
   });
 });
+
+describe("executar: envio automático", () => {
+  const msg = (id: string, texto: string, extra: Record<string, unknown> = {}) => ({ id, tipo: "mensagem", envio: "automatico", conteudos: [{ tipo: "texto", texto }], ...extra });
+
+  it("comentário: a primeira mensagem sai como resposta privada e as seguintes como DM na janela", async () => {
+    const f = fluxo([msg("n2", "Oi"), msg("n3", "Segue o link")], [{ de: "n2", porta: "saida", para: "n3" }]);
+    const { p, chamadas } = portas();
+    const r = await executar(f, estadoInicial(f, { origem: "comentario_publicacao" }), p);
+    expect(chamadas).toEqual(["dm:resposta_privada:Oi", "dm:dentro_da_janela:Segue o link"]);
+    expect(r.estado.contexto.respostaPrivadaUsada).toBe(true);
+  });
+
+  it("DM e Story: tudo sai como DM na janela", async () => {
+    const f = fluxo([msg("n2", "Oi")], []);
+    for (const origem of ["dm", "resposta_story"] as const) {
+      const { p, chamadas } = portas();
+      await executar(f, estadoInicial(f, { origem }), p);
+      expect(chamadas).toEqual(["dm:dentro_da_janela:Oi"]);
+    }
+  });
+
+  it("depois de um clique (retomada) a resposta privada já foi usada: o envio automático vai como DM", async () => {
+    const f = fluxo(
+      [msg("n2", "Quer?", { conteudos: [{ tipo: "texto", texto: "Quer?", botoes: [{ id: "b1", titulo: "Quero", acao: "postback" }] }] }), msg("n3", "Aqui está")],
+      [{ de: "n2", porta: "botao:b1", para: "n3" }],
+    );
+    const a = portas();
+    const parou = await executar(f, estadoInicial(f, { origem: "comentario_post" }), a.p);
+    expect(a.chamadas).toEqual(["dm:resposta_privada:Quer?[Quero]"]);
+    const b = portas();
+    await executar(f, parou.estado, b.p, { porta: "botao:b1" });
+    expect(b.chamadas).toEqual(["dm:dentro_da_janela:Aqui está"]);
+  });
+
+  it("o valor forçado de antes continua respeitado, e uma resposta privada forçada também conta como usada", async () => {
+    const f = fluxo(
+      [{ ...msg("n2", "Oi"), envio: "dentro_da_janela" }, { ...msg("n3", "Privada"), envio: "resposta_privada" }, msg("n4", "Auto")],
+      [
+        { de: "n2", porta: "saida", para: "n3" },
+        { de: "n3", porta: "saida", para: "n4" },
+      ],
+    );
+    const { p, chamadas } = portas();
+    await executar(f, estadoInicial(f, { origem: "comentario_publicacao" }), p);
+    expect(chamadas).toEqual(["dm:dentro_da_janela:Oi", "dm:resposta_privada:Privada", "dm:dentro_da_janela:Auto"]);
+  });
+});

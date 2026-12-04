@@ -257,8 +257,9 @@ describe("casamento dos gatilhos", () => {
   });
 
   it("origem do evento: Reel, post, anúncio, Live, Story e DM", () => {
-    expect(origemDoEvento(evento({ produto: "REELS" }))).toBe("comentario_reel");
-    expect(origemDoEvento(evento({ produto: "FEED" }))).toBe("comentario_post");
+    // Post e Reels são uma origem só.
+    expect(origemDoEvento(evento({ produto: "REELS" }))).toBe("comentario_publicacao");
+    expect(origemDoEvento(evento({ produto: "FEED" }))).toBe("comentario_publicacao");
     expect(origemDoEvento(evento({ produto: "AD" }))).toBe("comentario_anuncio");
     expect(origemDoEvento(evento({ aoVivo: true }))).toBe("comentario_live");
     expect(origemDoEvento(evento({ tipo: "resposta_story" }))).toBe("resposta_story");
@@ -402,5 +403,41 @@ describe("repetição no schema e na validação", () => {
     const r = base({ repetir: { vezes: 2, mensagens: ["Toque."] } }, []);
     expect(r.ok).toBe(true);
     if (r.ok) expect(validarGrafo(r.fluxo).join(" ")).toMatch(/repete, mas não tem botão/);
+  });
+});
+
+describe("Post e Reels viram uma origem", () => {
+  it("os valores antigos continuam valendo: uma condição salva com o antigo casa com a origem nova e vice-versa", () => {
+    const novo = { origem: "comentario_publicacao" as const, palavra: null, primeiraVez: true, etiquetas: new Set<string>(), nome: null, usuario: null, hora: 10 };
+    const antigo = { ...novo, origem: "comentario_reel" as const };
+    for (const ctx of [novo, antigo]) {
+      for (const valor of ["comentario_publicacao", "comentario_reel", "comentario_post"]) {
+        expect(condicaoVale({ campo: "origem", op: "igual", valor }, ctx), `${ctx.origem} = ${valor}`).toBe(true);
+        expect(condicaoVale({ campo: "origem", op: "diferente", valor }, ctx), `${ctx.origem} ≠ ${valor}`).toBe(false);
+      }
+      expect(condicaoVale({ campo: "origem", op: "igual", valor: "dm" }, ctx)).toBe(false);
+    }
+  });
+
+  it("Live e anúncio continuam à parte; normalizarOrigem só mexe nos dois antigos", async () => {
+    const { normalizarOrigem, ORIGENS_OFERECIDAS } = await import("./schema");
+    expect(normalizarOrigem("comentario_reel")).toBe("comentario_publicacao");
+    expect(normalizarOrigem("comentario_post")).toBe("comentario_publicacao");
+    expect(normalizarOrigem("comentario_live")).toBe("comentario_live");
+    expect(ORIGENS_OFERECIDAS).toContain("comentario_publicacao");
+    expect(ORIGENS_OFERECIDAS).not.toContain("comentario_reel");
+    expect(ORIGENS_OFERECIDAS).not.toContain("comentario_post");
+  });
+
+  it("um fluxo salvo com envio antigo e origem antiga continua lendo", () => {
+    const r = lerFluxo({
+      ...clone(EXEMPLO),
+      nos: [
+        { id: "c1", tipo: "condicao", condicoes: [{ campo: "origem", op: "igual", valor: "comentario_reel" }], combinar: "e" },
+        { id: "n2", tipo: "mensagem", envio: "resposta_privada", conteudos: [{ tipo: "texto", texto: "Oi" }] },
+      ],
+      ligacoes: [],
+    });
+    expect(r.ok).toBe(true);
   });
 });

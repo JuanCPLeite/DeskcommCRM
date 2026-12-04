@@ -55,6 +55,7 @@ export const GATILHO_VISUAL: Record<TipoDeGatilho, { titulo: string; descricao: 
 };
 
 export const ROTULO_DA_ORIGEM: Record<string, string> = {
+  comentario_publicacao: "comentário em post ou Reel",
   comentario_post: "comentário em post",
   comentario_reel: "comentário em Reel",
   comentario_live: "comentário em Live",
