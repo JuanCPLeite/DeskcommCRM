@@ -184,8 +184,9 @@ export function rotuloDaPorta(no: Gatilho | NoDoFluxo, porta: string): string {
   if (porta === "nao") return "Não";
   if (porta === "tempo_esgotado") return "Se não responder a tempo";
   if (ehGatilho(no)) return "Então";
+  if (porta === "sem_engajamento") return "Se não clicar nem responder a tempo";
   if (porta === "saida") {
-    if (no.tipo === "mensagem" && no.conteudos.some((c) => c.botoes.some((b) => b.acao === "postback"))) return "Se responder com texto";
+    if (no.tipo === "mensagem" && (no.acompanhamento || no.conteudos.some((c) => c.botoes.some((b) => b.acao === "postback")))) return "Se responder com texto";
     return "Próximo passo";
   }
   if (porta.startsWith("botao:") && no.tipo === "mensagem") {

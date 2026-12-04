@@ -114,6 +114,15 @@ describe("portasDoNo", () => {
     expect(portasDoNo(msg)).toEqual(["saida", "erro", "botao:b1"]);
   });
 
+  it("mensagem com acompanhamento ganha sem_engajamento; o prazo tem de ser de 1 minuto a 30 dias", () => {
+    const comAcomp = (aguardar_segundos: number) =>
+      lerFluxo({ ...clone(EXEMPLO), nos: [{ id: "n2", tipo: "mensagem", envio: "dentro_da_janela", conteudos: [{ tipo: "texto", texto: "Oi", botoes: [] }], acompanhamento: { aguardar_segundos } }], ligacoes: [] });
+    const ok = comAcomp(3600);
+    expect(ok.ok && portasDoNo(ok.fluxo.nos[0]!)).toEqual(["saida", "erro", "sem_engajamento"]);
+    expect(comAcomp(59).ok).toBe(false);
+    expect(comAcomp(30 * 86400 + 1).ok).toBe(false);
+  });
+
   it("condição tem sim e não; esperar por resposta tem tempo_esgotado; randomizador tem uma por ramo", () => {
     const base = fluxoDoExemplo();
     const cond = lerFluxo({

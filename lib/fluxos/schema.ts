@@ -166,6 +166,12 @@ export const noSchema = z.discriminatedUnion("tipo", [
     /** `dentro_da_janela`: DM comum (até 24 h da última mensagem da pessoa). `resposta_privada`: a única resposta por comentário. */
     envio: z.enum(["dentro_da_janela", "resposta_privada"]).default("dentro_da_janela"),
     conteudos: z.array(conteudoSchema).min(1).max(5),
+    /**
+     * Acompanhamento: a mensagem espera a pessoa clicar ou responder por `aguardar_segundos`. Vencido o prazo sem
+     * nada, o fluxo sai pela porta `sem_engajamento`, que se liga a qualquer passo. Sem isto, uma mensagem sem
+     * botão segue na hora e uma com botão fica esperando sem prazo.
+     */
+    acompanhamento: z.strictObject({ aguardar_segundos: z.number().int().min(60).max(30 * 24 * 3600) }).optional(),
   }),
   z.strictObject({ id: idCurto, tipo: z.literal("responder_comentario"), textos: z.array(textoLongo.max(300)).min(1).max(10) }),
   z.strictObject({
@@ -270,6 +276,7 @@ export function portasDoNo(no: NoDoFluxo | Gatilho): string[] {
       return [
         "saida",
         "erro",
+        ...(n.acompanhamento ? ["sem_engajamento"] : []),
         ...n.conteudos.flatMap((c) => c.botoes.filter((b) => b.acao === "postback").map((b) => `botao:${b.id}`)),
       ];
     case "responder_comentario":

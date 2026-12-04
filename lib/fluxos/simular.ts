@@ -89,6 +89,7 @@ function escolhasDe(f: Fluxo, estado: EstadoDaExecucao, parada: Simulacao["parad
   if (no.tipo === "mensagem") {
     for (const b of no.conteudos.flatMap((c) => c.botoes)) if (b.acao === "postback") escolhas.push({ porta: `botao:${b.id}`, rotulo: b.titulo });
     escolhas.push({ porta: "saida", rotulo: "Responder com texto" });
+    if (no.acompanhamento) escolhas.push({ porta: "sem_engajamento", rotulo: "Ninguém clica nem responde a tempo" });
   } else if (no.tipo === "esperar") {
     escolhas.push({ porta: "saida", rotulo: "A pessoa responde" }, { porta: "tempo_esgotado", rotulo: "Ninguém responde a tempo" });
   }

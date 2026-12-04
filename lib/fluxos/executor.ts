@@ -123,7 +123,11 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
       // Com botão postback a conversa passa a depender do que a pessoa fizer: clicar (porta do botão) ou
       // responder com texto (porta `saida`). Sem botão, o fluxo segue na hora.
       const temPostback = no.conteudos.some((c) => c.botoes.some((b) => b.acao === "postback"));
-      return temPostback ? { parada: { tipo: "esperar_clique", ate: null }, detalhe } : { porta: "saida", detalhe };
+      // Com acompanhamento a espera tem prazo: vencido, o cron a acorda e ela sai por `sem_engajamento`.
+      const ate = no.acompanhamento ? new Date(portas.agora().getTime() + no.acompanhamento.aguardar_segundos * 1000) : null;
+      if (temPostback) return { parada: { tipo: "esperar_clique", ate }, detalhe };
+      if (ate) return { parada: { tipo: "esperar_resposta", ate }, detalhe };
+      return { porta: "saida", detalhe };
     }
     case "condicao": {
       const resultados = no.condicoes.map((c) => condicaoVale(c, ctx));
@@ -256,7 +260,9 @@ export async function executar(
   if (entrada && atual) {
     // Retomar exige que o nó em que a execução parou ainda exista: o fluxo pode ter sido republicado sem ele.
     if (!nos.has(atual)) return { fim: "falhou", estado, motivo: `o nó "${atual}" não existe mais neste fluxo` };
-    atual = destino(fluxo, atual, entrada.porta) ?? null;
+    // O prazo que vence é o mesmo sinal (`tempo_esgotado`) para toda espera; na mensagem com acompanhamento ele sai por `sem_engajamento`.
+    const saiPor = nos.get(atual)?.tipo === "mensagem" && entrada.porta === "tempo_esgotado" ? "sem_engajamento" : entrada.porta;
+    atual = destino(fluxo, atual, saiPor) ?? null;
   }
 
   let passosDestaChamada = 0;

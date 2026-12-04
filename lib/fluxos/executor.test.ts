@@ -161,6 +161,55 @@ describe("executar", () => {
     expect(c.chamadas).toEqual(["etiqueta:adicionar:respondeu-texto"]);
   });
 
+  it("acompanhamento: a mensagem com botão espera com prazo e o prazo vencido sai por sem_engajamento", async () => {
+    const msg = { ...MSG_COM_BOTAO, acompanhamento: { aguardar_segundos: 3600 } };
+    const f = fluxo(
+      [msg, { id: "n3", tipo: "etiquetar", etiqueta: "clicou" }, { id: "n4", tipo: "etiquetar", etiqueta: "sumiu" }],
+      [
+        { de: "n2", porta: "botao:b1", para: "n3" },
+        { de: "n2", porta: "sem_engajamento", para: "n4" },
+      ],
+    );
+    const a = portas();
+    const parou = await executar(f, estadoInicial(f), a.p);
+    expect(parou.parada).toEqual({ tipo: "esperar_clique", ate: new Date(AGORA.getTime() + 3600_000) });
+
+    // O cron entrega o sinal comum de prazo vencido (`tempo_esgotado`); na mensagem ele é "sem engajamento".
+    const b = portas();
+    const vencido = await executar(f, parou.estado, b.p, { porta: "tempo_esgotado" });
+    expect(b.chamadas).toEqual(["etiqueta:adicionar:sumiu"]);
+    expect(vencido.fim).toBe("concluida");
+
+    // Quem clica a tempo segue pelo botão, como antes.
+    const c = portas();
+    await executar(f, parou.estado, c.p, { porta: "botao:b1" });
+    expect(c.chamadas).toEqual(["etiqueta:adicionar:clicou"]);
+  });
+
+  it("acompanhamento: a mensagem SEM botão também espera (a resposta de texto segue por saida)", async () => {
+    const msg = { ...MSG_SIMPLES, envio: "dentro_da_janela", acompanhamento: { aguardar_segundos: 600 } };
+    const f = fluxo(
+      [msg, { id: "n3", tipo: "etiquetar", etiqueta: "respondeu" }, { id: "n4", tipo: "etiquetar", etiqueta: "sumiu" }],
+      [
+        { de: "n2", porta: "saida", para: "n3" },
+        { de: "n2", porta: "sem_engajamento", para: "n4" },
+      ],
+    );
+    const a = portas();
+    const parou = await executar(f, estadoInicial(f), a.p);
+    expect(parou.parada).toEqual({ tipo: "esperar_resposta", ate: new Date(AGORA.getTime() + 600_000) });
+    const b = portas();
+    await executar(f, parou.estado, b.p, { porta: "saida" });
+    expect(b.chamadas).toEqual(["etiqueta:adicionar:respondeu"]);
+  });
+
+  it("sem acompanhamento nada muda: mensagem sem botão segue na hora, com botão espera sem prazo", async () => {
+    const f = fluxo([MSG_SIMPLES, { id: "n3", tipo: "etiquetar", etiqueta: "x" }], [{ de: "n2", porta: "saida", para: "n3" }]);
+    expect((await executar(f, estadoInicial(f), portas().p)).fim).toBe("concluida");
+    const g = fluxo([MSG_COM_BOTAO], []);
+    expect((await executar(g, estadoInicial(g), portas().p)).parada).toEqual({ tipo: "esperar_clique", ate: null });
+  });
+
   it("esperar por tempo para com a hora de acordar; acordada, segue", async () => {
     const f = fluxo(
       [{ id: "e1", tipo: "esperar", espera: { tipo: "tempo", segundos: 3600 } }, { id: "n2", tipo: "etiquetar", etiqueta: "depois" }],

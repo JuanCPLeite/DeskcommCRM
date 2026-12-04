@@ -131,6 +131,7 @@ function Resumo({ id, no, contas, gatilhos }: { id: string; no: Gatilho | NoDoFl
           ))}
           <BotoesDaMensagem id={id} n={n} />
           <p className="text-[11px] text-muted-foreground">{n.envio === "resposta_privada" ? t("Resposta privada ao comentário") : t("Dentro da janela de 24 horas")}</p>
+          {n.acompanhamento && <p className="text-[11px] text-info-fg">{`${t("Acompanha em")} ${unidadeDeTempo(n.acompanhamento.aguardar_segundos)}`}</p>}
         </div>
       );
     case "responder_comentario":

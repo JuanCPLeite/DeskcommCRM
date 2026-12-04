@@ -331,6 +331,37 @@ function PainelDaMensagem({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "mens
           <span>{t("Adicionar outro texto")}</span>
         </Button>
       )}
+      <div className="space-y-2 rounded-lg border border-border p-3">
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={!!n.acompanhamento}
+            aria-label={t("Acompanhar quem não clicar nem responder")}
+            onChange={(e) =>
+              onChange((x) => {
+                if (x.tipo !== "mensagem") return x;
+                if (e.target.checked) return { ...x, acompanhamento: { aguardar_segundos: 3600 } };
+                const { acompanhamento: _fora, ...resto } = x;
+                return resto;
+              })
+            }
+          />
+          <span>{t("Acompanhar quem não clicar nem responder")}</span>
+        </label>
+        {n.acompanhamento && (
+          <div className="space-y-1">
+            <span className="text-xs text-muted-foreground">{t("Se a pessoa não clicar nem responder em até")}</span>
+            <Duracao
+              rotulo={t("Prazo do acompanhamento")}
+              segundos={n.acompanhamento.aguardar_segundos}
+              onChange={(s) => onChange((x) => (x.tipo === "mensagem" ? { ...x, acompanhamento: { aguardar_segundos: Math.min(30 * 86400, Math.max(60, s)) } } : x))}
+            />
+          </div>
+        )}
+        <p className="text-xs text-muted-foreground">
+          {t("O passo espera a pessoa por esse prazo. Vencido sem clique nem resposta, o fluxo segue pela saída “Se não clicar nem responder a tempo”, que você liga a qualquer passo. Lembre: uma DM só sai dentro de 24 horas da última mensagem da pessoa.")}
+        </p>
+      </div>
       <PreviewDeCelular conteudos={n.conteudos} envio={n.envio} />
     </div>
   );
