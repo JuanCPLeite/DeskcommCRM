@@ -83,6 +83,22 @@ describe("parseMetaSocialWebhook", () => {
     expect(e).toMatchObject({ tipo: "postback", participanteId: PESSOA, mid: "mid-p", texto: "Quero", payload: "QUERO_1" });
   });
 
+  it("o toque numa resposta rápida chega como mensagem e leva o payload do chip", () => {
+    const [e] = parseMetaSocialWebhook({
+      object: "instagram",
+      entry: [
+        {
+          id: CONTA,
+          time: 1_800_000_000_000,
+          messaging: [
+            { sender: { id: PESSOA }, recipient: { id: CONTA }, timestamp: 1_800_000_003_000, message: { mid: "mid-q", text: "Sim", quick_reply: { payload: "fluxo:ex-1:r1" } } },
+          ],
+        },
+      ],
+    });
+    expect(e).toMatchObject({ tipo: "mensagem", texto: "Sim", payload: "fluxo:ex-1:r1" });
+  });
+
   it("comentário (e comentário em Live) viram `comentario`, para a fase 2 e para serem ignorados na 1", () => {
     const base = (campo: string) => ({
       object: "instagram",

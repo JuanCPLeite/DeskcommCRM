@@ -40,9 +40,16 @@ export interface MensagemDoWhatsapp {
 }
 
 /** Os botões viram linhas de texto: o WhatsApp comum não tem botão, a pessoa responde escrevendo. */
-export function textoComBotoes(texto: string, botoes: MensagemParaEnviar["conteudos"][number]["botoes"]): string {
-  if (botoes.length === 0) return texto;
-  const linhas = botoes.map((b) => (b.acao === "url" && b.url ? `• ${b.titulo}: ${b.url}` : `• ${b.titulo}`));
+export function textoComBotoes(
+  texto: string,
+  botoes: MensagemParaEnviar["conteudos"][number]["botoes"],
+  respostasRapidas: { titulo: string }[] = [],
+): string {
+  const linhas = [
+    ...botoes.map((b) => (b.acao === "url" && b.url ? `• ${b.titulo}: ${b.url}` : `• ${b.titulo}`)),
+    ...respostasRapidas.map((r) => `• ${r.titulo}`),
+  ];
+  if (linhas.length === 0) return texto;
   return `${texto}\n\n${linhas.join("\n")}`;
 }
 
@@ -88,7 +95,7 @@ export function criarPortasWhatsapp(db: SupabaseClient, organizationId: string, 
         const enviada = await sendMessageHandler(
           db as Parameters<typeof sendMessageHandler>[0],
           { organization_id: organizationId, actor: { type: "webhook_source", id: m.execucaoId }, requestId: `fluxo:${m.execucaoId}` },
-          { conversation_id: m.conversationId, type: "text", body: textoComBotoes(parte.texto, parte.botoes) } as Parameters<typeof sendMessageHandler>[2],
+          { conversation_id: m.conversationId, type: "text", body: textoComBotoes(parte.texto, parte.botoes, parte.respostasRapidas) } as Parameters<typeof sendMessageHandler>[2],
         );
         mensagemId = String((enviada as { id?: string } | null)?.id ?? mensagemId);
       }

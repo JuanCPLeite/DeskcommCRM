@@ -385,3 +385,48 @@ describe("primeiroNo com vários gatilhos", () => {
     expect(primeiroNo(r.fluxo, "g2")).toBe("n1");
   });
 });
+
+describe("executar: respostas rápidas", () => {
+  const MSG_RAPIDA = {
+    id: "n2",
+    tipo: "mensagem",
+    envio: "dentro_da_janela",
+    conteudos: [{ tipo: "texto", texto: "Quer?", respostas_rapidas: [{ id: "r1", titulo: "Sim" }] }],
+  };
+
+  it("a mensagem entrega os chips ao canal e PARA esperando; o toque sai pela porta do chip", async () => {
+    const f = fluxo(
+      [MSG_RAPIDA, { id: "n3", tipo: "etiquetar", etiqueta: "quis" }, { id: "n4", tipo: "etiquetar", etiqueta: "escreveu" }],
+      [
+        { de: "n2", porta: "rapida:r1", para: "n3" },
+        { de: "n2", porta: "saida", para: "n4" },
+      ],
+    );
+    const enviadas: unknown[] = [];
+    const a = portas();
+    const original = a.p.enviarMensagem;
+    a.p.enviarMensagem = async (m) => {
+      enviadas.push(m.conteudos[0]!.respostasRapidas);
+      return original(m);
+    };
+    const parou = await executar(f, estadoInicial(f), a.p);
+    expect(enviadas).toEqual([[{ id: "r1", titulo: "Sim" }]]);
+    expect(parou.parada).toEqual({ tipo: "esperar_clique", ate: null });
+
+    const b = portas();
+    await executar(f, parou.estado, b.p, { porta: "rapida:r1" });
+    expect(b.chamadas).toEqual(["etiqueta:adicionar:quis"]);
+  });
+
+  it("com acompanhamento, o prazo vencido sai por sem_engajamento", async () => {
+    const f = fluxo(
+      [{ ...MSG_RAPIDA, acompanhamento: { aguardar_segundos: 3600 } }, { id: "n4", tipo: "etiquetar", etiqueta: "sumiu" }],
+      [{ de: "n2", porta: "sem_engajamento", para: "n4" }],
+    );
+    const parou = await executar(f, estadoInicial(f), portas().p);
+    expect(parou.parada).toEqual({ tipo: "esperar_clique", ate: new Date(AGORA.getTime() + 3600_000) });
+    const b = portas();
+    await executar(f, parou.estado, b.p, { porta: "tempo_esgotado" });
+    expect(b.chamadas).toEqual(["etiqueta:adicionar:sumiu"]);
+  });
+});

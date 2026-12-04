@@ -141,14 +141,26 @@ export async function responderEmPublico(conta: ContaDaMeta, comentarioId: strin
 /** Um botão do template: `postback` volta como evento (com o `payload`); `url` abre o endereço fora do Instagram. */
 export type BotaoDaMeta = { tipo: "postback"; titulo: string; payload: string } | { tipo: "url"; titulo: string; url: string };
 
+/** Uma resposta rápida: um chip que, ao ser tocado, volta como mensagem com este `payload` (e some). */
+export interface RespostaRapidaDaMeta {
+  titulo: string;
+  payload: string;
+}
+
 export interface ParteDaMensagem {
   texto: string;
   botoes: BotaoDaMeta[];
+  /** Não se mistura com `botoes`: a Meta não aceita o template de botões junto de `quick_replies`. */
+  respostasRapidas?: RespostaRapidaDaMeta[];
 }
 
-/** A Meta limita o template de botões a 640 caracteres de texto e 3 botões. */
+/** A Meta limita o template de botões a 640 caracteres de texto e 3 botões; as respostas rápidas a 13, com título de até 20. */
 function corpoDaMensagem(parte: ParteDaMensagem): Record<string, unknown> {
-  if (parte.botoes.length === 0) return { text: parte.texto };
+  if (parte.botoes.length === 0) {
+    const rapidas = parte.respostasRapidas ?? [];
+    if (rapidas.length === 0) return { text: parte.texto };
+    return { text: parte.texto, quick_replies: rapidas.map((r) => ({ content_type: "text", title: r.titulo, payload: r.payload })) };
+  }
   return {
     attachment: {
       type: "template",

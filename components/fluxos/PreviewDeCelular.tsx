@@ -36,6 +36,15 @@ export function PreviewDeCelular({ conteudos, envio }: { conteudos: ConteudoDeMe
                 {b.titulo || t("(botão sem título)")}
               </div>
             ))}
+            {c.respostas_rapidas.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {c.respostas_rapidas.map((r) => (
+                  <span key={r.id} className="rounded-full border border-accent/50 bg-surface px-2.5 py-1 text-xs font-medium text-accent">
+                    {r.titulo || t("(resposta sem título)")}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         ))}
       </div>

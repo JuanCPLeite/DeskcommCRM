@@ -37,47 +37,68 @@ function IconeDoGatilho({ tipo }: { tipo: Gatilho["tipo"] }) {
 }
 
 /**
- * Os botões da mensagem como pílulas. O de resposta (`postback`) leva a PRÓPRIA saída: o + e a bolinha ficam na
- * linha dele, na borda do cartão. O Handle fica direto na linha (nunca dentro de popover ou conteúdo que se
- * abre): é assim que a lista de saídas já funciona, e foi o aninhamento dentro de popover que congelou o Chrome.
- * O botão de link (`url`) não tem saída: a pessoa sai do chat.
+ * Uma linha do cartão com a SAÍDA própria: o + (quando ainda não leva a nada) e a bolinha ficam na borda do cartão,
+ * na altura da linha. É o botão de resposta (`botao:<id>`) ou a resposta rápida (`rapida:<id>`).
+ *
+ * ⚠️ Mexeu aqui? Confira em ABA NOVA do Chrome (aba congelada continua congelada): em 29/11 um `Handle` dentro do
+ * conteúdo do cartão foi apontado como causa de congelamento. O Handle fica direto na linha, nunca dentro de popover.
  */
-function BotoesDaMensagem({ id, n }: { id: string; n: Extract<NoDoFluxo, { tipo: "mensagem" }> }) {
+function LinhaComSaida({ id, porta, titulo, chip, testid }: { id: string; porta: string; titulo: string; chip?: boolean; testid: string }) {
   const t = useT();
   const ctx = useContext(ContextoDoCanvasCtx);
+  const ligada = !!ctx?.ligacoes.some((l) => l.de === id && l.porta === porta && l.para !== null);
+  return (
+    <div className="relative -mx-3 px-3" data-testid={testid}>
+      <div
+        className={cn(
+          "border px-2 py-1 text-center text-xs font-medium text-accent",
+          chip ? "rounded-full" : "rounded-md",
+          !ligada ? "border-dashed border-warning-fg/60" : "border-border",
+        )}
+      >
+        {titulo}
+      </div>
+      {ctx && (
+        <>
+          {!ligada && (
+            <span className="absolute right-4 top-1/2 -translate-y-1/2">
+              <EscolhaDoPasso canais={ctx.canaisDoFluxo} onEscolher={(tipo) => ctx.adicionar(id, porta, tipo)}>
+                <button
+                  type="button"
+                  aria-label={`${t("Adicionar passo depois de")} ${titulo}`}
+                  className="nodrag flex h-5 w-5 items-center justify-center rounded-full border border-dashed border-current bg-surface text-accent hover:bg-surface-elevated"
+                >
+                  <Plus size={11} weight="bold" aria-hidden />
+                </button>
+              </EscolhaDoPasso>
+            </span>
+          )}
+          <Handle type="source" position={Position.Right} id={porta} className="!h-3 !w-3 !border-2 !border-surface !bg-accent" />
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Os botões e as respostas rápidas da mensagem. O botão de resposta (`postback`) e cada resposta rápida levam a
+ * PRÓPRIA saída; o botão de link (`url`) não tem: a pessoa sai do chat.
+ */
+function BotoesDaMensagem({ id, n }: { id: string; n: Extract<NoDoFluxo, { tipo: "mensagem" }> }) {
   return (
     <>
-      {n.conteudos.flatMap((c) => c.botoes).map((b) => {
-        const porta = `botao:${b.id}`;
-        const temSaida = b.acao === "postback";
-        const ligada = !!ctx?.ligacoes.some((l) => l.de === id && l.porta === porta && l.para !== null);
-        return (
-          <div key={b.id} className="relative -mx-3 px-3" data-testid={`botao-${b.id}`}>
-            <div className={cn("rounded-md border px-2 py-1 text-center text-xs font-medium text-accent", temSaida && !ligada ? "border-dashed border-warning-fg/60" : "border-border")}>
-              {b.acao === "url" ? "↗ " : ""}
-              {b.titulo}
-            </div>
-            {temSaida && ctx && (
-              <>
-                {!ligada && (
-                  <span className="absolute right-4 top-1/2 -translate-y-1/2">
-                    <EscolhaDoPasso canais={ctx.canaisDoFluxo} onEscolher={(tipo) => ctx.adicionar(id, porta, tipo)}>
-                      <button
-                        type="button"
-                        aria-label={`${t("Adicionar passo depois de")} ${b.titulo}`}
-                        className="nodrag flex h-5 w-5 items-center justify-center rounded-full border border-dashed border-current bg-surface text-accent hover:bg-surface-elevated"
-                      >
-                        <Plus size={11} weight="bold" aria-hidden />
-                      </button>
-                    </EscolhaDoPasso>
-                  </span>
-                )}
-                <Handle type="source" position={Position.Right} id={porta} className="!h-3 !w-3 !border-2 !border-surface !bg-accent" />
-              </>
-            )}
+      {n.conteudos.flatMap((c) => c.botoes).map((b) =>
+        b.acao === "postback" ? (
+          <LinhaComSaida key={b.id} id={id} porta={`botao:${b.id}`} titulo={b.titulo} testid={`botao-${b.id}`} />
+        ) : (
+          <div key={b.id} className="rounded-md border border-border px-2 py-1 text-center text-xs font-medium text-accent" data-testid={`botao-${b.id}`}>
+            ↗ {b.titulo}
           </div>
-        );
-      })}
+        ),
+      )}
+      {n.conteudos.flatMap((c) => c.respostas_rapidas).map((r) => (
+        <LinhaComSaida key={r.id} id={id} porta={`rapida:${r.id}`} titulo={r.titulo} chip testid={`rapida-${r.id}`} />
+      ))}
     </>
   );
 }
@@ -241,7 +262,7 @@ export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
   const v = VISUAL[data.tipoDoNo];
   const ehGatilho = data.tipoDoNo === "gatilho";
   // Os botões de resposta têm a própria saída NA LINHA do botão (BotoesDaMensagem); o rodapé lista só as saídas do passo.
-  const portas = portasDoNo(data.ref).filter((p) => !p.startsWith("botao:"));
+  const portas = portasDoNo(data.ref).filter((p) => !p.startsWith("botao:") && !p.startsWith("rapida:"));
   const avisos = ctx.avisos[id] ?? [];
   // O canal aparece no gatilho e nos passos que dependem da rede (mensagem, resposta pública): só quando se sabe qual é.
   const ehPassoDeCanal = !ehGatilho && ((data.ref as NoDoFluxo).tipo === "mensagem" || (data.ref as NoDoFluxo).tipo === "responder_comentario");

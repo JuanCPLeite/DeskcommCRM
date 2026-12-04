@@ -75,3 +75,37 @@ describe("canvas: monta sem travar", () => {
     expect(document.querySelector("[data-testid=botao-b2]")!.querySelector("[data-handleid]"), "botão de link sem saída").toBeNull();
   });
 });
+
+describe("canvas: respostas rápidas", () => {
+  it("cada chip tem a saída na própria linha, uma vez só, e a mensagem mostra o acompanhamento", () => {
+    const r = lerFluxo({
+      nome: "Rápidas",
+      gatilhos: [{ id: "g1", tipo: "dm", palavras: ["oi"], modo: "contem", conta: "ig-1" }],
+      nos: [
+        {
+          id: "n1",
+          tipo: "mensagem",
+          envio: "dentro_da_janela",
+          conteudos: [{ tipo: "texto", texto: "Quer?", respostas_rapidas: [{ id: "r1", titulo: "Sim" }, { id: "r2", titulo: "Não" }] }],
+          acompanhamento: { aguardar_segundos: 3600 },
+        },
+        { id: "n2", tipo: "etiquetar", etiqueta: "quer" },
+      ],
+      ligacoes: [
+        { de: "g1", porta: "saida", para: "n1" },
+        { de: "n1", porta: "rapida:r1", para: "n2" },
+      ],
+    });
+    if (!r.ok) throw new Error(r.problemas.join("|"));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CanvasDeFluxo id="f2" fluxoInicial={r.fluxo} ativo versao={1} />
+      </QueryClientProvider>,
+    );
+    expect(document.querySelector("[data-testid=rapida-r1]")!.querySelector('[data-handleid="rapida:r1"]')).not.toBeNull();
+    expect(document.querySelector("[data-testid=rapida-r2]")!.querySelector('[data-handleid="rapida:r2"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-handleid="rapida:r1"]').length).toBe(1);
+    // As saídas do rodapé são só as do passo: a "sem engajamento" aparece; as dos chips não se repetem.
+    expect(document.body.textContent).toContain("Se não clicar nem responder a tempo");
+  });
+});

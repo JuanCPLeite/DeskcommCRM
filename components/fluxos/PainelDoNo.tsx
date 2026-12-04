@@ -302,7 +302,39 @@ function PainelDaMensagem({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "mens
               onRemover={() => mudarConteudo(i, { ...c, botoes: c.botoes.filter((o) => o.id !== b.id) })}
             />
           ))}
-          {c.botoes.length < 3 && (
+          {c.respostas_rapidas.map((r) => (
+            <div key={r.id} className="flex items-center gap-2">
+              <Input
+                value={r.titulo}
+                maxLength={20}
+                aria-label={t("Título da resposta rápida")}
+                onChange={(e) => mudarConteudo(i, { ...c, respostas_rapidas: c.respostas_rapidas.map((o) => (o.id === r.id ? { ...o, titulo: e.target.value } : o)) })}
+              />
+              <Button type="button" variant="ghost" size="icon" aria-label={t("Remover resposta rápida")} onClick={() => mudarConteudo(i, { ...c, respostas_rapidas: c.respostas_rapidas.filter((o) => o.id !== r.id) })}>
+                <Trash size={14} aria-hidden />
+              </Button>
+            </div>
+          ))}
+          {c.botoes.length === 0 && c.respostas_rapidas.length < 13 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const usados = new Set(n.conteudos.flatMap((x) => x.respostas_rapidas.map((o) => o.id)));
+                let k = 1;
+                while (usados.has(`r${k}`)) k++;
+                mudarConteudo(i, { ...c, respostas_rapidas: [...c.respostas_rapidas, { id: `r${k}`, titulo: "Sim" }] });
+              }}
+            >
+              <Plus size={14} aria-hidden />
+              <span>{t("Adicionar resposta rápida")}</span>
+            </Button>
+          )}
+          {c.respostas_rapidas.length > 0 && (
+            <p className="text-[11px] text-muted-foreground">{t("Respostas rápidas aparecem soltas depois do texto e somem quando a pessoa clica ou escreve. Não se misturam com botões no mesmo texto. No WhatsApp viram linhas de texto.")}</p>
+          )}
+          {c.botoes.length < 3 && c.respostas_rapidas.length === 0 && (
             <Button
               type="button"
               variant="outline"
@@ -325,7 +357,7 @@ function PainelDaMensagem({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "mens
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => onChange((x) => (x.tipo === "mensagem" ? { ...x, conteudos: [...x.conteudos, { tipo: "texto", texto: "", botoes: [] }] } : x))}
+          onClick={() => onChange((x) => (x.tipo === "mensagem" ? { ...x, conteudos: [...x.conteudos, { tipo: "texto", texto: "", botoes: [], respostas_rapidas: [] }] } : x))}
         >
           <Plus size={14} aria-hidden />
           <span>{t("Adicionar outro texto")}</span>

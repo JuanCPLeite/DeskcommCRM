@@ -84,7 +84,11 @@ export function criarPortasMeta(e: EntradaDasPortas): PortasDoFluxo {
       let mensagemId = "";
       try {
         for (const parte of mensagem.conteudos) {
-          const r = await enviarMensagem(e.conta, destinatario, { texto: parte.texto, botoes: botoesDaMeta(e.execucaoId, parte.botoes) });
+          const r = await enviarMensagem(e.conta, destinatario, {
+            texto: parte.texto,
+            botoes: botoesDaMeta(e.execucaoId, parte.botoes),
+            respostasRapidas: (parte.respostasRapidas ?? []).map((q) => ({ titulo: q.titulo, payload: `fluxo:${e.execucaoId}:${q.id}` })),
+          });
           mensagemId = r.mensagemId;
           // Depois da primeira parte da resposta privada a conversa existe: as seguintes vão para a PESSOA.
           if (privada) respostaPrivadaEnviada = true;

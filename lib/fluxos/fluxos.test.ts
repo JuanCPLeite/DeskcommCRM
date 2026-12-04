@@ -348,3 +348,32 @@ describe("vários gatilhos no mesmo node: todos seguem o mesmo caminho", () => {
     expect(r.ok && validarGrafo(r.fluxo).join(" ")).toMatch(/gatilho.*sem passo/);
   });
 });
+
+describe("respostas rápidas no schema", () => {
+  const msg = (conteudo: Record<string, unknown>) =>
+    lerFluxo({ ...clone(EXEMPLO), nos: [{ id: "n2", tipo: "mensagem", envio: "dentro_da_janela", conteudos: [{ tipo: "texto", texto: "Oi", ...conteudo }] }], ligacoes: [] });
+  const chips = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i + 1}`, titulo: `Opção ${i + 1}` }));
+
+  it("cada chip vira a porta rapida:<id>", () => {
+    const r = msg({ respostas_rapidas: chips(2) });
+    expect(r.ok && portasDoNo(r.fluxo.nos[0]!)).toEqual(["saida", "erro", "rapida:r1", "rapida:r2"]);
+  });
+
+  it("aceita até 13, com título de até 20 caracteres", () => {
+    expect(msg({ respostas_rapidas: chips(13) }).ok).toBe(true);
+    expect(msg({ respostas_rapidas: chips(14) }).ok).toBe(false);
+    expect(msg({ respostas_rapidas: [{ id: "r1", titulo: "x".repeat(21) }] }).ok).toBe(false);
+    expect(msg({ respostas_rapidas: [{ id: "r1", titulo: "x".repeat(20) }] }).ok).toBe(true);
+  });
+
+  it("não se mistura com botões no mesmo texto", () => {
+    const r = msg({ botoes: [{ id: "b1", titulo: "Quero", acao: "postback" }], respostas_rapidas: chips(1) });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.problemas.join(" ")).toMatch(/não se misturam/);
+  });
+
+  it("fluxo salvo antes (sem o campo) segue válido, sem chips", () => {
+    const r = msg({});
+    expect(r.ok && r.fluxo.nos[0]!.tipo === "mensagem" && r.fluxo.nos[0]!.conteudos[0]!.respostas_rapidas).toEqual([]);
+  });
+});

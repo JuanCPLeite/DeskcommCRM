@@ -49,7 +49,7 @@ export function eventoDeEntradaDoWebhook(organizationId: string, e: MetaSocialEv
     produto: null,
     aoVivo: false,
     comentarioId: null,
-    payload: null,
+    payload: e.payload ?? null,
   };
 }
 

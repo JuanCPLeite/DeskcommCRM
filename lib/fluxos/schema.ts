@@ -106,16 +106,26 @@ const botaoSchema = z.discriminatedUnion("acao", [
 ]);
 export type Botao = z.infer<typeof botaoSchema>;
 
+/** Resposta rápida (`quick_replies` da Send API): chips soltos depois do texto; somem quando a pessoa clica ou escreve. Título até 20 caracteres. */
+const respostaRapidaSchema = z.strictObject({ id: idCurto, titulo: z.string().trim().min(1).max(20) });
+export type RespostaRapida = z.infer<typeof respostaRapidaSchema>;
+
 const conteudoSchema = z
   .strictObject({
     tipo: z.literal("texto"),
     texto: textoLongo,
     botoes: z.array(botaoSchema).max(3).default([]),
+    /** Até 13 (limite da Meta). Não se mistura com `botoes` no mesmo texto: a Meta não aceita o template de botões junto de `quick_replies`. */
+    respostas_rapidas: z.array(respostaRapidaSchema).max(13).default([]),
   })
   // O template de botões da Meta aceita 640 caracteres de texto; sem botão o limite é o da própria DM.
   .refine((c) => c.botoes.length === 0 || c.texto.length <= 640, {
     message: "com botões o texto cabe em até 640 caracteres (limite da Meta)",
     path: ["texto"],
+  })
+  .refine((c) => c.botoes.length === 0 || c.respostas_rapidas.length === 0, {
+    message: "botões e respostas rápidas não se misturam no mesmo texto (limite da Meta)",
+    path: ["respostas_rapidas"],
   });
 export type ConteudoDeMensagem = z.infer<typeof conteudoSchema>;
 
@@ -278,6 +288,7 @@ export function portasDoNo(no: NoDoFluxo | Gatilho): string[] {
         "erro",
         ...(n.acompanhamento ? ["sem_engajamento"] : []),
         ...n.conteudos.flatMap((c) => c.botoes.filter((b) => b.acao === "postback").map((b) => `botao:${b.id}`)),
+        ...n.conteudos.flatMap((c) => c.respostas_rapidas.map((r) => `rapida:${r.id}`)),
       ];
     case "responder_comentario":
     case "etiquetar":

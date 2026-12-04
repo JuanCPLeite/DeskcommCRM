@@ -27,7 +27,7 @@ export function proximoId(f: Fluxo, prefixo: "n" | "g"): string {
 export function novoNo(tipo: TipoDeNo, id: string): NoDoFluxo {
   switch (tipo) {
     case "mensagem":
-      return { id, tipo, envio: "dentro_da_janela", conteudos: [{ tipo: "texto", texto: "Olá, {{nome}}!", botoes: [] }] };
+      return { id, tipo, envio: "dentro_da_janela", conteudos: [{ tipo: "texto", texto: "Olá, {{nome}}!", botoes: [], respostas_rapidas: [] }] };
     case "responder_comentario":
       return { id, tipo, textos: ["Te mandei no privado! 💌"] };
     case "condicao":
@@ -186,12 +186,16 @@ export function rotuloDaPorta(no: Gatilho | NoDoFluxo, porta: string): string {
   if (ehGatilho(no)) return "Então";
   if (porta === "sem_engajamento") return "Se não clicar nem responder a tempo";
   if (porta === "saida") {
-    if (no.tipo === "mensagem" && (no.acompanhamento || no.conteudos.some((c) => c.botoes.some((b) => b.acao === "postback")))) return "Se responder com texto";
+    if (no.tipo === "mensagem" && (no.acompanhamento || no.conteudos.some((c) => c.respostas_rapidas.length > 0 || c.botoes.some((b) => b.acao === "postback")))) return "Se responder com texto";
     return "Próximo passo";
   }
   if (porta.startsWith("botao:") && no.tipo === "mensagem") {
     const b = no.conteudos.flatMap((c) => c.botoes).find((x) => `botao:${x.id}` === porta);
     return b?.titulo ?? porta;
+  }
+  if (porta.startsWith("rapida:") && no.tipo === "mensagem") {
+    const r = no.conteudos.flatMap((c) => c.respostas_rapidas).find((x) => `rapida:${x.id}` === porta);
+    return r?.titulo ?? porta;
   }
   if (porta.startsWith("ramo:") && no.tipo === "randomizador") {
     const r = no.ramos.find((x) => `ramo:${x.id}` === porta);
@@ -218,6 +222,9 @@ export function avisosDoFluxo(f: Fluxo): Record<string, string[]> {
       for (const b of n.conteudos.flatMap((c) => c.botoes)) {
         if (b.acao === "postback" && !levaAlgum(n.id, `botao:${b.id}`)) poe(n.id, `O botão "${b.titulo}" não leva a lugar nenhum.`);
       }
+      for (const r of n.conteudos.flatMap((c) => c.respostas_rapidas)) {
+        if (!levaAlgum(n.id, `rapida:${r.id}`)) poe(n.id, `A resposta rápida "${r.titulo}" não leva a lugar nenhum.`);
+      }
     }
     if (n.tipo === "esperar" && n.espera.tipo === "resposta" && n.espera.limite_segundos === null) {
       poe(n.id, "Sem prazo: se a pessoa não responder, o fluxo fica esperando para sempre.");
@@ -233,10 +240,10 @@ export function avisosDoFluxo(f: Fluxo): Record<string, string[]> {
 /** A altura aproximada do cartão no canvas: cabeçalho, resumo e uma linha por saída. Só para o alinhamento. */
 export function alturaEstimada(no: Gatilho | NoDoFluxo): number {
   // A saída de cada botão de resposta fica na linha do botão (contada abaixo), não no rodapé.
-  const portas = portasDoNo(no).filter((p) => !p.startsWith("botao:")).length;
+  const portas = portasDoNo(no).filter((p) => !p.startsWith("botao:") && !p.startsWith("rapida:")).length;
   let corpo = 56;
   if (!ehGatilho(no) && no.tipo === "mensagem") {
-    corpo += no.conteudos.length * 52 + no.conteudos.reduce((s, c) => s + c.botoes.length * 30, 0) + 18;
+    corpo += no.conteudos.length * 52 + no.conteudos.reduce((s, c) => s + c.botoes.length * 30 + c.respostas_rapidas.length * 30, 0) + 18;
   }
   if (!ehGatilho(no) && no.tipo === "responder_comentario") corpo += 36;
   // +40: a faixa de números (entraram, sucessos, esperando, erros) que todo cartão mostra.

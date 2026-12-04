@@ -35,6 +35,15 @@ function Linha({ l }: { l: LinhaSimulada }) {
               {b.url && <span className="block break-all text-[10px] font-normal text-muted-foreground">{b.url}</span>}
             </div>
           ))}
+          {l.respostasRapidas.length > 0 && (
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {l.respostasRapidas.map((r) => (
+                <span key={r.id} className="rounded-full border border-accent/50 px-2.5 py-0.5 text-xs font-medium text-accent">
+                  {r.titulo}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       );
     case "etiqueta":
@@ -123,7 +132,7 @@ export function SimuladorDeFluxo({ fluxo, aberto, onFechar }: { fluxo: Fluxo; ab
                     <div className="flex flex-wrap gap-2">
                       {sim.escolhas.map((e) => (
                         <Button key={e.porta} size="sm" variant="outline" disabled={rodando} onClick={() => void rodar(() => continuarSimulacao(fluxo, sim, e.porta))}>
-                          {e.porta.startsWith("botao:") ? e.rotulo : t(e.rotulo)}
+                          {e.porta.startsWith("botao:") || e.porta.startsWith("rapida:") ? e.rotulo : t(e.rotulo)}
                         </Button>
                       ))}
                     </div>

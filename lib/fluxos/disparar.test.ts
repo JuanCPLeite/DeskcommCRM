@@ -424,3 +424,64 @@ describe("a timeline do contato recebe o rastro do fluxo", () => {
     expect(c.chamadas).toHaveLength(2);
   });
 });
+
+describe("dispararFluxos: o toque numa resposta rápida", () => {
+  const FLUXO_RAPIDA = {
+    ...FLUXO_MOLDE,
+    nos: [
+      FLUXO_MOLDE.nos[0],
+      { id: "n2", tipo: "mensagem", envio: "resposta_privada", conteudos: [{ tipo: "texto", texto: "Quer o molde?", respostas_rapidas: [{ id: "r1", titulo: "Sim" }] }] },
+      FLUXO_MOLDE.nos[2],
+      FLUXO_MOLDE.nos[3],
+    ],
+    ligacoes: [
+      { de: "g1", porta: "saida", para: "n1" },
+      { de: "n1", porta: "saida", para: "n2" },
+      { de: "n2", porta: "rapida:r1", para: "n3" },
+      { de: "n2", porta: "saida", para: "n4" },
+    ],
+  };
+
+  const dm = (payload: string | null, extra: Partial<EventoDeEntrada> = {}): EventoDeEntrada => ({
+    ...comentario(),
+    tipo: "dm",
+    texto: "Sim",
+    comentarioId: null,
+    midiaId: null,
+    produto: null,
+    mid: "dm-1",
+    payload,
+    ...extra,
+  });
+
+  it("o chip abre a porta rapida:<id> da execução, não a de resposta em texto", async () => {
+    const c = cenario(FLUXO_RAPIDA);
+    await c.preparar();
+    await dispararFluxos(c.deps, comentario());
+    c.chamadas.length = 0;
+    const execId = c.b.tabelas.fluxo_execucoes![0]!.id as string;
+    const r = await dispararFluxos(c.deps, dm(`fluxo:${execId}:r1`));
+    expect(r).toMatchObject({ acao: "retomada", fim: "concluida" });
+    expect(c.chamadas).toEqual(["etiqueta:adicionar:quer-molde"]);
+  });
+
+  it("texto digitado (sem payload) segue por 'saida'", async () => {
+    const c = cenario(FLUXO_RAPIDA);
+    await c.preparar();
+    await dispararFluxos(c.deps, comentario());
+    c.chamadas.length = 0;
+    await dispararFluxos(c.deps, dm(null));
+    expect(c.chamadas).toEqual(["etiqueta:adicionar:respondeu-texto"]);
+  });
+
+  it("chip de uma execução que já não existe cai no caminho comum de DM: não quebra nem retoma outra", async () => {
+    const c = cenario(FLUXO_RAPIDA);
+    await c.preparar();
+    await dispararFluxos(c.deps, comentario());
+    c.chamadas.length = 0;
+    const r = await dispararFluxos(c.deps, dm("fluxo:00000000-0000-0000-0000-000000000000:r1"));
+    // Há execução esperando esta pessoa: a DM vira resposta em texto dela.
+    expect(r.acao).toBe("retomada");
+    expect(c.chamadas).toEqual(["etiqueta:adicionar:respondeu-texto"]);
+  });
+});

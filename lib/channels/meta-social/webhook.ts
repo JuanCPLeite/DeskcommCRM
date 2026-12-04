@@ -117,6 +117,8 @@ function doItemDeMensagem(contaId: string, entradaTime: unknown, item: unknown):
       anexos: anexos(message),
       enviadoEm: quando,
       replyToStory: id(obj(obj(message.reply_to)?.story)?.id),
+      // O toque numa resposta rápida chega como mensagem (com o título como texto) e traz o payload do chip.
+      payload: texto(obj(message.quick_reply)?.payload),
     };
   }
 

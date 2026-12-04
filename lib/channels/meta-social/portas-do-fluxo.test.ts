@@ -73,6 +73,23 @@ describe("enviarMensagem dentro da janela de 24 h", () => {
     expect(r.mensagemId).toBe("mid-1");
   });
 
+  it("com respostas rápidas vai como `quick_replies` da Send API, cada chip com o payload da execução", async () => {
+    await criarPortasMeta(entrada()).enviarMensagem({
+      envio: "dentro_da_janela",
+      conteudos: [{ texto: "Quer o molde?", botoes: [], respostasRapidas: [{ id: "r1", titulo: "Sim" }, { id: "r2", titulo: "Agora não" }] }],
+    });
+    expect(chamadas[0]!.corpo).toEqual({
+      recipient: { id: "pessoa-1" },
+      message: {
+        text: "Quer o molde?",
+        quick_replies: [
+          { content_type: "text", title: "Sim", payload: "fluxo:ex-1:r1" },
+          { content_type: "text", title: "Agora não", payload: "fluxo:ex-1:r2" },
+        ],
+      },
+    });
+  });
+
   it("com botões vira template de botões: o postback leva execução e botão; o de URL abre o endereço", async () => {
     await criarPortasMeta(entrada()).enviarMensagem({
       envio: "dentro_da_janela",

@@ -271,6 +271,13 @@ export async function dispararFluxos(deps: DepsDoDisparo, e: EventoDeEntrada): P
   // Uma resposta em texto a quem está esperando (botão ou pergunta) é dessa conversa: não começa outro fluxo.
   if (e.tipo === "dm" || e.tipo === "resposta_story") {
     const c = await contatoDe();
+    // O toque numa resposta rápida chega como DM com o payload do chip: sai pela porta daquele chip. Se a execução
+    // já não espera (o chip velho de uma conversa encerrada), cai no caminho comum: é só uma mensagem.
+    const rapida = PAYLOAD_DE_FLUXO.exec(e.payload ?? "");
+    if (rapida) {
+      const parada = await execucaoParadaPorId(deps.db, org, rapida[1]!, c.contactId, e.contaId);
+      if (parada) return retomarExecucao(deps, parada, { porta: `rapida:${rapida[2]}` }, e.enviadoEm);
+    }
     const esperando = await execucaoEsperando(deps.db, org, c.contactId, e.contaId);
     if (esperando) return retomarExecucao(deps, esperando, { porta: "saida" }, e.enviadoEm);
   }

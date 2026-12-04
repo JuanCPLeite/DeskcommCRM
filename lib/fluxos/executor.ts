@@ -38,7 +38,12 @@ export type Parada =
 
 export interface MensagemParaEnviar {
   envio: "dentro_da_janela" | "resposta_privada";
-  conteudos: { texto: string; botoes: { id: string; titulo: string; acao: "postback" | "url"; url?: string }[] }[];
+  conteudos: {
+    texto: string;
+    botoes: { id: string; titulo: string; acao: "postback" | "url"; url?: string }[];
+    /** Chips soltos depois do texto (`quick_replies`); o clique sai pela porta `rapida:<id>`. */
+    respostasRapidas?: { id: string; titulo: string }[];
+  }[];
 }
 
 export interface PortasDoFluxo {
@@ -108,6 +113,7 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
         envio: no.envio,
         conteudos: no.conteudos.map((c) => ({
           texto: preencher(c.texto, ctx),
+          ...(c.respostas_rapidas.length > 0 ? { respostasRapidas: c.respostas_rapidas.map((r) => ({ id: r.id, titulo: r.titulo })) } : {}),
           botoes: c.botoes.flatMap((b): MensagemParaEnviar["conteudos"][number]["botoes"] => {
             if (b.acao !== "url") return [{ id: b.id, titulo: b.titulo, acao: b.acao }];
             const url = urlDoBotao(b.url, ctx);
@@ -122,7 +128,7 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
       const detalhe = avisos.length > 0 ? avisos.join("; ") : undefined;
       // Com botão postback a conversa passa a depender do que a pessoa fizer: clicar (porta do botão) ou
       // responder com texto (porta `saida`). Sem botão, o fluxo segue na hora.
-      const temPostback = no.conteudos.some((c) => c.botoes.some((b) => b.acao === "postback"));
+      const temPostback = no.conteudos.some((c) => c.botoes.some((b) => b.acao === "postback") || c.respostas_rapidas.length > 0);
       // Com acompanhamento a espera tem prazo: vencido, o cron a acorda e ela sai por `sem_engajamento`.
       const ate = no.acompanhamento ? new Date(portas.agora().getTime() + no.acompanhamento.aguardar_segundos * 1000) : null;
       if (temPostback) return { parada: { tipo: "esperar_clique", ate }, detalhe };
