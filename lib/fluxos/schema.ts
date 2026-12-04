@@ -182,6 +182,14 @@ export const noSchema = z.discriminatedUnion("tipo", [
      * botão segue na hora e uma com botão fica esperando sem prazo.
      */
     acompanhamento: z.strictObject({ aguardar_segundos: z.number().int().min(60).max(30 * 24 * 3600) }).optional(),
+    /**
+     * Repetição: a pessoa ESCREVEU em vez de clicar (só vale com botão de resposta ou resposta rápida). Reenvia uma
+     * das `mensagens` (sorteada) com as mesmas opções, até `vezes`; passado o limite, sai por `sem_engajamento`.
+     * Com repetição, o texto livre nunca sai por `saida`: ou repete, ou desiste.
+     */
+    repetir: z
+      .strictObject({ vezes: z.number().int().min(1).max(3), mensagens: z.array(z.string().trim().min(1).max(640)).min(1).max(5) })
+      .optional(),
   }),
   z.strictObject({ id: idCurto, tipo: z.literal("responder_comentario"), textos: z.array(textoLongo.max(300)).min(1).max(10) }),
   z.strictObject({
@@ -277,6 +285,11 @@ export function destinoDoGatilho(f: Pick<Fluxo, "gatilhos" | "ligacoes">, id: st
   return null;
 }
 
+/** A mensagem oferece escolhas (botão de resposta ou resposta rápida): é o que torna a repetição possível. */
+export function mensagemTemEscolhas(n: Extract<NoDoFluxo, { tipo: "mensagem" }>): boolean {
+  return n.conteudos.some((c) => c.respostas_rapidas.length > 0 || c.botoes.some((b) => b.acao === "postback"));
+}
+
 /** As portas de saída que o nó tem (o gatilho só tem `saida`). Fonte única: o canvas, a validação e o executor leem daqui. */
 export function portasDoNo(no: NoDoFluxo | Gatilho): string[] {
   if (!("tipo" in no) || (TIPOS_DE_GATILHO as readonly string[]).includes(no.tipo)) return ["saida"];
@@ -284,9 +297,10 @@ export function portasDoNo(no: NoDoFluxo | Gatilho): string[] {
   switch (n.tipo) {
     case "mensagem":
       return [
-        "saida",
+        // Com repetição o texto livre repete ou desiste: não há "Se responder com texto".
+        ...(n.repetir && mensagemTemEscolhas(n) ? [] : ["saida"]),
         "erro",
-        ...(n.acompanhamento ? ["sem_engajamento"] : []),
+        ...(n.acompanhamento || n.repetir ? ["sem_engajamento"] : []),
         ...n.conteudos.flatMap((c) => c.botoes.filter((b) => b.acao === "postback").map((b) => `botao:${b.id}`)),
         ...n.conteudos.flatMap((c) => c.respostas_rapidas.map((r) => `rapida:${r.id}`)),
       ];

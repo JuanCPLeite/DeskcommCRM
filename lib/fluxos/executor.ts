@@ -10,7 +10,7 @@
  * fluxo não roda (mandar a DM depois de a resposta pública falhar sem a pessoa decidir isso é pior que parar).
  * Nenhuma execução roda para sempre: o teto é de 200 passos por chamada.
  */
-import { destinoDoGatilho, portasDoNo, type Fluxo, type NoDoFluxo } from "./schema";
+import { destinoDoGatilho, mensagemTemEscolhas, portasDoNo, type Fluxo, type NoDoFluxo } from "./schema";
 import { condicaoVale, preencher, preencherCorpo, urlDoBotao, type ContextoDoFluxo } from "./variaveis";
 
 export const TETO_DE_PASSOS = 200;
@@ -97,7 +97,8 @@ export function primeiroNo(fluxo: Fluxo, gatilhoId: string): string | null {
 
 type Saida = { porta: string; detalhe?: string } | { parada: Parada; detalhe?: string } | { encerrar: true; detalhe: string };
 
-async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDoFluxo): Promise<Saida> {
+/** `repeticao`: a pessoa escreveu em vez de clicar e o passo repete a pergunta (só a mensagem com `repetir` usa). */
+async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDoFluxo, repeticao = false): Promise<Saida> {
   const ctx = estado.contexto;
   switch (no.tipo) {
     case "responder_comentario": {
@@ -109,23 +110,35 @@ async function rodarNo(no: NoDoFluxo, estado: EstadoDaExecucao, portas: PortasDo
       // O botão de link cuja URL não resolve para um https válido NÃO sai (melhor sem o botão que com link torto):
       // o resto da mensagem segue e o aviso fica no histórico do passo.
       const avisos: string[] = [];
-      await portas.enviarMensagem({
-        envio: no.envio,
-        conteudos: no.conteudos.map((c) => ({
-          texto: preencher(c.texto, ctx),
-          ...(c.respostas_rapidas.length > 0 ? { respostasRapidas: c.respostas_rapidas.map((r) => ({ id: r.id, titulo: r.titulo })) } : {}),
-          botoes: c.botoes.flatMap((b): MensagemParaEnviar["conteudos"][number]["botoes"] => {
-            if (b.acao !== "url") return [{ id: b.id, titulo: b.titulo, acao: b.acao }];
-            const url = urlDoBotao(b.url, ctx);
-            if (url === null) {
-              avisos.push(`botão «${b.titulo}» sem link válido`);
-              return [];
-            }
-            return [{ id: b.id, titulo: b.titulo, acao: b.acao, url }];
-          }),
-        })),
+      const montar = (c: (typeof no.conteudos)[number]): MensagemParaEnviar["conteudos"][number] => ({
+        texto: preencher(c.texto, ctx),
+        ...(c.respostas_rapidas.length > 0 ? { respostasRapidas: c.respostas_rapidas.map((r) => ({ id: r.id, titulo: r.titulo })) } : {}),
+        botoes: c.botoes.flatMap((b): MensagemParaEnviar["conteudos"][number]["botoes"] => {
+          if (b.acao !== "url") return [{ id: b.id, titulo: b.titulo, acao: b.acao }];
+          const url = urlDoBotao(b.url, ctx);
+          if (url === null) {
+            avisos.push(`botão «${b.titulo}» sem link válido`);
+            return [];
+          }
+          return [{ id: b.id, titulo: b.titulo, acao: b.acao, url }];
+        }),
       });
-      const detalhe = avisos.length > 0 ? avisos.join("; ") : undefined;
+      let conteudos: MensagemParaEnviar["conteudos"];
+      let feitas = 0;
+      if (repeticao && no.repetir) {
+        // Uma variação sorteada, com as MESMAS opções da pergunta (a última que tem escolhas), para a pessoa poder clicar.
+        const opcoes = [...no.conteudos].reverse().find((c) => c.respostas_rapidas.length > 0 || c.botoes.some((b) => b.acao === "postback")) ?? no.conteudos[no.conteudos.length - 1]!;
+        const ms = no.repetir.mensagens;
+        const escolhida = ms[Math.min(ms.length - 1, Math.floor(portas.aleatorio() * ms.length))]!;
+        conteudos = [montar({ ...opcoes, texto: escolhida })];
+        feitas = (ctx.repeticoes?.[no.id] ?? 0) + 1;
+      } else {
+        conteudos = no.conteudos.map(montar);
+      }
+      // A repetição responde a alguém que acabou de escrever: sempre dentro da janela, mesmo que o passo seja resposta privada.
+      await portas.enviarMensagem({ envio: repeticao ? "dentro_da_janela" : no.envio, conteudos });
+      if (repeticao && no.repetir) ctx.repeticoes = { ...ctx.repeticoes, [no.id]: feitas };
+      const detalhe = [repeticao && no.repetir ? `repetição ${feitas} de ${no.repetir.vezes}` : null, ...avisos].filter(Boolean).join("; ") || undefined;
       // Com botão postback a conversa passa a depender do que a pessoa fizer: clicar (porta do botão) ou
       // responder com texto (porta `saida`). Sem botão, o fluxo segue na hora.
       const temPostback = no.conteudos.some((c) => c.botoes.some((b) => b.acao === "postback") || c.respostas_rapidas.length > 0);
@@ -263,12 +276,19 @@ export async function executar(
   }
 
   let atual: string | null = estado.noAtual;
+  let repetindo = false;
   if (entrada && atual) {
     // Retomar exige que o nó em que a execução parou ainda exista: o fluxo pode ter sido republicado sem ele.
     if (!nos.has(atual)) return { fim: "falhou", estado, motivo: `o nó "${atual}" não existe mais neste fluxo` };
     // O prazo que vence é o mesmo sinal (`tempo_esgotado`) para toda espera; na mensagem com acompanhamento ele sai por `sem_engajamento`.
-    const saiPor = nos.get(atual)?.tipo === "mensagem" && entrada.porta === "tempo_esgotado" ? "sem_engajamento" : entrada.porta;
-    atual = destino(fluxo, atual, saiPor) ?? null;
+    const parado = nos.get(atual);
+    let saiPor = parado?.tipo === "mensagem" && entrada.porta === "tempo_esgotado" ? "sem_engajamento" : entrada.porta;
+    if (parado?.tipo === "mensagem" && parado.repetir && mensagemTemEscolhas(parado) && entrada.porta === "saida") {
+      // Escreveu em vez de clicar: repete a pergunta até o limite; passado o limite, desiste por "sem engajamento".
+      if ((estado.contexto.repeticoes?.[parado.id] ?? 0) < parado.repetir.vezes) repetindo = true;
+      else saiPor = "sem_engajamento";
+    }
+    if (!repetindo) atual = destino(fluxo, atual, saiPor) ?? null;
   }
 
   let passosDestaChamada = 0;
@@ -287,7 +307,9 @@ export async function executar(
 
     let saida: Saida;
     try {
-      saida = await rodarNo(no, estado, portas);
+      const repetirAgora = repetindo;
+      repetindo = false; // vale só para este passo: se ele falhar, o desvio de erro não herda a repetição
+      saida = await rodarNo(no, estado, portas, repetirAgora);
     } catch (err) {
       const detalhe = (err instanceof Error ? err.message : String(err)).slice(0, 200);
       estado.historico.push({ no: no.id, tipo: no.tipo, estado: "falhou", detalhe, em: portas.agora().toISOString() });

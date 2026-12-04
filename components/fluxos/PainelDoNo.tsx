@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { useT } from "@/hooks/i18n/useT";
 import { VARIAVEIS_DISPONIVEIS } from "@/lib/fluxos/variaveis";
 import { dividirIgual } from "@/lib/fluxos/ui/editar";
-import { GATILHOS_SEM_TEXTO, ORIGENS, TIPOS_DE_GATILHO, type Acao, type Botao, type Condicao, type ConteudoDeMensagem, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
+import { GATILHOS_SEM_TEXTO, mensagemTemEscolhas, ORIGENS, TIPOS_DE_GATILHO, type Acao, type Botao, type Condicao, type ConteudoDeMensagem, type Gatilho, type NoDoFluxo } from "@/lib/fluxos/schema";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useFluxos, useFunisDoFluxo, type ContaDoFluxo } from "@/hooks/fluxos/useFluxos";
 import { Plus, Trash, X } from "@/lib/ui/icons";
@@ -394,6 +394,84 @@ function PainelDaMensagem({ n, onChange }: { n: Extract<NoDoFluxo, { tipo: "mens
           {t("O passo espera a pessoa por esse prazo. Vencido sem clique nem resposta, o fluxo segue pela saída “Se não clicar nem responder a tempo”, que você liga a qualquer passo. Lembre: uma DM só sai dentro de 24 horas da última mensagem da pessoa.")}
         </p>
       </div>
+      {mensagemTemEscolhas(n) && (
+        <div className="space-y-2 rounded-lg border border-border p-3">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={!!n.repetir}
+              aria-label={t("Repetir se a pessoa escrever em vez de clicar")}
+              onChange={(e) =>
+                onChange((x) => {
+                  if (x.tipo !== "mensagem") return x;
+                  if (e.target.checked) return { ...x, repetir: { vezes: 1, mensagens: [t("Não entendi. Toque em uma das opções acima.")] } };
+                  const { repetir: _fora, ...resto } = x;
+                  return resto;
+                })
+              }
+            />
+            <span>{t("Repetir se a pessoa escrever em vez de clicar")}</span>
+          </label>
+          {n.repetir && (
+            <div className="space-y-2">
+              <Frase>
+                <span>{t("Repetir até")}</span>
+                <select
+                  className={selectClasse}
+                  value={n.repetir.vezes}
+                  aria-label={t("Quantas vezes repetir")}
+                  onChange={(e) => onChange((x) => (x.tipo === "mensagem" && x.repetir ? { ...x, repetir: { ...x.repetir, vezes: Number(e.target.value) } } : x))}
+                >
+                  {[1, 2, 3].map((v) => (
+                    <option key={v} value={v}>
+                      {v === 1 ? t("1 vez") : `${v} ${t("vezes")}`}
+                    </option>
+                  ))}
+                </select>
+              </Frase>
+              {n.repetir.mensagens.map((m, k) => (
+                <div key={k} className="flex items-start gap-2">
+                  <div className="flex-1">
+                    <CampoDeTextoComVariaveis
+                      multilinha
+                      rows={2}
+                      valor={m}
+                      maxLength={640}
+                      aria-label={`${t("Mensagem de repetição")} ${k + 1}`}
+                      onChange={(v) => onChange((x) => (x.tipo === "mensagem" && x.repetir ? { ...x, repetir: { ...x.repetir, mensagens: x.repetir.mensagens.map((o, j) => (j === k ? v : o)) } } : x))}
+                    />
+                  </div>
+                  {n.repetir!.mensagens.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t("Remover mensagem de repetição")}
+                      onClick={() => onChange((x) => (x.tipo === "mensagem" && x.repetir ? { ...x, repetir: { ...x.repetir, mensagens: x.repetir.mensagens.filter((_, j) => j !== k) } } : x))}
+                    >
+                      <Trash size={14} aria-hidden />
+                    </Button>
+                  )}
+                </div>
+              ))}
+              {n.repetir.mensagens.length < 5 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onChange((x) => (x.tipo === "mensagem" && x.repetir ? { ...x, repetir: { ...x.repetir, mensagens: [...x.repetir.mensagens, ""] } } : x))}
+                >
+                  <Plus size={14} aria-hidden />
+                  <span>{t("Adicionar outra variação")}</span>
+                </Button>
+              )}
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">
+            {t("Se a pessoa escrever um texto em vez de tocar numa opção, o passo reenvia uma destas mensagens (sorteada) com as mesmas opções. Passado o limite, o fluxo segue pela saída “Se não clicar nem responder a tempo”. Com a repetição ligada, o texto livre não segue mais por “Se responder com texto”.")}
+          </p>
+        </div>
+      )}
       <PreviewDeCelular conteudos={n.conteudos} envio={n.envio} />
     </div>
   );

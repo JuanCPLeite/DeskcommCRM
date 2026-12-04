@@ -377,3 +377,30 @@ describe("respostas rápidas no schema", () => {
     expect(r.ok && r.fluxo.nos[0]!.tipo === "mensagem" && r.fluxo.nos[0]!.conteudos[0]!.respostas_rapidas).toEqual([]);
   });
 });
+
+describe("repetição no schema e na validação", () => {
+  const base = (extra: Record<string, unknown>, botoes: unknown[] = [{ id: "b1", titulo: "Quero", acao: "postback" }]) =>
+    lerFluxo({ ...clone(EXEMPLO), nos: [{ id: "n2", tipo: "mensagem", envio: "dentro_da_janela", conteudos: [{ tipo: "texto", texto: "Oi", botoes }], ...extra }], ligacoes: [] });
+
+  it("com repetição não existe 'saida' (o texto livre repete ou desiste) e aparece sem_engajamento", () => {
+    const r = base({ repetir: { vezes: 2, mensagens: ["Toque em Quero."] } });
+    expect(r.ok && portasDoNo(r.fluxo.nos[0]!)).toEqual(["erro", "sem_engajamento", "botao:b1"]);
+  });
+
+  it("vezes de 1 a 3 e de 1 a 5 mensagens de até 640 caracteres", () => {
+    const rep = (vezes: number, mensagens: string[]) => base({ repetir: { vezes, mensagens } }).ok;
+    expect(rep(1, ["x"])).toBe(true);
+    expect(rep(3, ["x"])).toBe(true);
+    expect(rep(0, ["x"])).toBe(false);
+    expect(rep(4, ["x"])).toBe(false);
+    expect(rep(2, [])).toBe(false);
+    expect(rep(2, ["a", "b", "c", "d", "e", "f"])).toBe(false);
+    expect(rep(2, ["x".repeat(641)])).toBe(false);
+  });
+
+  it("repetir sem botão nem resposta rápida é recusado ao publicar", () => {
+    const r = base({ repetir: { vezes: 2, mensagens: ["Toque."] } }, []);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(validarGrafo(r.fluxo).join(" ")).toMatch(/repete, mas não tem botão/);
+  });
+});

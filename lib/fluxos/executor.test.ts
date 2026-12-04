@@ -430,3 +430,83 @@ describe("executar: respostas rápidas", () => {
     expect(b.chamadas).toEqual(["etiqueta:adicionar:sumiu"]);
   });
 });
+
+describe("executar: repetição", () => {
+  const MSG = (extra: Record<string, unknown> = {}) => ({
+    id: "n2",
+    tipo: "mensagem",
+    envio: "resposta_privada",
+    conteudos: [{ tipo: "texto", texto: "Quer o molde?", botoes: [{ id: "b1", titulo: "Quero", acao: "postback" }] }],
+    repetir: { vezes: 2, mensagens: ["Não entendi. Toque em Quero.", "Ainda aí? Toque em Quero."] },
+    acompanhamento: { aguardar_segundos: 3600 },
+    ...extra,
+  });
+  const f = () =>
+    fluxo(
+      [MSG(), { id: "n3", tipo: "etiquetar", etiqueta: "clicou" }, { id: "n4", tipo: "etiquetar", etiqueta: "desistiu" }],
+      [
+        { de: "n2", porta: "botao:b1", para: "n3" },
+        { de: "n2", porta: "sem_engajamento", para: "n4" },
+      ],
+    );
+
+  it("escrever em vez de clicar reenvia a pergunta (variação sorteada, mesmas opções, DENTRO da janela) e segue esperando", async () => {
+    const fl = f();
+    const primeira = await executar(fl, estadoInicial(fl), portas().p);
+    const a = portas(0);
+    const r1 = await executar(fl, primeira.estado, a.p, { porta: "saida" });
+    expect(a.chamadas).toEqual(["dm:dentro_da_janela:Não entendi. Toque em Quero.[Quero]"]);
+    expect(r1.fim).toBe("parada");
+    expect(r1.parada).toEqual({ tipo: "esperar_clique", ate: new Date(AGORA.getTime() + 3600_000) });
+    expect(r1.estado.contexto.repeticoes).toEqual({ n2: 1 });
+    expect(r1.estado.historico.at(-1)?.detalhe).toBe("repetição 1 de 2");
+
+    // Sorteio diferente escolhe a outra variação.
+    const b = portas(0.99);
+    const r2 = await executar(fl, r1.estado, b.p, { porta: "saida" });
+    expect(b.chamadas).toEqual(["dm:dentro_da_janela:Ainda aí? Toque em Quero.[Quero]"]);
+    expect(r2.estado.contexto.repeticoes).toEqual({ n2: 2 });
+  });
+
+  it("depois de N repetições, escrever de novo desiste por sem_engajamento", async () => {
+    const fl = f();
+    let est = (await executar(fl, estadoInicial(fl), portas().p)).estado;
+    for (let i = 0; i < 2; i += 1) est = (await executar(fl, est, portas().p, { porta: "saida" })).estado;
+    const fim = portas();
+    const r = await executar(fl, est, fim.p, { porta: "saida" });
+    expect(fim.chamadas).toEqual(["etiqueta:adicionar:desistiu"]);
+    expect(r.fim).toBe("concluida");
+  });
+
+  it("clicar a qualquer momento segue pelo botão, mesmo depois de repetir", async () => {
+    const fl = f();
+    const primeira = await executar(fl, estadoInicial(fl), portas().p);
+    const rep = await executar(fl, primeira.estado, portas().p, { porta: "saida" });
+    const c = portas();
+    await executar(fl, rep.estado, c.p, { porta: "botao:b1" });
+    expect(c.chamadas).toEqual(["etiqueta:adicionar:clicou"]);
+  });
+
+  it("o prazo vencido depois de repetir também desiste por sem_engajamento", async () => {
+    const fl = f();
+    const primeira = await executar(fl, estadoInicial(fl), portas().p);
+    const rep = await executar(fl, primeira.estado, portas().p, { porta: "saida" });
+    const d = portas();
+    await executar(fl, rep.estado, d.p, { porta: "tempo_esgotado" });
+    expect(d.chamadas).toEqual(["etiqueta:adicionar:desistiu"]);
+  });
+
+  it("falha ao repetir cai na saída de erro e o desvio não herda a repetição", async () => {
+    const fl = fluxo(
+      [MSG(), { id: "n5", tipo: "etiquetar", etiqueta: "erro-tratado" }],
+      [{ de: "n2", porta: "erro", para: "n5" }],
+    );
+    const primeira = await executar(fl, estadoInicial(fl), portas().p);
+    const g = portas();
+    g.p.enviarMensagem = async () => {
+      throw new Error("A Meta recusou.");
+    };
+    await executar(fl, primeira.estado, g.p, { porta: "saida" });
+    expect(g.chamadas).toEqual(["etiqueta:adicionar:erro-tratado"]);
+  });
+});

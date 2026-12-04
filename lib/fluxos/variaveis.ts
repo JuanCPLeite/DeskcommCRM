@@ -20,6 +20,8 @@ export interface ContextoDoFluxo {
   vars?: Record<string, unknown>;
   /** Os campos do contato (`contacts.custom_fields`), lidos AO VIVO a cada início e retomada: nunca guardados na execução. */
   campos?: Record<string, unknown>;
+  /** Quantas vezes a mensagem de cada nó já foi repetida (id do nó → vezes). Só contagem: não identifica ninguém. */
+  repeticoes?: Record<string, number>;
 }
 
 /** `dados.cliente.nome` ou `itens.0.id` dentro do que o bloco guardou; o que não existe vira `undefined`. */
