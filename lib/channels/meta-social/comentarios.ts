@@ -44,6 +44,8 @@ export class ErroDeComentario extends Error {
     readonly codigo: "sem_credencial" | "meta_recusou" | "meta_indisponivel" | "sem_confirmacao",
     mensagem: string,
     readonly detalheDaMeta?: string,
+    /** Os números da recusa (`code` e `error_subcode`): o texto da Meta vem no idioma de quem autorizou o app, o número não. */
+    readonly numerosDaMeta?: { codigo?: number; subcodigo?: number },
   ) {
     super(mensagem);
   }
@@ -70,7 +72,7 @@ export async function contaDaOrganizacao(
 }
 
 interface RespostaDaGraph {
-  error?: { message?: string; code?: number };
+  error?: { message?: string; code?: number; error_subcode?: number };
   [k: string]: unknown;
 }
 
@@ -89,7 +91,10 @@ async function chamar(conta: ContaDaMeta, caminho: string, init: RequestInit = {
   }
   const corpo = (await resposta.json().catch(() => ({}))) as RespostaDaGraph;
   if (!resposta.ok) {
-    throw new ErroDeComentario("meta_recusou", "A Meta recusou o pedido.", corpo.error?.message);
+    throw new ErroDeComentario("meta_recusou", "A Meta recusou o pedido.", corpo.error?.message, {
+      codigo: corpo.error?.code,
+      subcodigo: corpo.error?.error_subcode,
+    });
   }
   return corpo;
 }

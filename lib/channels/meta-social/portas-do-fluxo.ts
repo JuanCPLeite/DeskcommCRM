@@ -38,7 +38,9 @@ export interface EntradaDasPortas {
 
 function legivel(err: unknown): Error {
   if (err instanceof ErroDeComentario) {
-    return new Error(err.detalheDaMeta ? `${err.message} ${err.detalheDaMeta}` : err.message);
+    const n = err.numerosDaMeta;
+    const numeros = n?.codigo !== undefined ? ` (código ${n.codigo}${n.subcodigo !== undefined ? `/${n.subcodigo}` : ""})` : "";
+    return new Error(err.detalheDaMeta ? `${err.message} ${err.detalheDaMeta}${numeros}` : `${err.message}${numeros}`);
   }
   return err instanceof Error ? err : new Error(String(err));
 }

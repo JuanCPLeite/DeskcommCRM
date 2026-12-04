@@ -183,6 +183,21 @@ describe("erros da Meta", () => {
     expect((erro as Error).message).not.toContain("IGAA-SEGREDO");
   });
 
+  it("o código e o subcódigo da Meta chegam ao motivo (o texto vem no idioma de quem autorizou o app)", async () => {
+    respostas.push({ ok: false, corpo: { error: { message: "ação inválida", code: 100, error_subcode: 2534066 } } });
+    const erro = await criarPortasMeta(entrada()).enviarMensagem({ envio: "dentro_da_janela", conteudos: [{ texto: "oi", botoes: [] }] }).catch((e: Error) => e);
+    expect((erro as Error).message).toContain("(código 100/2534066)");
+  });
+
+  it("sem subcódigo, só o código; sem nenhum dos dois, o motivo segue como era", async () => {
+    respostas.push({ ok: false, corpo: { error: { message: "x", code: 551 } } });
+    const a = await criarPortasMeta(entrada()).enviarMensagem({ envio: "dentro_da_janela", conteudos: [{ texto: "oi", botoes: [] }] }).catch((e: Error) => e);
+    expect((a as Error).message).toContain("(código 551)");
+    respostas.push({ ok: false, corpo: { error: { message: "y" } } });
+    const b = await criarPortasMeta(entrada()).enviarMensagem({ envio: "dentro_da_janela", conteudos: [{ texto: "oi", botoes: [] }] }).catch((e: Error) => e);
+    expect((b as Error).message).not.toContain("código");
+  });
+
   it("resposta sem id de mensagem não é tratada como sucesso (a DM pode ter saído)", async () => {
     respostas.push({ ok: true, corpo: {} });
     await expect(criarPortasMeta(entrada()).enviarMensagem({ envio: "dentro_da_janela", conteudos: [{ texto: "oi", botoes: [] }] })).rejects.toThrow(/sem confirmação/i);
