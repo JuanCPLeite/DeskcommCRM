@@ -61,4 +61,17 @@ describe("canvas: monta sem travar", () => {
     expect(document.querySelector("[data-testid=botao-b1]"), "botão-saída não renderizou").not.toBeNull();
     expect(document.querySelectorAll("[data-canal]").length, "ícones de canal").toBeGreaterThan(0);
   });
+
+  it("a saída do botão de resposta fica NO botão, uma só vez; o botão de link não tem saída", () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <CanvasDeFluxo id="f1" fluxoInicial={F.fluxo} ativo versao={1} />
+      </QueryClientProvider>,
+    );
+    const resposta = document.querySelector("[data-testid=botao-b1]")!;
+    expect(resposta.querySelector('[data-handleid="botao:b1"]'), "saída no botão de resposta").not.toBeNull();
+    expect(document.querySelectorAll('[data-handleid="botao:b1"]').length, "sem saída duplicada no rodapé").toBe(1);
+    expect(document.querySelector("[data-testid=botao-b2]")!.querySelector("[data-handleid]"), "botão de link sem saída").toBeNull();
+  });
 });

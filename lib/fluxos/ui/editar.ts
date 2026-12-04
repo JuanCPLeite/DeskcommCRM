@@ -231,7 +231,8 @@ export function avisosDoFluxo(f: Fluxo): Record<string, string[]> {
 
 /** A altura aproximada do cartão no canvas: cabeçalho, resumo e uma linha por saída. Só para o alinhamento. */
 export function alturaEstimada(no: Gatilho | NoDoFluxo): number {
-  const portas = portasDoNo(no).length;
+  // A saída de cada botão de resposta fica na linha do botão (contada abaixo), não no rodapé.
+  const portas = portasDoNo(no).filter((p) => !p.startsWith("botao:")).length;
   let corpo = 56;
   if (!ehGatilho(no) && no.tipo === "mensagem") {
     corpo += no.conteudos.length * 52 + no.conteudos.reduce((s, c) => s + c.botoes.length * 30, 0) + 18;

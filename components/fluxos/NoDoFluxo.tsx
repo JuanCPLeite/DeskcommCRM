@@ -36,21 +36,53 @@ function IconeDoGatilho({ tipo }: { tipo: Gatilho["tipo"] }) {
   return <I size={14} aria-hidden />;
 }
 
-/** Os botões da mensagem como pílulas (a saída de cada um de resposta está na lista de saídas, embaixo). */
-function BotoesDaMensagem({ n }: { n: Extract<NoDoFluxo, { tipo: "mensagem" }> }) {
+/**
+ * Os botões da mensagem como pílulas. O de resposta (`postback`) leva a PRÓPRIA saída: o + e a bolinha ficam na
+ * linha dele, na borda do cartão. O Handle fica direto na linha (nunca dentro de popover ou conteúdo que se
+ * abre): é assim que a lista de saídas já funciona, e foi o aninhamento dentro de popover que congelou o Chrome.
+ * O botão de link (`url`) não tem saída: a pessoa sai do chat.
+ */
+function BotoesDaMensagem({ id, n }: { id: string; n: Extract<NoDoFluxo, { tipo: "mensagem" }> }) {
+  const t = useT();
+  const ctx = useContext(ContextoDoCanvasCtx);
   return (
     <>
-      {n.conteudos.flatMap((c) => c.botoes).map((b) => (
-        <div key={b.id} className="rounded-md border border-border px-2 py-1 text-center text-xs font-medium text-accent" data-testid={`botao-${b.id}`}>
-          {b.acao === "url" ? "↗ " : ""}
-          {b.titulo}
-        </div>
-      ))}
+      {n.conteudos.flatMap((c) => c.botoes).map((b) => {
+        const porta = `botao:${b.id}`;
+        const temSaida = b.acao === "postback";
+        const ligada = !!ctx?.ligacoes.some((l) => l.de === id && l.porta === porta && l.para !== null);
+        return (
+          <div key={b.id} className="relative -mx-3 px-3" data-testid={`botao-${b.id}`}>
+            <div className={cn("rounded-md border px-2 py-1 text-center text-xs font-medium text-accent", temSaida && !ligada ? "border-dashed border-warning-fg/60" : "border-border")}>
+              {b.acao === "url" ? "↗ " : ""}
+              {b.titulo}
+            </div>
+            {temSaida && ctx && (
+              <>
+                {!ligada && (
+                  <span className="absolute right-4 top-1/2 -translate-y-1/2">
+                    <EscolhaDoPasso canais={ctx.canaisDoFluxo} onEscolher={(tipo) => ctx.adicionar(id, porta, tipo)}>
+                      <button
+                        type="button"
+                        aria-label={`${t("Adicionar passo depois de")} ${b.titulo}`}
+                        className="nodrag flex h-5 w-5 items-center justify-center rounded-full border border-dashed border-current bg-surface text-accent hover:bg-surface-elevated"
+                      >
+                        <Plus size={11} weight="bold" aria-hidden />
+                      </button>
+                    </EscolhaDoPasso>
+                  </span>
+                )}
+                <Handle type="source" position={Position.Right} id={porta} className="!h-3 !w-3 !border-2 !border-surface !bg-accent" />
+              </>
+            )}
+          </div>
+        );
+      })}
     </>
   );
 }
 
-function Resumo({ no, contas, gatilhos }: { no: Gatilho | NoDoFluxo; contas: Record<string, string>; gatilhos: Gatilho[] }) {
+function Resumo({ id, no, contas, gatilhos }: { id: string; no: Gatilho | NoDoFluxo; contas: Record<string, string>; gatilhos: Gatilho[] }) {
   const t = useT();
   const tag = useTagDeIdioma();
   const ctxDoCanvas = useContext(ContextoDoCanvasCtx);
@@ -97,7 +129,7 @@ function Resumo({ no, contas, gatilhos }: { no: Gatilho | NoDoFluxo; contas: Rec
               {c.texto}
             </div>
           ))}
-          <BotoesDaMensagem n={n} />
+          <BotoesDaMensagem id={id} n={n} />
           <p className="text-[11px] text-muted-foreground">{n.envio === "resposta_privada" ? t("Resposta privada ao comentário") : t("Dentro da janela de 24 horas")}</p>
         </div>
       );
@@ -207,8 +239,8 @@ export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
   if (!ctx) return null;
   const v = VISUAL[data.tipoDoNo];
   const ehGatilho = data.tipoDoNo === "gatilho";
-  // Os botões de resposta têm a própria saída DENTRO do cartão; aqui ficam só as saídas do passo.
-  const portas = portasDoNo(data.ref);
+  // Os botões de resposta têm a própria saída NA LINHA do botão (BotoesDaMensagem); o rodapé lista só as saídas do passo.
+  const portas = portasDoNo(data.ref).filter((p) => !p.startsWith("botao:"));
   const avisos = ctx.avisos[id] ?? [];
   // O canal aparece no gatilho e nos passos que dependem da rede (mensagem, resposta pública): só quando se sabe qual é.
   const ehPassoDeCanal = !ehGatilho && ((data.ref as NoDoFluxo).tipo === "mensagem" || (data.ref as NoDoFluxo).tipo === "responder_comentario");
@@ -244,7 +276,7 @@ export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
       </header>
       <FaixaDeNumeros no={ehGatilho ? TODOS_OS_GATILHOS : id} />
       <div className="px-3 py-2 text-sm">
-        <Resumo no={data.ref} contas={ctx.contas} gatilhos={ctx.gatilhos} />
+        <Resumo id={id} no={data.ref} contas={ctx.contas} gatilhos={ctx.gatilhos} />
       </div>
       {avisos.length > 0 && (
         <div className="mx-3 mb-2 flex gap-1.5 rounded-md bg-warning-bg px-2 py-1.5 text-xs text-warning-fg" role="status">
