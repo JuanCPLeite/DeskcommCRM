@@ -44,7 +44,14 @@ interface PerfilDaConta {
 }
 
 interface Listagem {
-  data: { configured: boolean; faltam: string[]; configurar_em: string | null; accounts: Conta[] };
+  data: {
+    configured: boolean;
+    faltam: string[];
+    configurar_em: string | null;
+    /** O app de teste do login novo: só vem para quem administra a plataforma, e só com credencial dele. */
+    segundo_app?: { configured: boolean; faltam: string[] } | null;
+    accounts: Conta[];
+  };
 }
 
 interface Conclusao {
@@ -150,7 +157,8 @@ export function MetaSocialClient() {
   // caminho antigo e a conexão acontece na mesma aba.
   const janela = useRef<Window | null>(null);
   const conectar = useMutation({
-    mutationFn: () => apiClient.post<{ data: { url: string } }>("/api/v1/channels/meta-social", { acao: "iniciar" }),
+    mutationFn: (vaga: 1 | 2) =>
+      apiClient.post<{ data: { url: string } }>("/api/v1/channels/meta-social", { acao: "iniciar", ...(vaga === 2 ? { vaga } : {}) }),
     onSuccess: (r) => {
       if (janela.current && !janela.current.closed) janela.current.location.href = r.data.url;
       else window.location.assign(r.data.url);
@@ -160,11 +168,11 @@ export function MetaSocialClient() {
       toast.error(t("Não foi possível concluir a conexão."));
     },
   });
-  function abrirConexao() {
+  function abrirConexao(vaga: 1 | 2 = 1) {
     janela.current = window.open("about:blank", NOME_DA_JANELA, "popup=yes,width=620,height=760");
     if (janela.current) localStorage.setItem(MARCA_DA_JANELA, String(Date.now()));
     else localStorage.removeItem(MARCA_DA_JANELA);
-    conectar.mutate();
+    conectar.mutate(vaga);
   }
 
   // A janela terminou: mostra o resultado aqui e atualiza a lista.
@@ -264,10 +272,21 @@ export function MetaSocialClient() {
           <Button
             data-testid="meta-social-conectar"
             disabled={!dados?.configured || conectar.isPending}
-            onClick={abrirConexao}
+            onClick={() => abrirConexao(1)}
           >
             {t("Conectar Instagram")}
           </Button>
+          {dados?.segundo_app ? (
+            <Button
+              variant="outline"
+              className="ml-2"
+              data-testid="meta-social-conectar-app-2"
+              disabled={!dados.segundo_app.configured || conectar.isPending}
+              onClick={() => abrirConexao(2)}
+            >
+              {t("Conectar pelo app 2 (teste)")}
+            </Button>
+          ) : null}
         </div>
         {estado && !erro ? (
           <p className="text-xs text-muted-foreground">

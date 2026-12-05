@@ -13393,6 +13393,13 @@ export const DICIONARIO: Traducoes = {
 
   // ─── O app Meta SOCIAL da instalação (/admin/meta-social, migration 9513) ───
   "Instagram e Facebook da Meta desta instalação": { es: "Instagram y Facebook de Meta de esta instalación" },
+  "Escolha o app": { es: "Elija la app" },
+  "App em uso": { es: "App en uso" },
+  "App 2 (teste)": { es: "App 2 (prueba)" },
+  "Conectar pelo app 2 (teste)": { es: "Conectar con la app 2 (prueba)" },
+  "App de teste do login novo da Meta. Ele convive com o app em uso: as contas já conectadas não mudam, e este só vale para quem for conectado pelo botão “Conectar pelo app 2 (teste)” em Conexões.": {
+    es: "App de prueba del nuevo inicio de sesión de Meta. Convive con el app en uso: las cuentas ya conectadas no cambian, y este solo vale para quien se conecte con el botón “Conectar con la app 2 (prueba)” en Conexiones.",
+  },
   "Credenciais do app Meta que conecta as contas do Instagram e do Facebook pelo login unificado. Elas valem para a instalação inteira — cada empresa conecta as próprias contas depois, em Conexões.": { es: "Credenciales de la app de Meta que conecta las cuentas de Instagram y Facebook con el inicio de sesión unificado. Se aplican a toda la instalación. Cada empresa conecta después sus propias cuentas, en Conexiones." },
   "ID do app": { es: "ID de la app" },
   "ID da configuração do login": { es: "ID de la configuración del inicio de sesión" },

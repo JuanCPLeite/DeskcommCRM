@@ -20,11 +20,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { comIdDaRequisicao, fail } from "@/lib/api/wrappers";
 
 import { abrirArquivoDoWebhook, fecharArquivoDoWebhook } from "@/lib/channels/arquivo-de-webhook";
-import { verificationChallenge, verifyMetaSignature } from "@/lib/channels/meta/webhook";
-import { appSocialDaMeta } from "@/lib/channels/meta-social/app";
+import { appsSociaisDaMeta } from "@/lib/channels/meta-social/app";
 import { dispararDoWebhook, fluxoTomaAMensagem } from "@/lib/channels/meta-social/fluxos-ligacao";
 import { ingestMetaSocial, sessaoDaConta } from "@/lib/channels/meta-social/ingest";
 import { desenhoDaEntrega, parseMetaSocialWebhook } from "@/lib/channels/meta-social/webhook";
+import { desafioDosApps, vagaQueAssinou } from "@/lib/channels/meta-social/webhook-dos-apps";
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -32,21 +32,22 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
-  const { verifyToken } = await appSocialDaMeta();
-  const challenge = verificationChallenge(req.nextUrl.searchParams, verifyToken ?? "");
+  const challenge = desafioDosApps(await appsSociaisDaMeta(), req.nextUrl.searchParams);
   if (challenge === null) return fail("forbidden", "Verificação recusada.", 403);
   return comIdDaRequisicao(new NextResponse(challenge, { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } }), req);
 }
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const rawBody = await req.text();
-  const { appSecret } = await appSocialDaMeta();
-  // Fail-closed: sem a chave do app não há como provar a origem.
-  if (!verifyMetaSignature(rawBody, req.headers.get("x-hub-signature-256"), appSecret ?? "")) {
+  const apps = await appsSociaisDaMeta();
+  // Fail-closed: sem a chave de algum app não há como provar a origem.
+  const vagaDoApp = vagaQueAssinou(apps, rawBody, req.headers.get("x-hub-signature-256"));
+  if (vagaDoApp === null) {
     // Só o que ajuda a achar a causa — nunca a chave nem o corpo: sem chave cadastrada, sem cabeçalho de
     // assinatura (não veio da Meta) ou chave diferente da do app (a assinatura não confere).
     logger.warn("[meta-social.webhook] assinatura recusada", {
-      chave_cadastrada: Boolean(appSecret),
+      chave_cadastrada: apps.some(({ app }) => Boolean(app.appSecret)),
+      apps_conferidos: apps.length,
       veio_assinatura: Boolean(req.headers.get("x-hub-signature-256")),
       bytes: rawBody.length,
     });
@@ -63,6 +64,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const eventos = parseMetaSocialWebhook(json);
   logger.info("[meta-social.webhook] entrega recebida", {
     eventos: eventos.length,
+    app_vaga: vagaDoApp,
     contas: [...new Set(eventos.map((e) => e.contaId))],
     // O desenho (contas, famílias e nomes de campo), nunca o conteúdo: é o rastro de uma entrega que
     // o leitor não entendeu ou que veio de uma conta que ninguém conectou.

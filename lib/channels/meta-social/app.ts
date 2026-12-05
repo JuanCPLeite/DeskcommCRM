@@ -12,11 +12,33 @@
  *    são públicos e resolvem campo a campo.
  *  - NUNCA LANÇA: é chamada a cada entrega da Meta; um throw é 500 e a Meta
  *    reentrega em backoff um evento que nunca vai melhorar.
+ *
+ * DUAS VAGAS (migration 9648): a vaga 1 é o app em uso, e vale o que sempre valeu (banco, `.env` de
+ * piso). A vaga 2 convive com ela para provar o login novo da Meta (Página) sem parar as contas que a
+ * vaga 1 atende; ela NUNCA cai no `.env` — o ambiente descreve o app 1, e herdá-lo faria a vaga 2
+ * parecer configurada com as credenciais da outra.
  */
 
 import { logger } from "@/lib/logger";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptWebhookSecret } from "@/lib/webhooks/secrets";
+
+/** A vaga do app: 1 é o app em uso, 2 é o app de teste do login novo. */
+export type VagaDoAppSocial = 1 | 2;
+export const VAGAS_DO_APP_SOCIAL: readonly VagaDoAppSocial[] = [1, 2];
+
+/** Quem não diz a vaga fala do app 1: todo chamador anterior à vaga 2 continua valendo. */
+export const VAGA_PADRAO_DO_APP_SOCIAL: VagaDoAppSocial = 1;
+
+/** A vaga que um texto de fora (URL, estado assinado, metadata) nomeia; qualquer outra coisa é a vaga 1. */
+export function vagaDoTexto(valor: unknown): VagaDoAppSocial {
+  return String(valor) === "2" ? 2 : 1;
+}
+
+/** A vaga do app dona da sessão (`metadata.app_vaga`). Sessão antiga, sem o campo, é do app 1. */
+export function vagaDaSessao(metadata: unknown): VagaDoAppSocial {
+  return vagaDoTexto((metadata as Record<string, unknown> | null | undefined)?.app_vaga);
+}
 
 export interface AppSocialDaMetaEmVigor {
   readonly appId: string | null;
@@ -55,7 +77,10 @@ declare global {
   // Mora no `globalThis` porque o Turbopack instancia o módulo duas vezes no
   // mesmo processo (entrada de rota e de página): um `let` daria dois memos que
   // não se invalidam.
-  var __memoDoAppSocialDaMeta: { readonly valor: AppSocialDaMetaEmVigor; readonly expiraEm: number } | null | undefined;
+  var __memoDoAppSocialDaMeta:
+    | Partial<Record<VagaDoAppSocial, { readonly valor: AppSocialDaMetaEmVigor; readonly expiraEm: number }>>
+    | null
+    | undefined;
   var __geracaoDoAppSocialDaMeta: number | undefined;
 }
 
@@ -72,12 +97,12 @@ interface LinhaDoApp {
   verify_token_encrypted: string | null;
 }
 
-async function linhaDoBanco(): Promise<LinhaDoApp | null> {
+async function linhaDoBanco(vaga: VagaDoAppSocial): Promise<LinhaDoApp | null> {
   try {
     const { data, error } = await createAdminClient()
       .from("platform_meta_social_app")
       .select("app_id, login_config_id, app_secret_encrypted, verify_token_encrypted")
-      .eq("id", 1)
+      .eq("id", vaga)
       // Fora da deduplicação de `fetch` do Next dentro de um render (#1218): sem o
       // `signal`, uma 2ª leitura do mesmo render receberia a resposta de ANTES de
       // uma escrita. Nunca é abortado.
@@ -114,16 +139,21 @@ async function segredosDoBanco(
   return { appSecret, verifyToken };
 }
 
-/** A configuração em vigor — banco primeiro, `.env` como piso. Nunca lança. */
-export async function appSocialDaMeta(): Promise<AppSocialDaMetaEmVigor> {
-  const memo = globalThis.__memoDoAppSocialDaMeta;
+const SEM_APP: AppSocialDaMetaEmVigor = { appId: null, loginConfigId: null, appSecret: null, verifyToken: null };
+
+/**
+ * A configuração em vigor da vaga — banco primeiro, `.env` como piso (só na vaga 1). Nunca lança.
+ * Sem argumento é o app 1.
+ */
+export async function appSocialDaMeta(vaga: VagaDoAppSocial = VAGA_PADRAO_DO_APP_SOCIAL): Promise<AppSocialDaMetaEmVigor> {
+  const memo = globalThis.__memoDoAppSocialDaMeta?.[vaga];
   if (memo && memo.expiraEm > Date.now()) return memo.valor;
 
   // Geração lida ANTES do banco e conferida depois: uma leitura que entrou em voo
   // antes de `invalidarAppSocialDaMeta()` não pode reinstalar o valor pré-escrita.
   const geracao = globalThis.__geracaoDoAppSocialDaMeta ?? 0;
-  const linha = await linhaDoBanco();
-  const ambiente = appSocialDoAmbiente();
+  const linha = await linhaDoBanco(vaga);
+  const ambiente = vaga === 1 ? appSocialDoAmbiente() : SEM_APP;
   const segredos = await segredosDoBanco(linha);
 
   const valor: AppSocialDaMetaEmVigor = {
@@ -134,7 +164,17 @@ export async function appSocialDaMeta(): Promise<AppSocialDaMetaEmVigor> {
   };
 
   if ((globalThis.__geracaoDoAppSocialDaMeta ?? 0) === geracao) {
-    globalThis.__memoDoAppSocialDaMeta = { valor, expiraEm: Date.now() + TTL_MS };
+    globalThis.__memoDoAppSocialDaMeta = { ...globalThis.__memoDoAppSocialDaMeta, [vaga]: { valor, expiraEm: Date.now() + TTL_MS } };
   }
   return valor;
+}
+
+/**
+ * Os apps que o webhook precisa conhecer: o 1 sempre, o 2 só quando alguma credencial dele existe. É por
+ * eles que a assinatura e o handshake são conferidos — a Meta chama a MESMA URL para os dois apps, e só a
+ * chave diz de qual veio a entrega.
+ */
+export async function appsSociaisDaMeta(): Promise<{ vaga: VagaDoAppSocial; app: AppSocialDaMetaEmVigor }[]> {
+  const todos = await Promise.all(VAGAS_DO_APP_SOCIAL.map(async (vaga) => ({ vaga, app: await appSocialDaMeta(vaga) })));
+  return todos.filter(({ vaga, app }) => vaga === 1 || Boolean(app.appId || app.appSecret || app.verifyToken));
 }

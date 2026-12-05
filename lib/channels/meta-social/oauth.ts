@@ -14,22 +14,29 @@
  * por outro fluxo (o do parceiro) não serve aqui, e o contrário também não.
  */
 import { emitirEstadoDaVolta, verificarEstadoDaVolta } from "../estado-da-volta";
+import type { VagaDoAppSocial } from "./app";
 import { graphBaseUrl } from "../meta/graph-base";
 
 /** O valor que marca o estado como deste fluxo. */
 export const ESTADO_DO_PROVEDOR = "meta_social";
 
+/** O sufixo do estado do app 2. O do app 1 segue igual ao de sempre: estado emitido antes da vaga 2 continua valendo. */
+const SUFIXO_DA_VAGA_2 = ":2";
+
 export interface EstadoDaMeta {
   organizationId: string;
   userId: string;
+  /** O app que iniciou a conexão: a volta é trocada com a chave DELE, não com a do outro. */
+  vaga: VagaDoAppSocial;
   expiraEmMs: number;
 }
 
 export function paraEstadoDaMeta(
-  dados: { organizationId: string; userId: string },
+  dados: { organizationId: string; userId: string; vaga?: VagaDoAppSocial },
   opcoes: { segredo: string; agora: Date },
 ): string {
-  return emitirEstadoDaVolta({ ...dados, profileId: ESTADO_DO_PROVEDOR }, opcoes);
+  const { vaga, ...resto } = dados;
+  return emitirEstadoDaVolta({ ...resto, profileId: vaga === 2 ? `${ESTADO_DO_PROVEDOR}${SUFIXO_DA_VAGA_2}` : ESTADO_DO_PROVEDOR }, opcoes);
 }
 
 /** `null` para tudo o que não for um estado NOSSO deste fluxo, íntegro e no prazo. */
@@ -38,8 +45,15 @@ export function verificarEstadoDaMeta(
   opcoes: { segredo: string; agora: Date },
 ): EstadoDaMeta | null {
   const estado = verificarEstadoDaVolta(token, opcoes);
-  if (!estado || estado.profileId !== ESTADO_DO_PROVEDOR) return null;
-  return { organizationId: estado.organizationId, userId: estado.userId, expiraEmMs: estado.expiraEmMs };
+  if (!estado) return null;
+  // Só os dois valores que ESTE fluxo emite; o estado do parceiro e qualquer outro sufixo não servem.
+  if (estado.profileId !== ESTADO_DO_PROVEDOR && estado.profileId !== `${ESTADO_DO_PROVEDOR}${SUFIXO_DA_VAGA_2}`) return null;
+  return {
+    organizationId: estado.organizationId,
+    userId: estado.userId,
+    vaga: estado.profileId === ESTADO_DO_PROVEDOR ? 1 : 2,
+    expiraEmMs: estado.expiraEmMs,
+  };
 }
 
 /**

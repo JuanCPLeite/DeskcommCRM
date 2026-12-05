@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const iniciar = vi.fn(async () => ({ url: "https://www.facebook.com/dialog/oauth?x=1" }));
 const concluir = vi.fn(async () => ({
+  vaga: 1 as 1 | 2,
   conectadas: [{ channelId: "canal-1", igId: "1784", username: "loja", webhookAssinado: true }],
   recusadas: [] as { igId: string; motivo: string }[],
 }));
@@ -16,6 +17,7 @@ let papelOk = true;
 let mfaPendente = false;
 let suporteBloqueia = false;
 let limiteOk = true;
+let souAdminDaPlataforma = false;
 
 vi.mock("@/lib/impersonate/support", () => ({
   requireSupportWrite: async () => (suporteBloqueia ? new Response(null, { status: 403 }) : null),
@@ -23,7 +25,7 @@ vi.mock("@/lib/impersonate/support", () => ({
 vi.mock("@/lib/auth/require-role", () => ({
   requireRole: async () =>
     papelOk
-      ? { ok: true, user: { id: "user-1", idioma: "pt-BR" }, org: { orgId: "org-A", name: "Empresa A" } }
+      ? { ok: true, user: { id: "user-1", idioma: "pt-BR", is_platform_admin: souAdminDaPlataforma }, org: { orgId: "org-A", name: "Empresa A" } }
       : { ok: false, response: new Response(JSON.stringify({ error: { code: "forbidden" } }), { status: 403 }) },
 }));
 vi.mock("@/lib/auth/server", () => ({ mfaEmDivida: async () => mfaPendente }));
@@ -34,7 +36,11 @@ let erroDaListagem: { code: string } | null = null;
 let appConfigurado: { appId: string | null; loginConfigId: string | null; appSecret: string | null; verifyToken: string | null } = {
   appId: "1", loginConfigId: "2", appSecret: "s".repeat(32), verifyToken: "v",
 };
-vi.mock("@/lib/channels/meta-social/app", () => ({ appSocialDaMeta: async () => appConfigurado }));
+let app2Configurado: typeof appConfigurado = { appId: null, loginConfigId: null, appSecret: null, verifyToken: null };
+vi.mock("@/lib/channels/meta-social/app", () => ({
+  appSocialDaMeta: async (vaga: number = 1) => (vaga === 2 ? app2Configurado : appConfigurado),
+  vagaDaSessao: (m: { app_vaga?: unknown } | null) => (String(m?.app_vaga) === "2" ? 2 : 1),
+}));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
     const q: Record<string, unknown> = {
@@ -75,6 +81,8 @@ function req(corpo: unknown) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  souAdminDaPlataforma = false;
+  app2Configurado = { appId: null, loginConfigId: null, appSecret: null, verifyToken: null };
   papelOk = true;
   mfaPendente = false;
   suporteBloqueia = false;
@@ -84,18 +92,19 @@ beforeEach(() => {
   appConfigurado = { appId: "1", loginConfigId: "2", appSecret: "s".repeat(32), verifyToken: "v" };
 });
 
+const conta = (over: Record<string, unknown> = {}) => ({
+  id: "canal-1",
+  display_name: "instagram · loja",
+  social_account_id: "17841400000000001",
+  status: "WORKING",
+  social_token_expires_at: null,
+  metadata: { meta_social_webhook_assinado: true },
+  created_at: "2026-11-27T12:00:00Z",
+  ...over,
+});
+const reqGet = () => new Request("https://crm.exemplo.com/api/v1/channels/meta-social") as never;
+
 describe("GET /api/v1/channels/meta-social", () => {
-  const conta = (over: Record<string, unknown> = {}) => ({
-    id: "canal-1",
-    display_name: "instagram · loja",
-    social_account_id: "17841400000000001",
-    status: "WORKING",
-    social_token_expires_at: null,
-    metadata: { meta_social_webhook_assinado: true },
-    created_at: "2026-11-27T12:00:00Z",
-    ...over,
-  });
-  const reqGet = () => new Request("https://crm.exemplo.com/api/v1/channels/meta-social") as never;
 
   it("lista as contas conectadas da organização, sem NENHUM campo de token", async () => {
     contasDoBanco = [conta(), conta({ id: "canal-2", social_account_id: "2" })];
@@ -130,6 +139,50 @@ describe("GET /api/v1/channels/meta-social", () => {
     papelOk = true;
     erroDaListagem = { code: "XX000" };
     expect((await GET(reqGet())).status).toBe(500);
+  });
+});
+
+describe("o app 2 (teste do login novo)", () => {
+  it("GET: o admin da empresa nunca vê o app 2, mesmo configurado", async () => {
+    app2Configurado = { appId: "2", loginConfigId: "3", appSecret: "s".repeat(32), verifyToken: "v" };
+    contasDoBanco = [conta()];
+    const { data } = await (await GET(reqGet())).json();
+    expect(data.segundo_app).toBeNull();
+  });
+
+  it("GET: o admin da plataforma vê o app 2 só quando há credencial dele, e o que falta", async () => {
+    souAdminDaPlataforma = true;
+    contasDoBanco = [conta({ metadata: { app_vaga: 2 } })];
+    expect((await (await GET(reqGet())).json()).data.segundo_app).toBeNull();
+    app2Configurado = { appId: "2", loginConfigId: "3", appSecret: null, verifyToken: null };
+    const { data } = await (await GET(reqGet())).json();
+    expect(data.segundo_app).toEqual({ configured: false, faltam: ["appSecret"] });
+    expect(data.accounts[0].app_vaga).toBe(2);
+    app2Configurado = { appId: "2", loginConfigId: "3", appSecret: "s".repeat(32), verifyToken: "v" };
+    expect((await (await GET(reqGet())).json()).data.segundo_app).toEqual({ configured: true, faltam: [] });
+  });
+
+  it("GET: conta sem o campo é do app 1", async () => {
+    contasDoBanco = [conta()];
+    expect((await (await GET(reqGet())).json()).data.accounts[0].app_vaga).toBe(1);
+  });
+
+  it("POST iniciar: sem vaga é o app 1; com vaga 2 pede o app 2; vaga inválida é recusada", async () => {
+    await POST(req({ acao: "iniciar" }));
+    expect(iniciar).toHaveBeenLastCalledWith(expect.anything(), 1);
+    await POST(req({ acao: "iniciar", vaga: 2 }));
+    expect(iniciar).toHaveBeenLastCalledWith(expect.anything(), 2);
+    expect((await POST(req({ acao: "iniciar", vaga: 3 }))).status).toBe(400);
+  });
+
+  it("POST concluir: a auditoria diz de qual app veio a conexão", async () => {
+    concluir.mockResolvedValueOnce({
+      vaga: 2,
+      conectadas: [{ channelId: "canal-9", igId: "9", username: "teste", webhookAssinado: true }],
+      recusadas: [],
+    });
+    await POST(req({ acao: "concluir", estado: ESTADO, code: "CODIGO-DA-META-123" }));
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ app_vaga: 2 }) }));
   });
 });
 
@@ -180,7 +233,7 @@ describe("POST /api/v1/channels/meta-social", () => {
   });
 
   it("conta já conectada em outra organização aparece como recusada, sem erro HTTP", async () => {
-    concluir.mockResolvedValueOnce({ conectadas: [], recusadas: [{ igId: "1784", motivo: "ja_conectada_em_outra_organizacao" }] });
+    concluir.mockResolvedValueOnce({ vaga: 1 as const, conectadas: [], recusadas: [{ igId: "1784", motivo: "ja_conectada_em_outra_organizacao" }] });
     const r = await POST(req({ acao: "concluir", estado: ESTADO, code: "CODIGO-DA-META-123" }));
     expect(r.status).toBe(200);
     expect((await r.json()).data.recusadas).toEqual([{ ig_id: "1784", motivo: "ja_conectada_em_outra_organizacao" }]);

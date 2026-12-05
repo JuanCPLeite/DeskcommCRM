@@ -11,12 +11,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const SEGREDO = "chave-secreta-do-app-0123456789abcdef";
 let app: { appSecret: string | null; verifyToken: string | null } = { appSecret: SEGREDO, verifyToken: "token-de-verificacao" };
+const SEGREDO_DO_APP_2 = "chave-secreta-do-app-2-0123456789abcdef";
+let app2: { appId: string | null; appSecret: string | null; verifyToken: string | null } | null = null;
 const ingest = vi.fn(async (..._a: unknown[]) => ({ status: "ingested" as const }));
 let sessao: { id: string; organizationId: string } | null = { id: "sessao-1", organizationId: "org-A" };
 const abrir = vi.fn(async (..._a: unknown[]) => "linha-1" as string | null);
 const fechar = vi.fn(async (..._a: unknown[]) => undefined);
 
-vi.mock("@/lib/channels/meta-social/app", () => ({ appSocialDaMeta: async () => app }));
+vi.mock("@/lib/channels/meta-social/app", () => ({
+  appsSociaisDaMeta: async () => [
+    { vaga: 1, app: { appId: null, loginConfigId: null, ...app } },
+    ...(app2 ? [{ vaga: 2, app: { loginConfigId: null, ...app2 } }] : []),
+  ],
+}));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
 vi.mock("@/lib/channels/arquivo-de-webhook", () => ({
   abrirArquivoDoWebhook: (...a: unknown[]) => abrir(...a),
@@ -58,6 +65,7 @@ function get(query: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   app = { appSecret: SEGREDO, verifyToken: "token-de-verificacao" };
+  app2 = null;
   sessao = { id: "sessao-1", organizationId: "org-A" };
   ingest.mockResolvedValue({ status: "ingested" });
 });
@@ -74,6 +82,32 @@ describe("GET — handshake da Meta", () => {
     expect((await GET(get("hub.mode=subscribe&hub.verify_token=errado&hub.challenge=1"))).status).toBe(403);
     app = { appSecret: SEGREDO, verifyToken: null };
     expect((await GET(get("hub.mode=subscribe&hub.verify_token=&hub.challenge=1"))).status).toBe(403);
+  });
+});
+
+describe("dois apps na mesma URL (vagas 1 e 2)", () => {
+  beforeEach(() => {
+    app2 = { appId: "app-2", appSecret: SEGREDO_DO_APP_2, verifyToken: "token-do-app-2" };
+  });
+
+  it("o handshake aceita o token de qualquer um dos apps, e recusa o que nenhum conhece", async () => {
+    expect(await (await GET(get("hub.mode=subscribe&hub.verify_token=token-do-app-2&hub.challenge=77"))).text()).toBe("77");
+    expect(await (await GET(get("hub.mode=subscribe&hub.verify_token=token-de-verificacao&hub.challenge=78"))).text()).toBe("78");
+    expect((await GET(get("hub.mode=subscribe&hub.verify_token=de-ninguem&hub.challenge=1"))).status).toBe(403);
+  });
+
+  it("entrega assinada pela chave do app 2 passa; assinada por uma terceira chave é recusada", async () => {
+    const corpo = corpoDeDm();
+    expect((await POST(post(corpo, assinado(corpo, SEGREDO_DO_APP_2)))).status).toBe(200);
+    expect(ingest).toHaveBeenCalledTimes(1);
+    ingest.mockClear();
+    expect((await POST(post(corpo, assinado(corpo, "terceira-chave-com-mais-de-dezesseis")))).status).toBe(401);
+    expect(ingest).not.toHaveBeenCalled();
+  });
+
+  it("a entrega do app 1 segue valendo com o app 2 configurado", async () => {
+    const corpo = corpoDeDm();
+    expect((await POST(post(corpo, assinado(corpo)))).status).toBe(200);
   });
 });
 

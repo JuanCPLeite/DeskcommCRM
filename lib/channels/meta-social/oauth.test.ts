@@ -22,6 +22,23 @@ describe("estado do OAuth (a volta da Meta não traz o cookie)", () => {
     });
   });
 
+  it("o estado carrega a vaga do app: sem vaga é a 1 (igual ao de antes), com 2 volta como 2", () => {
+    const op = { segredo: SEGREDO, agora: AGORA };
+    const base = { organizationId: "org-1", userId: "user-1" };
+    expect(verificarEstadoDaMeta(paraEstadoDaMeta(base, op), op)?.vaga).toBe(1);
+    expect(verificarEstadoDaMeta(paraEstadoDaMeta({ ...base, vaga: 1 }, op), op)?.vaga).toBe(1);
+    expect(verificarEstadoDaMeta(paraEstadoDaMeta({ ...base, vaga: 2 }, op), op)?.vaga).toBe(2);
+  });
+
+  it("estado com a marca do provedor mais um sufixo desconhecido não serve", async () => {
+    const { emitirEstadoDaVolta } = await import("@/lib/channels/estado-da-volta");
+    const op = { segredo: SEGREDO, agora: AGORA };
+    for (const profileId of ["meta_social:3", "meta_social:", "meta_social:2:2", "meta_social2"]) {
+      const estado = emitirEstadoDaVolta({ organizationId: "org-1", userId: "user-1", profileId }, op);
+      expect(verificarEstadoDaMeta(estado, op)).toBeNull();
+    }
+  });
+
   it("recusa estado adulterado, vencido, de outro segredo e lixo — sem lançar", () => {
     const estado = paraEstadoDaMeta({ organizationId: "org-1", userId: "user-1" }, { segredo: SEGREDO, agora: AGORA });
     const adulterado = estado.slice(0, 25) + (estado[25] === "A" ? "B" : "A") + estado.slice(26);

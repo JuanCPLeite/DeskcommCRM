@@ -90152,3 +90152,21 @@ create trigger trg_contact_field_definitions_updated_at
   for each row execute function public.fn_set_updated_at();
 
 notify pgrst, 'reload schema';
+
+-- ─── 9648 · segundo app Meta social (vaga 2) ───
+--
+-- A tabela `platform_meta_social_app` deixa de ser singleton: aceita as vagas 1 (app em uso) e 2 (app de
+-- teste do login novo). Idempotente e auto-curativo: nada a deduplicar, a trava só se alarga.
+alter table public.platform_meta_social_app
+  drop constraint if exists platform_meta_social_app_singleton;
+
+alter table public.platform_meta_social_app
+  drop constraint if exists platform_meta_social_app_vaga;
+
+alter table public.platform_meta_social_app
+  add constraint platform_meta_social_app_vaga check (id in (1, 2));
+
+comment on table public.platform_meta_social_app is
+  'Os apps Meta DESTA INSTALAÇÃO para Instagram/Facebook, em até duas vagas (id 1 e 2): ID do app e da configuração do login (públicos), chave secreta que assina o webhook e token de verificação do handshake (cifrados). A vaga 1 é o app em uso; a vaga 2 convive com ela para provar o login novo. Server-side only: RLS ligada sem policies e grants revogados de anon/authenticated.';
+
+notify pgrst, 'reload schema';

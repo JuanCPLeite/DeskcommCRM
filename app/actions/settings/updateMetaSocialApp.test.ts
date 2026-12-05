@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  *  - a auditoria registra O QUE mudou, jamais o valor.
  */
 
+const idsLidos: unknown[] = [];
 const upsert = vi.fn(async () => ({ error: null as null | { code: string } }));
 let linhaGravada: { app_secret_encrypted: string | null; verify_token_encrypted: string | null } | null = null;
 let erroDeLeitura: { code: string } | null = null;
@@ -28,7 +29,14 @@ vi.mock("@/lib/webhooks/secrets", () => ({
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: () => ({
-      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: linhaGravada, error: erroDeLeitura }) }) }),
+      select: () => ({
+        eq: (_coluna: string, id: unknown) => ({
+          maybeSingle: async () => {
+            idsLidos.push(id);
+            return { data: linhaGravada, error: erroDeLeitura };
+          },
+        }),
+      }),
       upsert: (...a: unknown[]) => upsert(...(a as [])),
     }),
   }),
@@ -40,6 +48,7 @@ const SEGREDO = "0123456789abcdef0123456789abcdef";
 
 beforeEach(() => {
   upsert.mockClear();
+  idsLidos.length = 0;
   audit.mockClear();
   invalidar.mockClear();
   linhaGravada = null;
@@ -115,5 +124,35 @@ describe("rotacionarVerifyTokenDoAppSocial", () => {
     const gravado = (upsert.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
     expect(String(gravado.verify_token_encrypted)).toMatch(/^CIFRADO\(/);
     expect(invalidar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("vaga do app (1 em uso, 2 de teste do login novo)", () => {
+  it("sem vaga grava na 1: quem chamava antes continua valendo", async () => {
+    await updateMetaSocialApp({ appId: "app-1", appSecret: SEGREDO });
+    expect(idsLidos).toEqual([1]);
+    expect((upsert.mock.calls[0] as unknown[])[0]).toMatchObject({ id: 1, app_id: "app-1" });
+  });
+
+  it("vaga 2 lê e grava a linha 2, sem tocar na 1, e a auditoria diz a vaga", async () => {
+    const r = await updateMetaSocialApp({ vaga: 2, appId: "app-2", loginConfigId: "cfg-2", appSecret: SEGREDO });
+    expect(r.ok).toBe(true);
+    expect(idsLidos).toEqual([2]);
+    expect((upsert.mock.calls[0] as unknown[])[0]).toMatchObject({ id: 2, app_id: "app-2", login_config_id: "cfg-2" });
+    expect(audit).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ vaga: 2 }) }));
+  });
+
+  it("vaga que não existe é recusada pela entrada", async () => {
+    const r = await updateMetaSocialApp({ vaga: 3 as never, appId: "x" });
+    expect(r).toMatchObject({ ok: false, error: "invalid_input" });
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("rotacionar o token da vaga 2 não mexe na 1", async () => {
+    linhaGravada = { app_secret_encrypted: "SEGREDO-CIFRADO", verify_token_encrypted: "TOKEN-CIFRADO" };
+    const r = await rotacionarVerifyTokenDoAppSocial(2);
+    expect(r.ok).toBe(true);
+    expect(idsLidos).toEqual([2]);
+    expect((upsert.mock.calls[0] as unknown[])[0]).toMatchObject({ id: 2 });
   });
 });

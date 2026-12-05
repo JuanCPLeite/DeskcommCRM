@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { audit } from "@/lib/audit";
 import { escritaDeAdminOuRecusa } from "@/lib/auth/escritaDeAdminOuRecusa";
-import { invalidarAppSocialDaMeta } from "@/lib/channels/meta-social/app";
+import { invalidarAppSocialDaMeta, type VagaDoAppSocial } from "@/lib/channels/meta-social/app";
 import { respostaParaOperador } from "@/lib/erros/para-operador";
 import { ipDoCliente } from "@/lib/http/ip-do-cliente";
 import { logger } from "@/lib/logger";
@@ -31,6 +31,8 @@ export type UpdateMetaSocialAppResult =
  * do login) também são salvos, e dá para trocá-los sem redigitar a chave secreta.
  */
 const entradaSchema = z.object({
+  // A vaga do app: 1 é o app em uso, 2 é o app de teste do login novo. Ausente = a 1 (quem chamava antes continua valendo).
+  vaga: z.union([z.literal(1), z.literal(2)]).optional(),
   appId: z.string().trim().max(64).optional(),
   loginConfigId: z.string().trim().max(64).optional(),
   // Opcional de propósito: vazio = "mantenha o gravado" (a tela nunca mostra a chave).
@@ -51,13 +53,13 @@ function gerarVerifyToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
-async function oQueEstaGravado(): Promise<
+async function oQueEstaGravado(vaga: VagaDoAppSocial): Promise<
   { ok: true; temSegredo: boolean; temToken: boolean } | { ok: false; recusa: UpdateMetaSocialAppResult }
 > {
   const { data, error } = await createAdminClient()
     .from("platform_meta_social_app")
     .select("app_secret_encrypted, verify_token_encrypted")
-    .eq("id", 1)
+    .eq("id", vaga)
     .maybeSingle();
   if (error) {
     logger.warn("[meta-social.app] não deu para ler o que está gravado; nada foi alterado", { codigo: error.code });
@@ -72,6 +74,7 @@ async function oQueEstaGravado(): Promise<
 }
 
 async function gravar(
+  vaga: VagaDoAppSocial,
   authUser: { id: string },
   valores: Record<string, unknown>,
   acao: "platform_meta_social_app.updated" | "platform_meta_social_app.verify_token_rotated",
@@ -81,7 +84,7 @@ async function gravar(
   // `update` casaria zero linhas devolvendo sucesso.
   const { error } = await createAdminClient()
     .from("platform_meta_social_app")
-    .upsert({ id: 1, ...valores }, { onConflict: "id" });
+    .upsert({ id: vaga, ...valores }, { onConflict: "id" });
   if (error) {
     return respostaParaOperador(error, { contexto: "[meta-social.app] falha ao gravar o app da instalação" });
   }
@@ -101,7 +104,7 @@ async function gravar(
     userAgent: cabecalhos.get("user-agent") ?? undefined,
     actingAsPlatformAdmin: true,
     // O QUE mudou, jamais o valor.
-    metadata,
+    metadata: { ...metadata, vaga },
   });
   return { ok: true };
 }
@@ -117,10 +120,10 @@ export async function updateMetaSocialApp(input: MetaSocialAppInput): Promise<Up
     return { ok: false, error: "invalid_input", details: parsed.error.flatten() };
   }
 
-  const gravado = await oQueEstaGravado();
+  const { vaga = 1, appId, loginConfigId, appSecret } = parsed.data;
+  const gravado = await oQueEstaGravado(vaga);
   if (!gravado.ok) return gravado.recusa;
 
-  const { appId, loginConfigId, appSecret } = parsed.data;
   const valores: Record<string, unknown> = { updated_by: authUser.id };
   const campos: string[] = [];
 
@@ -154,7 +157,7 @@ export async function updateMetaSocialApp(input: MetaSocialAppInput): Promise<Up
 
   if (campos.length === 0) return { ok: false, error: "nada_para_salvar" };
 
-  const r = await gravar(authUser, valores, "platform_meta_social_app.updated", {
+  const r = await gravar(vaga, authUser, valores, "platform_meta_social_app.updated", {
     campos,
     segredo_trocado: Boolean(appSecret),
     verify_token_gerado: Boolean(verifyToken),
@@ -164,12 +167,14 @@ export async function updateMetaSocialApp(input: MetaSocialAppInput): Promise<Up
 }
 
 /** Gera um verify token NOVO. O valor novo precisa ser colado no painel da Meta em seguida. */
-export async function rotacionarVerifyTokenDoAppSocial(): Promise<UpdateMetaSocialAppResult> {
+export async function rotacionarVerifyTokenDoAppSocial(
+  vaga: VagaDoAppSocial = 1,
+): Promise<UpdateMetaSocialAppResult> {
   const escrita = await escritaDeAdminOuRecusa();
   if (!escrita.ok) return escrita;
   const { user: authUser } = escrita.ctx;
 
-  const gravado = await oQueEstaGravado();
+  const gravado = await oQueEstaGravado(vaga === 2 ? 2 : 1);
   if (!gravado.ok) return gravado.recusa;
   if (!gravado.temSegredo) return { ok: false, error: "app_secret_obrigatorio" };
 
@@ -178,6 +183,7 @@ export async function rotacionarVerifyTokenDoAppSocial(): Promise<UpdateMetaSoci
   if (!cifrado) return { ok: false, error: SEM_CIFRA };
 
   const r = await gravar(
+    vaga === 2 ? 2 : 1,
     authUser,
     {
       verify_token_encrypted: cifrado,

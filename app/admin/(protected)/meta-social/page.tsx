@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { loadAuthUser } from "@/lib/auth/server";
-import { appSocialDoAmbiente } from "@/lib/channels/meta-social/app";
+import { appSocialDoAmbiente, vagaDoTexto } from "@/lib/channels/meta-social/app";
 import { env } from "@/lib/env";
 import { tagDeIdioma } from "@/lib/i18n/datas";
 import type { Idioma } from "@/lib/i18n/idiomas";
@@ -24,14 +24,16 @@ export const dynamic = "force-dynamic";
  * os dois identificadores públicos. O token em claro sai numa única resposta: a
  * da ação que acabou de gerá-lo.
  */
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ vaga?: string }> }) {
   const usuario = await loadAuthUser();
   if (!usuario?.is_platform_admin) notFound();
+  // A vaga 2 é o app de teste do login novo; sem o parâmetro a tela é a de sempre (o app 1).
+  const vaga = vagaDoTexto((await searchParams).vaga);
 
   const { data, error } = await createAdminClient()
     .from("platform_meta_social_app")
     .select("app_id, login_config_id, app_secret_encrypted, verify_token_encrypted, verify_token_created_at, updated_at")
-    .eq("id", 1)
+    .eq("id", vaga)
     .maybeSingle();
 
   const linha = data as
@@ -50,13 +52,16 @@ export default async function Page() {
 
   return (
     <FormularioDoAppSocial
+      key={vaga}
+      vaga={vaga}
       appIdInicial={linha?.app_id ?? ""}
       loginConfigIdInicial={linha?.login_config_id ?? ""}
       temSegredoSalvo={Boolean(linha?.app_secret_encrypted)}
       temTokenSalvo={Boolean(linha?.verify_token_encrypted)}
       tokenGeradoEm={formatar(linha?.verify_token_created_at ?? null, usuario.idioma)}
       atualizadoEm={formatar(linha?.updated_at ?? null, usuario.idioma)}
-      temNoAmbiente={Boolean(doAmbiente.appSecret && doAmbiente.verifyToken)}
+      // O `.env` descreve o app 1: a vaga 2 nunca o herda.
+      temNoAmbiente={vaga === 1 && Boolean(doAmbiente.appSecret && doAmbiente.verifyToken)}
       leituraFalhou={Boolean(error)}
       urlDoWebhook={`${base}/api/v1/webhooks/meta-social`}
       urlDeRedirecionamento={`${base}/auth/meta-social-return`}

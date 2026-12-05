@@ -21,7 +21,7 @@ import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { mfaEmDivida } from "@/lib/auth/server";
-import { appSocialDaMeta } from "@/lib/channels/meta-social/app";
+import { appSocialDaMeta, vagaDaSessao } from "@/lib/channels/meta-social/app";
 import { perfilDaSessao } from "@/lib/channels/meta-social/perfil-da-conta";
 import { ErroDaConexaoMeta, concluirConexaoMeta, iniciarConexaoMeta } from "@/lib/channels/meta-social/conectar";
 import { traduzirLimiteDoPlano } from "@/lib/cobranca/limites";
@@ -38,7 +38,8 @@ export const runtime = "nodejs";
 const headers = { "Cache-Control": "no-store" };
 
 const corpoSchema = z.discriminatedUnion("acao", [
-  z.object({ acao: z.literal("iniciar") }).strict(),
+  // `vaga`: o app por onde conectar (2 = app de teste do login novo). Ausente = o app 1, como sempre foi.
+  z.object({ acao: z.literal("iniciar"), vaga: z.union([z.literal(1), z.literal(2)]).optional() }).strict(),
   z
     .object({
       acao: z.literal("concluir"),
@@ -97,6 +98,17 @@ export async function GET(_req?: NextRequest): Promise<NextResponse> {
   const obrigatorios = app.loginConfigId ? (["appId", "loginConfigId", "appSecret"] as const) : (["appId", "appSecret"] as const);
   const faltam = obrigatorios.filter((c) => !app[c]);
 
+  // O app 2 (teste do login novo) só aparece para quem administra a PLATAFORMA e só com ele configurado:
+  // o admin de uma empresa nunca vê um botão que levaria a um app que ninguém terminou de preparar.
+  let segundoApp: { configured: boolean; faltam: string[] } | null = null;
+  if (authz.user.is_platform_admin) {
+    const app2 = await appSocialDaMeta(2);
+    if (app2.appId || app2.appSecret) {
+      const faltam2 = (app2.loginConfigId ? (["appId", "loginConfigId", "appSecret"] as const) : (["appId", "appSecret"] as const)).filter((c) => !app2[c]);
+      segundoApp = { configured: faltam2.length === 0, faltam: [...faltam2] };
+    }
+  }
+
   const agora = Date.now();
   // O perfil de cada conta (foto, @, seguidores…): o guardado, ou relido na Meta quando venceu. Em paralelo e
   // sem lançar — a lista nunca deixa de abrir porque a Meta demorou.
@@ -123,6 +135,7 @@ export async function GET(_req?: NextRequest): Promise<NextResponse> {
       health: vencido ? "token_vencido" : c.status === "WORKING" ? "ok" : "atencao",
       token_expires_at: c.social_token_expires_at,
       webhook_assinado: c.metadata?.meta_social_webhook_assinado === true,
+      app_vaga: vagaDaSessao(c.metadata),
       connected_at: c.created_at,
       perfil: perfis[i] ?? null,
     };
@@ -134,6 +147,7 @@ export async function GET(_req?: NextRequest): Promise<NextResponse> {
       faltam,
       // Quem administra a PLATAFORMA configura o app; o admin da empresa só vê o aviso.
       configurar_em: authz.user.is_platform_admin ? "/admin/meta-social" : null,
+      segundo_app: segundoApp,
       accounts: contas,
     },
     { requestId, headers },
@@ -185,7 +199,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   try {
     if (corpo.acao === "iniciar") {
-      const { url } = await iniciarConexaoMeta(ctx);
+      const { url } = await iniciarConexaoMeta(ctx, corpo.vaga ?? 1);
       return ok({ url }, { requestId, headers });
     }
     const r = await concluirConexaoMeta(createAdminClient(), ctx, { estado: corpo.estado, code: corpo.code });
@@ -198,7 +212,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         resourceId: conta.channelId,
         requestId,
         // O QUE aconteceu, nunca o token nem o código de autorização.
-        metadata: { canal: "meta_social", modo: "login_unificado", webhook: conta.webhookAssinado ? "assinado" : "falhou" },
+        metadata: { canal: "meta_social", modo: "login_unificado", app_vaga: r.vaga, webhook: conta.webhookAssinado ? "assinado" : "falhou" },
       });
     }
     return ok(

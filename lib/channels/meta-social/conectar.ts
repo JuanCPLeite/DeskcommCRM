@@ -17,7 +17,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { lerLimiteEstourado } from "@/lib/cobranca/limites";
 import { encryptWebhookSecret } from "@/lib/webhooks/secrets";
 
-import { appSocialDaMeta } from "./app";
+import { appSocialDaMeta, type VagaDoAppSocial } from "./app";
 import { SemContaAtribuidaError, assinarWebhooks, contasAtribuidas, expiracaoDoToken, perfilDaConta } from "./graph";
 import {
   modoDaConfiguracao,
@@ -64,8 +64,8 @@ export function redirectUriDaMeta(publicBase: string): string {
   return `${publicBase.replace(/\/+$/, "")}/auth/meta-social-return`;
 }
 
-async function appCompleto() {
-  const app = await appSocialDaMeta();
+async function appCompleto(vaga: VagaDoAppSocial) {
+  const app = await appSocialDaMeta(vaga);
   const modo = modoDaConfiguracao(app);
   // No login do Instagram não há configuração de login: só o ID do app e a chave.
   const obrigatorios = modo === "instagram" ? (["appId", "appSecret"] as const) : (["appId", "loginConfigId", "appSecret"] as const);
@@ -75,16 +75,18 @@ async function appCompleto() {
   }
   return {
     modo,
+    vaga,
     appId: app.appId as string,
     loginConfigId: app.loginConfigId ?? "",
     appSecret: app.appSecret as string,
   };
 }
 
-export async function iniciarConexaoMeta(ctx: ContextoDaConexaoMeta): Promise<{ url: string }> {
-  const app = await appCompleto();
+/** `vaga` é o app que atende esta conexão (1 em uso, 2 de teste do login novo); sem ela vale o app 1. */
+export async function iniciarConexaoMeta(ctx: ContextoDaConexaoMeta, vaga: VagaDoAppSocial = 1): Promise<{ url: string }> {
+  const app = await appCompleto(vaga);
   const state = paraEstadoDaMeta(
-    { organizationId: ctx.organizationId, userId: ctx.userId },
+    { organizationId: ctx.organizationId, userId: ctx.userId, vaga },
     { segredo: ctx.segredo, agora: ctx.agora },
   );
   if (app.modo === "instagram") {
@@ -108,6 +110,8 @@ export interface ContaConectada {
 }
 
 export interface ResultadoDaConexao {
+  /** O app (vaga) por onde a volta foi trocada. */
+  vaga: VagaDoAppSocial;
   conectadas: ContaConectada[];
   recusadas: { igId: string; motivo: "ja_conectada_em_outra_organizacao" | "falhou" }[];
 }
@@ -124,7 +128,8 @@ export async function concluirConexaoMeta(
     throw new ErroDaConexaoMeta("estado_de_outra_sessao", "Este pedido de conexão foi iniciado por outra sessão.");
   }
 
-  const app = await appCompleto();
+  // A vaga vem do ESTADO assinado, nunca do corpo: a volta é trocada com a chave do app que iniciou a conexão.
+  const app = await appCompleto(estado.vaga);
 
   const modo: ModoDoLogin = app.modo;
   let token: string;
@@ -170,7 +175,7 @@ export async function concluirConexaoMeta(
   if (!tokenCifrado) throw new ErroDaConexaoMeta("cifra_indisponivel", "A cifra desta instalação não está disponível.");
   const base = baseDaGraph(modo);
 
-  const resultado: ResultadoDaConexao = { conectadas: [], recusadas: [] };
+  const resultado: ResultadoDaConexao = { vaga: app.vaga, conectadas: [], recusadas: [] };
   for (const conta of contas) {
     // Cada conta é isolada: a falha de uma NÃO pode deixar as já gravadas sem resposta
     // (e sem auditoria), e a pessoa tentaria de novo com um código que já foi usado.
@@ -191,6 +196,7 @@ export async function concluirConexaoMeta(
           tokenExpiraEm,
           webhookAssinado,
           loginModo: modo,
+          appVaga: app.vaga,
         });
         channelId = existente.id;
       } else {
@@ -203,6 +209,7 @@ export async function concluirConexaoMeta(
           tokenExpiraEm,
           webhookAssinado,
           loginModo: modo,
+          appVaga: app.vaga,
         }));
         // Reconexão da mesma conta pela mesma organização: o histórico volta para o canal novo.
         // Falha aqui não desfaz a conexão: o histórico segue no canal arquivado, e a próxima reconexão tenta de novo.

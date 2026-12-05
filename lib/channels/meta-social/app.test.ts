@@ -21,6 +21,8 @@ type Linha = {
 };
 
 let linhaDoBanco: Linha | null = null;
+let linhaDaVaga2: Linha | null = null;
+let idsLidos: unknown[] = [];
 let erroDaLeitura: { code: string; message: string } | null = null;
 let estoura: Error | null = null;
 let leituras = 0;
@@ -30,12 +32,13 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: () => ({
       select: () => ({
-        eq: () => ({
+        eq: (_coluna: string, id: unknown) => ({
           abortSignal: () => ({
             maybeSingle: async () => {
               leituras += 1;
+              idsLidos.push(id);
               if (estoura) throw estoura;
-              return { data: linhaDoBanco, error: erroDaLeitura };
+              return { data: id === 2 ? linhaDaVaga2 : linhaDoBanco, error: erroDaLeitura };
             },
           }),
         }),
@@ -83,6 +86,8 @@ const LINHA_CHEIA: Linha = {
 
 beforeEach(() => {
   linhaDoBanco = null;
+  linhaDaVaga2 = null;
+  idsLidos = [];
   erroDaLeitura = null;
   estoura = null;
   leituras = 0;
@@ -184,5 +189,65 @@ describe("appSocialDaMeta — memo", () => {
     invalidarAppSocialDaMeta();
     await appSocialDaMeta();
     expect(leituras).toBe(2);
+  });
+});
+
+describe("duas vagas de app (1 em uso, 2 de teste do login novo)", () => {
+  const LINHA_2: Linha = { app_id: "app-2", login_config_id: "config-2", app_secret_encrypted: "\\xSEGREDO2", verify_token_encrypted: "\\xTOKEN2" };
+
+  beforeEach(() => {
+    decifrado = { ...decifrado, "\\xSEGREDO2": "segredo-2", "\\xTOKEN2": "token-2" };
+  });
+
+  it("sem argumento é a vaga 1: lê o id 1 e nada muda para quem não usa a vaga 2", async () => {
+    linhaDoBanco = LINHA_CHEIA;
+    linhaDaVaga2 = LINHA_2;
+    const { appSocialDaMeta } = await importarComEnv(SEM_ENV);
+    expect((await appSocialDaMeta()).appId).toBe("app-do-banco");
+    expect(idsLidos).toEqual([1]);
+  });
+
+  it("a vaga 2 lê o id 2 e traz as credenciais dela", async () => {
+    linhaDoBanco = LINHA_CHEIA;
+    linhaDaVaga2 = LINHA_2;
+    const { appSocialDaMeta } = await importarComEnv(SEM_ENV);
+    expect(await appSocialDaMeta(2)).toEqual({ appId: "app-2", loginConfigId: "config-2", appSecret: "segredo-2", verifyToken: "token-2" });
+    expect(idsLidos).toEqual([2]);
+  });
+
+  it("a vaga 2 NUNCA herda o .env: ele descreve o app 1", async () => {
+    linhaDaVaga2 = null;
+    const { appSocialDaMeta } = await importarComEnv(NO_ENV);
+    expect(await appSocialDaMeta(2)).toEqual({ appId: null, loginConfigId: null, appSecret: null, verifyToken: null });
+    expect((await appSocialDaMeta(1)).appId).toBe("app-do-env");
+  });
+
+  it("o memo é por vaga: ler uma não devolve a outra, e invalidar limpa as duas", async () => {
+    linhaDoBanco = LINHA_CHEIA;
+    linhaDaVaga2 = LINHA_2;
+    const { appSocialDaMeta, invalidarAppSocialDaMeta } = await importarComEnv(SEM_ENV);
+    expect((await appSocialDaMeta(1)).appId).toBe("app-do-banco");
+    expect((await appSocialDaMeta(2)).appId).toBe("app-2");
+    await appSocialDaMeta(1);
+    await appSocialDaMeta(2);
+    expect(leituras).toBe(2);
+    invalidarAppSocialDaMeta();
+    await appSocialDaMeta(1);
+    await appSocialDaMeta(2);
+    expect(leituras).toBe(4);
+  });
+
+  it("appsSociaisDaMeta traz o app 1 sempre e o 2 só quando alguma credencial dele existe", async () => {
+    linhaDoBanco = LINHA_CHEIA;
+    const { appsSociaisDaMeta } = await importarComEnv(SEM_ENV);
+    expect((await appsSociaisDaMeta()).map((a) => a.vaga)).toEqual([1]);
+    linhaDaVaga2 = LINHA_2;
+    const outra = await importarComEnv(SEM_ENV);
+    expect((await outra.appsSociaisDaMeta()).map((a) => a.vaga)).toEqual([1, 2]);
+  });
+
+  it("vagaDoTexto: só '2' é a vaga 2; qualquer outra coisa é a vaga 1", async () => {
+    const { vagaDoTexto } = await importarComEnv(SEM_ENV);
+    expect([vagaDoTexto("2"), vagaDoTexto(2), vagaDoTexto("1"), vagaDoTexto(undefined), vagaDoTexto("x")]).toEqual([2, 2, 1, 1, 1]);
   });
 });

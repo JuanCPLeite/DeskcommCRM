@@ -19,7 +19,14 @@ const criarSessao = vi.fn(async () => ({ id: "sessao-nova" }));
 const atualizarSessao = vi.fn(async () => undefined);
 
 const adotarHistoricoDaConta = vi.fn(async (..._a: unknown[]) => ({ conversas: 0 }));
-vi.mock("@/lib/channels/meta-social/app", () => ({ appSocialDaMeta: async () => appVigente }));
+const app2 = { appId: "2222222222222222", loginConfigId: "9999999999999999", appSecret: "t".repeat(32), verifyToken: "w" };
+const vagasPedidas: unknown[] = [];
+vi.mock("@/lib/channels/meta-social/app", () => ({
+  appSocialDaMeta: async (vaga: number = 1) => {
+    vagasPedidas.push(vaga);
+    return vaga === 2 ? app2 : appVigente;
+  },
+}));
 vi.mock("@/lib/channels/meta-social/graph", async () => {
   const real = await vi.importActual<typeof import("@/lib/channels/meta-social/graph")>("@/lib/channels/meta-social/graph");
   return {
@@ -55,6 +62,7 @@ function estadoValido() {
 }
 
 beforeEach(() => {
+  vagasPedidas.length = 0;
   appVigente = app;
   vi.clearAllMocks();
   contasAtribuidas.mockResolvedValue([{ id: "1784", username: "loja" }]);
@@ -150,5 +158,46 @@ describe("concluirConexaoMeta", () => {
     contasAtribuidas.mockResolvedValueOnce([{ id: "1", username: "a" }, { id: "2", username: "b" }]);
     const r = await concluirConexaoMeta(db, ctx, { estado: estadoValido(), code: "COD" });
     expect(r.conectadas.map((c) => c.igId)).toEqual(["1", "2"]);
+  });
+});
+
+describe("conectar pelo app 2 (teste do login novo)", () => {
+  it("iniciar na vaga 2 usa o ID do app e a configuração do app 2, e o estado volta com a vaga", async () => {
+    const { url } = await iniciarConexaoMeta(ctx, 2);
+    const u = new URL(url);
+    expect(u.searchParams.get("client_id")).toBe(app2.appId);
+    expect(u.searchParams.get("config_id")).toBe(app2.loginConfigId);
+    const { verificarEstadoDaMeta } = await import("@/lib/channels/meta-social/oauth");
+    expect(verificarEstadoDaMeta(u.searchParams.get("state"), { segredo: SEGREDO, agora: AGORA })?.vaga).toBe(2);
+  });
+
+  it("sem vaga iniciar segue sendo o app 1", async () => {
+    const u = new URL((await iniciarConexaoMeta(ctx)).url);
+    expect(u.searchParams.get("client_id")).toBe(app.appId);
+  });
+
+  it("concluir troca o código com a chave do app que INICIOU (a vaga vem do estado), e a sessão guarda a vaga", async () => {
+    const estado = paraEstadoDaMeta({ organizationId: "org-A", userId: "user-1", vaga: 2 }, { segredo: SEGREDO, agora: AGORA });
+    const r = await concluirConexaoMeta(db, ctx, { estado, code: "CODIGO-DA-META-123" });
+    expect(r.vaga).toBe(2);
+    expect(trocarCodigo).toHaveBeenCalledWith(expect.objectContaining({ appId: app2.appId, appSecret: app2.appSecret }));
+    expect(criarSessao).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ appVaga: 2 }));
+  });
+
+  it("concluir sem vaga no estado é o app 1 e grava a vaga 1", async () => {
+    const r = await concluirConexaoMeta(db, ctx, { estado: estadoValido(), code: "CODIGO-DA-META-123" });
+    expect(r.vaga).toBe(1);
+    expect(trocarCodigo).toHaveBeenCalledWith(expect.objectContaining({ appId: app.appId }));
+    expect(criarSessao).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ appVaga: 1 }));
+  });
+
+  it("app 2 sem credenciais: recusa dizendo o que falta, sem chamar a Meta", async () => {
+    app2.appSecret = "";
+    try {
+      await expect(iniciarConexaoMeta(ctx, 2)).rejects.toMatchObject({ codigo: "app_nao_configurado", faltam: ["appSecret"] });
+    } finally {
+      app2.appSecret = "t".repeat(32);
+    }
+    expect(trocarCodigo).not.toHaveBeenCalled();
   });
 });

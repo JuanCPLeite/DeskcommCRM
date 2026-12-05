@@ -42,6 +42,8 @@ export interface NovaSessao {
   webhookAssinado: boolean;
   /** O modo em que a conta foi conectada: decide o host da Graph em tudo o que vem depois. */
   loginModo?: "unificado" | "instagram";
+  /** O app (vaga 1 ou 2) por onde a conta foi conectada. Ausente = o app 1. */
+  appVaga?: 1 | 2;
 }
 
 /** Cria o canal. A IA nasce pausada (`pre_go_live`) e o limite de números do plano sobe cru para a rota dizer o número. */
@@ -68,6 +70,7 @@ export async function criarSessao(db: SupabaseClient, nova: NovaSessao): Promise
         social_platform: "instagram",
         meta_social_webhook_assinado: nova.webhookAssinado,
         login_modo: nova.loginModo ?? "unificado",
+        app_vaga: nova.appVaga ?? 1,
       },
     })
     .select("id")
@@ -89,6 +92,7 @@ export async function atualizarSessao(
     tokenExpiraEm: Date | null;
     webhookAssinado: boolean;
     loginModo?: "unificado" | "instagram";
+    appVaga?: 1 | 2;
   },
 ): Promise<void> {
   const { error } = await db
@@ -109,7 +113,7 @@ export async function atualizarSessao(
     .eq("organization_id", input.organizationId)
     .eq("id", input.sessionId)
     .maybeSingle();
-  const metadata = { ...((data?.metadata as Record<string, unknown> | null) ?? {}), meta_social_webhook_assinado: input.webhookAssinado, login_modo: input.loginModo ?? "unificado" };
+  const metadata = { ...((data?.metadata as Record<string, unknown> | null) ?? {}), meta_social_webhook_assinado: input.webhookAssinado, login_modo: input.loginModo ?? "unificado", app_vaga: input.appVaga ?? 1 };
   await db
     .from("channel_sessions")
     .update({ metadata })

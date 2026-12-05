@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -28,6 +29,8 @@ import { MENSAGEM_DA_RECUSA_DE_ESCRITA, ehRecusaDeEscrita } from "@/lib/auth/rec
 import { copyToClipboard } from "@/lib/clipboard";
 
 interface Props {
+  /** 1 é o app em uso; 2 é o app de teste do login novo. */
+  readonly vaga: 1 | 2;
   readonly appIdInicial: string;
   readonly loginConfigIdInicial: string;
   /** SE existe chave gravada — nunca QUAL, nem cifrada. */
@@ -47,6 +50,7 @@ interface Props {
 const TAMANHO_MINIMO_DA_CHAVE = 16;
 
 export function FormularioDoAppSocial({
+  vaga,
   appIdInicial,
   loginConfigIdInicial,
   temSegredoSalvo,
@@ -101,6 +105,7 @@ export function FormularioDoAppSocial({
   function salvar() {
     iniciar(async () => {
       const r = await updateMetaSocialApp({
+        vaga,
         appId: appId.trim(),
         loginConfigId: loginConfigId.trim(),
         ...(chave.trim() ? { appSecret: chave.trim() } : {}),
@@ -113,7 +118,7 @@ export function FormularioDoAppSocial({
   function gerarToken() {
     setConfirmandoTroca(false);
     iniciar(async () => {
-      aoGravar(await rotacionarVerifyTokenDoAppSocial(), t("Token de verificação gerado."));
+      aoGravar(await rotacionarVerifyTokenDoAppSocial(vaga), t("Token de verificação gerado."));
     });
   }
 
@@ -124,8 +129,26 @@ export function FormularioDoAppSocial({
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6">
+      <nav className="flex gap-2 text-sm" aria-label={t("Escolha o app")}>
+        {([1, 2] as const).map((v) => (
+          <Link
+            key={v}
+            href={v === 1 ? "/admin/meta-social" : "/admin/meta-social?vaga=2"}
+            data-testid={`meta-social-vaga-${v}`}
+            aria-current={v === vaga ? "page" : undefined}
+            className={v === vaga ? "font-semibold underline underline-offset-4" : "text-muted-foreground underline-offset-4 hover:underline"}
+          >
+            {v === 1 ? t("App em uso") : t("App 2 (teste)")}
+          </Link>
+        ))}
+      </nav>
       <header>
         <h1 className="text-2xl font-semibold tracking-tight">{t("Instagram e Facebook da Meta desta instalação")}</h1>
+        {vaga === 2 ? (
+          <p className="mt-1 text-sm text-muted-foreground" data-testid="meta-social-aviso-vaga-2">
+            {t("App de teste do login novo da Meta. Ele convive com o app em uso: as contas já conectadas não mudam, e este só vale para quem for conectado pelo botão “Conectar pelo app 2 (teste)” em Conexões.")}
+          </p>
+        ) : null}
         <p className="mt-1 text-sm text-muted-foreground">
           {t("Credenciais do app Meta que conecta as contas do Instagram e do Facebook pelo login unificado. Elas valem para a instalação inteira — cada empresa conecta as próprias contas depois, em Conexões.")}
         </p>
