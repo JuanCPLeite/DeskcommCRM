@@ -4,10 +4,11 @@ import { passarAoAtendente } from "./atendente";
 
 let membro: { user_id: string; role: string } | null;
 const rpc = vi.fn();
-const db = {
-  from: () => new Proxy({}, { get: (_x, p: string) => (p === "maybeSingle" ? async () => ({ data: membro, error: null }) : () => db.from()) }),
+const banco = {
+  from: (): unknown => new Proxy({}, { get: (_x, p: string) => (p === "maybeSingle" ? async () => ({ data: membro, error: null }) : () => banco.from()) }),
   rpc,
-} as never;
+};
+const db = banco as never;
 
 beforeEach(() => {
   membro = { user_id: "u1", role: "agent" };

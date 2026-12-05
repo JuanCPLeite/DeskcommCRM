@@ -11,10 +11,11 @@ const gat = (tipo: string, conta: string | null) => ({ id: "g", tipo, palavras: 
 const fluxo = (g: unknown) => ({ nome: "F", gatilhos: [g], nos: [{ id: "n", tipo: "agente_ia" }], ligacoes: [{ de: "g", porta: "saida", para: "n" }] });
 
 let dados: { fluxo: unknown; contato: unknown };
-const db = {
-  from: (t: string) =>
-    new Proxy({}, { get: (_x, p: string) => (p === "maybeSingle" ? async () => ({ data: t === "fluxos" ? dados.fluxo : dados.contato }) : () => db.from(t)) }),
-} as never;
+const banco = {
+  from: (t: string): unknown =>
+    new Proxy({}, { get: (_x, p: string) => (p === "maybeSingle" ? async () => ({ data: t === "fluxos" ? dados.fluxo : dados.contato }) : () => banco.from(t)) }),
+};
+const db = banco as never;
 
 beforeEach(() => {
   dados = { fluxo: { id: "f1", ativo: true, publicado: fluxo(gat("manual", "wa-1")) }, contato: { id: "c1", is_blocked: false } };

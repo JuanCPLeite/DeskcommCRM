@@ -12,10 +12,11 @@ import { levarNegocioDoContato } from "./negocio";
 
 const pedido = { pipelineId: "p1", stageId: "s1" };
 let dados: { etapa: unknown; outro: unknown; contato: unknown };
-const db = {
-  from: (t: string) =>
-    new Proxy({}, { get: (_x, p: string) => (p === "maybeSingle" ? async () => ({ data: t === "crm_stages" ? dados.etapa : t === "crm_leads" ? dados.outro : dados.contato }) : () => db.from(t)) }),
-} as never;
+const banco = {
+  from: (t: string): unknown =>
+    new Proxy({}, { get: (_x, p: string) => (p === "maybeSingle" ? async () => ({ data: t === "crm_stages" ? dados.etapa : t === "crm_leads" ? dados.outro : dados.contato }) : () => banco.from(t)) }),
+};
+const db = banco as never;
 const deps = { mover: vi.fn(), criar: vi.fn() };
 
 beforeEach(() => {
@@ -57,7 +58,7 @@ describe("levarNegocioDoContato", () => {
   });
   it("falha com o CÓDIGO da recusa de negócio (não com a frase)", async () => {
     vi.mocked(negocioAbertoDoContato).mockResolvedValue({ id: "l1" } as never);
-    deps.mover.mockRejectedValue(new ApiError(422, "lost_reason_required"));
+    deps.mover.mockRejectedValue(new ApiError(422, "lost_reason_required", undefined, "req-teste"));
     await expect(levarNegocioDoContato(db, "org", "c1", "ex1", pedido, deps as never)).rejects.toThrow("lost_reason_required");
   });
 });

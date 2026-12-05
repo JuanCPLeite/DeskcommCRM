@@ -117,7 +117,7 @@ describe("chamarHttpSeguro: a porta mais perigosa do motor", () => {
   });
 
   it("não segue redirecionamento, manda cabeçalhos e corpo, e devolve o JSON", async () => {
-    const fetchFn = vi.fn(async () => new Response(JSON.stringify({ a: 1 }), { status: 201 }));
+    const fetchFn = vi.fn(async (_url?: unknown, _init?: RequestInit) => new Response(JSON.stringify({ a: 1 }), { status: 201 }));
     const r = await chamarHttpSeguro({ fetchFn: fetchFn as never, conferirDestino: ok })({ metodo: "POST", url: "https://api.exemplo.com/x", corpo: '{"x":1}', cabecalhos: [{ nome: "Authorization", valor: "Bearer k" }] });
     expect(r).toEqual({ status: 201, corpo: { a: 1 } });
     const init = fetchFn.mock.calls[0]![1] as RequestInit;
@@ -128,7 +128,7 @@ describe("chamarHttpSeguro: a porta mais perigosa do motor", () => {
 
   it("GET não leva corpo, e resposta enorme é cortada", async () => {
     const grande = "x".repeat(TETO_DA_RESPOSTA * 3);
-    const fetchFn = vi.fn(async () => new Response(grande, { status: 200 }));
+    const fetchFn = vi.fn(async (_url?: unknown, _init?: RequestInit) => new Response(grande, { status: 200 }));
     const r = await chamarHttpSeguro({ fetchFn: fetchFn as never, conferirDestino: ok })({ metodo: "GET", url: "https://api.exemplo.com/x", corpo: '{"x":1}', cabecalhos: [] });
     expect((fetchFn.mock.calls[0]![1] as RequestInit).body).toBeUndefined();
     expect((r.corpo as string).length).toBe(TETO_DA_RESPOSTA);

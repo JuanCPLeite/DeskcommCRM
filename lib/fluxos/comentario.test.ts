@@ -6,7 +6,8 @@ const emit = vi.fn();
 vi.mock("@/lib/leads/activity-emitter", () => ({ emitLeadActivity: (...a: unknown[]) => emit(...a) }));
 
 let lead: { id: string } | null;
-const db = { from: () => new Proxy({}, { get: (_x, p: string) => (p === "maybeSingle" ? async () => ({ data: lead, error: null }) : () => db.from()) }) } as never;
+const banco = { from: (): unknown => new Proxy({}, { get: (_x, p: string) => (p === "maybeSingle" ? async () => ({ data: lead, error: null }) : () => banco.from()) }) };
+const db = banco as never;
 
 beforeEach(() => {
   lead = { id: "l1" };
