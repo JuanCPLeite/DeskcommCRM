@@ -41,6 +41,13 @@ vi.mock("@/lib/channels/meta-social/app", () => ({
   appSocialDaMeta: async (vaga: number = 1) => (vaga === 2 ? app2Configurado : appConfigurado),
   vagaDaSessao: (m: { app_vaga?: unknown } | null) => (String(m?.app_vaga) === "2" ? 2 : 1),
 }));
+// A pausa do app 2 vem de uma constante; aqui ela é lida na hora do uso para cada caso escolher o seu estado.
+let app2EmPausa = false;
+vi.mock("@/lib/channels/meta-social/pausa-do-app-2", () => ({
+  get APP_2_EM_PAUSA() {
+    return app2EmPausa;
+  },
+}));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
     const q: Record<string, unknown> = {
@@ -83,6 +90,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   souAdminDaPlataforma = false;
   app2Configurado = { appId: null, loginConfigId: null, appSecret: null, verifyToken: null };
+  app2EmPausa = false;
   papelOk = true;
   mfaPendente = false;
   suporteBloqueia = false;
@@ -183,6 +191,37 @@ describe("o app 2 (teste do login novo)", () => {
     });
     await POST(req({ acao: "concluir", estado: ESTADO, code: "CODIGO-DA-META-123" }));
     expect(audit).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ app_vaga: 2 }) }));
+  });
+
+  describe("com o app 2 em pausa", () => {
+    it("GET: nem o admin da plataforma recebe o app 2, mesmo configurado (o botão some)", async () => {
+      app2EmPausa = true;
+      souAdminDaPlataforma = true;
+      app2Configurado = { appId: "2", loginConfigId: "3", appSecret: "s".repeat(32), verifyToken: "v" };
+      contasDoBanco = [conta()];
+      expect((await (await GET(reqGet())).json()).data.segundo_app).toBeNull();
+    });
+
+    it("POST iniciar pela vaga 2 é recusado com 409 sem chamar a Meta; pela vaga 1 segue normal", async () => {
+      app2EmPausa = true;
+      iniciar.mockClear();
+      const r = await POST(req({ acao: "iniciar", vaga: 2 }));
+      expect(r.status).toBe(409);
+      expect((await r.json()).error.code).toBe("app_2_em_pausa");
+      expect(iniciar).not.toHaveBeenCalled();
+      expect((await POST(req({ acao: "iniciar" }))).status).toBe(200);
+      expect(iniciar).toHaveBeenLastCalledWith(expect.anything(), 1);
+    });
+
+    it("POST concluir de quem já tinha começado pelo app 2 continua valendo", async () => {
+      app2EmPausa = true;
+      concluir.mockResolvedValueOnce({
+        vaga: 2,
+        conectadas: [{ channelId: "canal-9", igId: "9", username: "teste", webhookAssinado: true }],
+        recusadas: [],
+      });
+      expect((await POST(req({ acao: "concluir", estado: ESTADO, code: "CODIGO-DA-META-123" }))).status).toBe(200);
+    });
   });
 });
 

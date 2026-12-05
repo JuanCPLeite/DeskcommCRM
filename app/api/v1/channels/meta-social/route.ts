@@ -22,6 +22,7 @@ import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
 import { mfaEmDivida } from "@/lib/auth/server";
 import { appSocialDaMeta, vagaDaSessao } from "@/lib/channels/meta-social/app";
+import { APP_2_EM_PAUSA } from "@/lib/channels/meta-social/pausa-do-app-2";
 import { perfilDaSessao } from "@/lib/channels/meta-social/perfil-da-conta";
 import { ErroDaConexaoMeta, concluirConexaoMeta, iniciarConexaoMeta } from "@/lib/channels/meta-social/conectar";
 import { traduzirLimiteDoPlano } from "@/lib/cobranca/limites";
@@ -101,7 +102,7 @@ export async function GET(_req?: NextRequest): Promise<NextResponse> {
   // O app 2 (teste do login novo) só aparece para quem administra a PLATAFORMA e só com ele configurado:
   // o admin de uma empresa nunca vê um botão que levaria a um app que ninguém terminou de preparar.
   let segundoApp: { configured: boolean; faltam: string[] } | null = null;
-  if (authz.user.is_platform_admin) {
+  if (authz.user.is_platform_admin && !APP_2_EM_PAUSA) {
     const app2 = await appSocialDaMeta(2);
     if (app2.appId || app2.appSecret) {
       const faltam2 = (app2.loginConfigId ? (["appId", "loginConfigId", "appSecret"] as const) : (["appId", "appSecret"] as const)).filter((c) => !app2[c]);
@@ -199,6 +200,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   try {
     if (corpo.acao === "iniciar") {
+      if (corpo.vaga === 2 && APP_2_EM_PAUSA) {
+        return fail("app_2_em_pausa", t("O app 2 está em pausa. Conecte pelo app em uso."), 409, { requestId, headers });
+      }
       const { url } = await iniciarConexaoMeta(ctx, corpo.vaga ?? 1);
       return ok({ url }, { requestId, headers });
     }
