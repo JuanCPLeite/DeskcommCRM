@@ -189,6 +189,13 @@ describe("erros da Meta", () => {
     expect((erro as Error).message).toContain("(código 100/2534066)");
   });
 
+  it("100/2534037 (outro app é dono da conversa) vem com a explicação em português", async () => {
+    respostas.push({ ok: false, corpo: { error: { message: "texto em outro idioma", code: 100, error_subcode: 2534037 } } });
+    const erro = await criarPortasMeta(entrada()).enviarMensagem({ envio: "dentro_da_janela", conteudos: [{ texto: "oi", botoes: [] }] }).catch((e: Error) => e);
+    expect((erro as Error).message).toContain("(código 100/2534037)");
+    expect((erro as Error).message).toContain("Assumir o controle das conversas");
+  });
+
   it("sem subcódigo, só o código; sem nenhum dos dois, o motivo segue como era", async () => {
     respostas.push({ ok: false, corpo: { error: { message: "x", code: 551 } } });
     const a = await criarPortasMeta(entrada()).enviarMensagem({ envio: "dentro_da_janela", conteudos: [{ texto: "oi", botoes: [] }] }).catch((e: Error) => e);

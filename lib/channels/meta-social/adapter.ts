@@ -74,6 +74,21 @@ function falhaDaMeta(status: number, corpo: ErroDaGraph): FalhaDeEnvioDoCanal {
   if (codigo === 551) {
     return new FalhaDeEnvioDoCanal("Esta pessoa não pode receber a mensagem agora.", "permanente", status);
   }
+  if (codigo === 100 && subcodigo === 2534037) {
+    return new FalhaDeEnvioDoCanal(
+      "Outro aplicativo é o dono desta conversa no Instagram. Na Página, em Mensagens avançadas, ligue «Assumir o controle das conversas» para o aplicativo do CRM.",
+      "permanente",
+      status,
+    );
+  }
+  if (codigo === 1 && subcodigo === undefined) {
+    // "Erro desconhecido" da Meta: a mensagem costuma ter saído. Permanente de propósito: reenviar sozinho duplicaria a DM.
+    return new FalhaDeEnvioDoCanal(
+      "A Meta devolveu um erro desconhecido e a mensagem pode ter sido entregue. Confira a conversa antes de enviar de novo.",
+      "permanente",
+      status,
+    );
+  }
   const natureza: NaturezaDaFalha =
     (codigo !== undefined && CODIGOS_DE_LIMITE.has(codigo)) ? "transitoria" : naturezaDoStatusHttp(status);
   return new FalhaDeEnvioDoCanal(

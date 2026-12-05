@@ -40,7 +40,9 @@ function legivel(err: unknown): Error {
   if (err instanceof ErroDeComentario) {
     const n = err.numerosDaMeta;
     const numeros = n?.codigo !== undefined ? ` (código ${n.codigo}${n.subcodigo !== undefined ? `/${n.subcodigo}` : ""})` : "";
-    return new Error(err.detalheDaMeta ? `${err.message} ${err.detalheDaMeta}${numeros}` : `${err.message}${numeros}`);
+    // O texto da Meta vem no idioma de quem autorizou o app; para este erro o motivo é sempre o mesmo, então explicamos em português.
+    const donoDaConversa = n?.codigo === 100 && n.subcodigo === 2534037 ? " Outro aplicativo é o dono desta conversa: na Página, em Mensagens avançadas, ligue «Assumir o controle das conversas» para o aplicativo do CRM." : "";
+    return new Error((err.detalheDaMeta ? `${err.message} ${err.detalheDaMeta}${numeros}` : `${err.message}${numeros}`) + donoDaConversa);
   }
   return err instanceof Error ? err : new Error(String(err));
 }
