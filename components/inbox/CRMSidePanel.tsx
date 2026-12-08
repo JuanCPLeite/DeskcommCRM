@@ -1763,7 +1763,13 @@ export function CRMSidePanel({
   };
 
   return (
-    <aside className="flex h-full flex-col gap-4 overflow-y-auto border-l border-border bg-background p-4">
+    // `relative` NÃO é enfeite: o `sr-only` (position:absolute) das peças daqui de
+    // dentro — ex.: o `<p>` da barra de etapas — tem como bloco de contenção o
+    // ancestral posicionado mais próximo. Sem `relative` aqui esse ancestral era a
+    // GRADE da Inbox, fora do `overflow` deste painel: o texto escapava do corte,
+    // caía na altura da ficha rolada e esticava a rolagem do `<main>` (a página
+    // rolava e deixava uma faixa preta embaixo da conversa).
+    <aside className="relative flex h-full flex-col gap-4 overflow-y-auto border-l border-border bg-background p-4">
       {/* A FAIXA DO ALTO (#3004/#3008): o recolher do painel, no mesmo lugar do
           recolher do menu da esquerda, e o botão que abre a personalização da
           lateral. `sticky` para não rolar para fora com o conteúdo, e o
