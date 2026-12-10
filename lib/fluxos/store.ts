@@ -14,6 +14,7 @@ import { validarGrafo } from "./validar";
 import type { PassoDoHistorico } from "./executor";
 import { contarPorNo, resumirExecucoes, type ContadorDoNo, type ExecucaoLida, type ResumoDoFluxo } from "./relatorio";
 import type { ContextoDoFluxo } from "./variaveis";
+import { nomeDoContato } from "@/lib/contacts/rotulo-do-contato";
 
 export interface LinhaDeFluxo {
   id: string;
@@ -412,7 +413,7 @@ export async function listarExecucoes(db: SupabaseClient, org: string, fluxoId: 
   const nomes = new Map<string, string>();
   if (ids.length > 0) {
     const { data: contatos } = await db.from("contacts").select("id, name, display_name").eq("organization_id", org).in("id", ids);
-    for (const c of (contatos ?? []) as { id: string; name?: string | null; display_name?: string | null }[]) nomes.set(c.id, c.name ?? c.display_name ?? "");
+    for (const c of (contatos ?? []) as { id: string; name?: string | null; display_name?: string | null }[]) nomes.set(c.id, nomeDoContato(c) ?? "");
   }
   return linhas.map((r) => ({
     id: r.id as string,

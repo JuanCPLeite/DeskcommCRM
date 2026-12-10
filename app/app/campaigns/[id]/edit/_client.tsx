@@ -17,6 +17,7 @@
  * voltar ao rascunho — e isso só vale enquanto nada saiu. O RITMO é a exceção, e
  * ele se edita na própria tela de detalhe, com a campanha em pé.
  */
+import { RotuloDeConexao } from "@/components/channels/RotuloDeConexao";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -32,7 +33,7 @@ import {
   useModelosDaCampanha,
   usePreviaDaAudiencia,
 } from "@/hooks/campanhas/useCampanhas";
-import { channelLabel, useChannelSessions } from "@/hooks/channels/useChannelSessions";
+import { useChannelSessions } from "@/hooks/channels/useChannelSessions";
 import { useT } from "@/hooks/i18n/useT";
 import { useAgentesPublicados, useEtapas, useFunis } from "@/hooks/campanhas/useDestinoDaCampanha";
 import { PreviaComValores } from "@/components/variaveis/PreviaComValores";
@@ -210,7 +211,7 @@ export function EditarCampanha({ id }: { id: string }) {
           >
             {(canais.data ?? []).map((s) => (
               <option key={s.id} value={s.id}>
-                {channelLabel(s, t)}
+                <RotuloDeConexao c={s} />
               </option>
             ))}
           </select>

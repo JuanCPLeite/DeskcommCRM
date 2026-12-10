@@ -1,7 +1,8 @@
 "use client";
+import { RotuloDeConexao } from "@/components/channels/RotuloDeConexao";
 import { useT } from "@/hooks/i18n/useT";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CaretDown, CaretLeft, CaretRight, DotsThree, MagnifyingGlass } from "@/lib/ui/icons";
+import { CaretDown, CaretLeft, CaretRight, DotsThree, Funnel, MagnifyingGlass } from "@/lib/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
@@ -25,7 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ChipDeEtiqueta } from "@/components/tags/ChipDeEtiqueta";
 import { PontoDaEtiqueta } from "@/components/tags/PontoDaEtiqueta";
-import { channelLabel, useChannelSessions } from "@/hooks/channels/useChannelSessions";
+import { useChannelSessions } from "@/hooks/channels/useChannelSessions";
 import {
   type ModoDeEtiqueta,
   marcadoresEscolhidos,
@@ -597,8 +598,50 @@ export function InboxFilters({ value, onChange, filas: filasDaOrganizacao, abasI
     return () => clearTimeout(t);
   }, [searchInput]);
 
+  // PAINEL "Filtros": os seletores secundários moram num painel que abre no botão e fecha ao clicar
+  // fora (ou Esc). Os controles ficam MONTADOS e só escondidos: o seletor de etiqueta não pode desmontar
+  // com o menu aberto, e quem tem filtro ligado não perde o estado ao fechar o painel.
+  const [painelAberto, setPainelAberto] = useState(false);
+  const painelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!painelAberto) return;
+    const fora = (e: MouseEvent) => {
+      const alvo = e.target as HTMLElement | null;
+      if (!alvo || painelRef.current?.contains(alvo)) return;
+      // Menus do Radix (Select, Dropdown) abrem num portal FORA do painel: clicar neles não é clicar fora.
+      if (alvo.closest("[data-radix-popper-content-wrapper], [role=listbox], [role=menu]")) return;
+      setPainelAberto(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPainelAberto(false);
+    };
+    document.addEventListener("mousedown", fora);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", fora);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [painelAberto]);
+  const tagsAplicadas = value.tag == null ? 0 : typeof value.tag === "string" ? (value.tag === "" ? 0 : 1) : value.tag.length > 0 ? 1 : 0;
+  const filtrosAplicados =
+    [value.channel_session_id, value.assigned_to, value.sector_id, value.resposta, value.sem_resposta_horas, value.negocio, value.msg_desde, value.msg_ate].filter((x) => x != null && x !== "").length + tagsAplicadas;
+  const limparFiltros = () =>
+    onChange({
+      ...value,
+      channel_session_id: undefined,
+      tag: undefined,
+      tagMode: undefined,
+      assigned_to: undefined,
+      sector_id: undefined,
+      resposta: undefined,
+      sem_resposta_horas: undefined,
+      negocio: undefined,
+      msg_desde: undefined,
+      msg_ate: undefined,
+    });
+
   return (
-    <div className="border-b border-border bg-background">
+    <div className="relative border-b border-border bg-background">
       <div className="space-y-2 px-3 pt-3 pb-2">
         <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
@@ -656,8 +699,34 @@ export function InboxFilters({ value, onChange, filas: filasDaOrganizacao, abasI
           >
             {t("Grupos")}
           </button>
+          <button
+            type="button"
+            aria-expanded={painelAberto}
+            aria-controls="painel-de-filtros-da-inbox"
+            data-testid="abrir-filtros-da-inbox"
+            onClick={() => setPainelAberto((a) => !a)}
+            className={cn(
+              "flex h-9 shrink-0 items-center gap-1 rounded-full border px-3 text-xs font-medium transition-colors",
+              "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+              filtrosAplicados > 0 || painelAberto
+                ? "border-accent bg-accent-soft text-accent"
+                : "border-border bg-transparent text-text-muted hover:bg-surface-elevated",
+            )}
+          >
+            <Funnel size={14} aria-hidden />
+            {t("Filtros")}
+            {filtrosAplicados > 0 && <span className="rounded-full bg-accent px-1.5 text-[10px] text-accent-foreground">{filtrosAplicados}</span>}
+          </button>
         </div>
 
+        <div
+          ref={painelRef}
+          id="painel-de-filtros-da-inbox"
+          data-testid="painel-de-filtros-da-inbox"
+          role="region"
+          aria-label={t("Filtros")}
+          className={cn("absolute inset-x-2 top-14 z-30 max-h-[70vh] space-y-2 overflow-y-auto rounded-xl border border-border bg-popover p-3 shadow-lg", !painelAberto && "hidden")}
+        >
         {(showChannelSwitch || mostrarSeletorDeTag || mostrarSeletorDeAtendente) && (
           <div className="flex gap-2">
             {showChannelSwitch && (
@@ -683,7 +752,7 @@ export function InboxFilters({ value, onChange, filas: filasDaOrganizacao, abasI
                   )}
                   {channels?.map((c) => (
                     <SelectItem key={c.id} value={c.id}>
-                      {channelLabel(c)}
+                      <RotuloDeConexao c={c} />
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -957,6 +1026,15 @@ export function InboxFilters({ value, onChange, filas: filasDaOrganizacao, abasI
               className="h-8 rounded-md border bg-background px-2 text-xs"
             />
           </label>
+        </div>
+          <div className="flex items-center justify-between border-t border-border pt-2">
+            <button type="button" onClick={limparFiltros} disabled={filtrosAplicados === 0} className="text-xs font-medium text-accent disabled:text-text-subtle">
+              {filtrosAplicados > 0 ? `${t("Limpar filtros")} (${filtrosAplicados})` : t("Limpar filtros")}
+            </button>
+            <button type="button" onClick={() => setPainelAberto(false)} className="rounded-full bg-accent px-3 py-1 text-xs font-medium text-accent-foreground">
+              {t("Fechar")}
+            </button>
+          </div>
         </div>
       </div>
 

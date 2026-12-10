@@ -8,6 +8,17 @@ import { PROVIDERS_DE_WHATSAPP } from "@/lib/channels/capabilities";
 
 import type { ContaComCanal } from "./canais";
 
+/** O nome da conta do Instagram sem o prefixo da rede ("Instagram · loja" -> "loja"). */
+function semPrefixoDaRede(nome: string | null): string {
+  return typeof nome === "string" ? nome.replace(/^instagram\s*·\s*/i, "") : "";
+}
+
+/** O nome que a pessoa deu à conexão de WhatsApp; sem nome, o próprio canal. */
+function nomeDaConexaoOuPadrao(nome: string | null): string {
+  const limpo = typeof nome === "string" ? nome.trim() : "";
+  return limpo === "" ? "WhatsApp" : limpo;
+}
+
 export interface ContaDoFluxoDaOrg extends ContaComCanal {
   username: string;
 }
@@ -33,11 +44,11 @@ export async function contasDoFluxoDaOrg(db: SupabaseClient, orgId: string): Pro
   if (erro) return { ok: false, codigo: erro.code };
   const doInstagram = ((instagram.data ?? []) as { social_account_id: string | null; display_name: string | null }[])
     .filter((c) => c.social_account_id)
-    .map((c) => ({ ig_id: c.social_account_id as string, username: (c.display_name ?? "").replace(/^instagram\s*·\s*/i, ""), canal: "instagram" as const }));
+    .map((c) => ({ ig_id: c.social_account_id as string, username: semPrefixoDaRede(c.display_name), canal: "instagram" as const }));
   // No WhatsApp a "conta" do gatilho é a própria conexão (o número); o nome é o que a pessoa deu a ela.
   const doWhatsapp = ((whatsapp.data ?? []) as { id: string; display_name: string | null }[]).map((c) => ({
     ig_id: c.id,
-    username: (c.display_name ?? "").trim() || "WhatsApp",
+    username: nomeDaConexaoOuPadrao(c.display_name),
     canal: "whatsapp" as const,
   }));
   return { ok: true, contas: [...doInstagram, ...doWhatsapp] };

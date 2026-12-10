@@ -1,5 +1,6 @@
 "use client";
 
+import { RotuloDeConexao } from "@/components/channels/RotuloDeConexao";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -645,8 +646,7 @@ export function ConnectionsClient({
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <Phone size={16} className="text-muted-foreground" aria-hidden />
-                      <span className="truncate text-sm font-medium">{channelLabel(c, t)}</span>
+                      <span className="truncate text-sm font-medium"><RotuloDeConexao c={c} /></span>
                       {ehCanalOficial(c) && (
                         <Badge variant="default" className="shrink-0">
                           {t("API oficial")}

@@ -27,6 +27,7 @@ import { gatilhoELivre } from "@/lib/fluxos/canais";
 import { SeletorDeConta, SeletorDeTipoDeGatilho } from "./SeletorDeGatilho";
 import { PainelDaExecucaoManual } from "./PainelDaExecucaoManual";
 import { PainelDoWebhook } from "./PainelDoWebhook";
+import { rotuloDoMembro } from "@/lib/users/rotulo-do-atendente";
 import { ROTULO_DA_ORIGEM, ROTULO_DO_GATILHO, VISUAL } from "./visual";
 
 const selectClasse = "h-9 rounded-md border border-border bg-surface px-2 text-sm font-medium text-accent";
@@ -851,7 +852,7 @@ function SeletorDeAtendente({ valor, onChange }: { valor: string; onChange(v: st
         <option value={SEM_ESCOLHA}>{isLoading ? t("Carregando…") : t("Escolher a pessoa…")}</option>
         {(data ?? []).map((m) => (
           <option key={m.user_id} value={m.user_id}>
-            {m.full_name ?? m.user_id.slice(0, 8)}
+            {rotuloDoMembro(m, t)}
           </option>
         ))}
       </select>

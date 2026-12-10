@@ -15,6 +15,7 @@
  * A prévia do público fica ao lado do filtro, e não depois: o número que o
  * operador precisa ver antes de apertar é "quantas pessoas isto pega".
  */
+import { RotuloDeConexao } from "@/components/channels/RotuloDeConexao";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -28,7 +29,7 @@ import {
   useModelosDaCampanha,
   usePreviaDaAudiencia,
 } from "@/hooks/campanhas/useCampanhas";
-import { channelLabel, useChannelSessions } from "@/hooks/channels/useChannelSessions";
+import { useChannelSessions } from "@/hooks/channels/useChannelSessions";
 import { useT } from "@/hooks/i18n/useT";
 import { useAgentesPublicados, useEtapas, useFunis } from "@/hooks/campanhas/useDestinoDaCampanha";
 import { SeletorDeVariavel } from "@/components/variaveis/SeletorDeVariavel";
@@ -258,7 +259,7 @@ export function NovaCampanha({ emailLigado = false }: { emailLigado?: boolean })
             <option value="">{t("Escolha um número")}</option>
             {(canais.data ?? []).map((c) => (
               <option key={c.id} value={c.id}>
-                {channelLabel(c, t)}
+                <RotuloDeConexao c={c} />
               </option>
             ))}
           </select>
@@ -298,7 +299,7 @@ export function NovaCampanha({ emailLigado = false }: { emailLigado?: boolean })
                       )
                     }
                   />
-                  {channelLabel(c, t)}
+                  <RotuloDeConexao c={c} />
                 </label>
               ))}
             {extras.length > 0 && (

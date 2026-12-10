@@ -1,4 +1,5 @@
 "use client";
+import { RotuloDeConexao } from "@/components/channels/RotuloDeConexao";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
@@ -6,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAutomaticoAtivo } from "@/hooks/ai/useAutomaticoAtivo";
 import { useT } from "@/hooks/i18n/useT";
 import { useAuth } from "@/hooks/auth/AuthProvider";
-import { channelLabel, useChannelSessions } from "@/hooks/channels/useChannelSessions";
+import { useChannelSessions } from "@/hooks/channels/useChannelSessions";
 import { apiClient } from "@/lib/api/client";
 import { rotuloDoContato, type ContatoNomeavel } from "@/lib/contacts/rotulo-do-contato";
 import { automaticoNoComando, consultasDoPainel, haQuantoTempo, montarColunas, type ConversaDoPainel } from "@/lib/inbox/painel-de-atendimento";
@@ -136,7 +137,7 @@ export function PainelDeAtendimento() {
           <option value="">{t("Todos os números")}</option>
           {(numeros ?? []).map((n) => (
             <option key={n.id} value={n.id}>
-              {channelLabel(n, t)}
+              <RotuloDeConexao c={n} />
             </option>
           ))}
         </select>

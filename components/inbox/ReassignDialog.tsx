@@ -1,4 +1,5 @@
 "use client";
+import { RotuloDeConexao } from "@/components/channels/RotuloDeConexao";
 import { useState } from "react";
 import { useT } from "@/hooks/i18n/useT";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/auth/AuthProvider";
-import { channelLabel, useChannelSessions } from "@/hooks/channels/useChannelSessions";
+import { useChannelSessions } from "@/hooks/channels/useChannelSessions";
 import { useAssignableMembers } from "@/hooks/inbox/useAssignableMembers";
 import { useContinuarPorOutroNumero } from "@/hooks/inbox/useContinuarPorOutroNumero";
 import { type ConversaDoContato, useConversasDoContato } from "@/hooks/inbox/useConversasDoContato";
@@ -196,7 +197,7 @@ export function ReassignDialog({
                 <SelectContent>
                   {numeros.map((n) => (
                     <SelectItem key={n.id} value={n.id} disabled={!n.conectado}>
-                      {channelLabel(n, t)}
+                      <RotuloDeConexao c={n} />
                       <span className="ml-1 text-muted-foreground">
                         · {n.conectado ? t("Conectado") : t("Desconectado")}
                       </span>
