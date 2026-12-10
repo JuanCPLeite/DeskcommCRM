@@ -310,6 +310,16 @@ export async function listConversationsHandler(
   // A FILA (#3876). Igualdade numa coluna que existe desde a 9062 — sem `or=`,
   // sem junção: a lista que o seletor de fila do Inbox mostra é esta.
   if (q.sector_id) query = query.eq("sector_id", q.sector_id);
+  // DE QUEM É A VEZ. `awaiting_since` é o instante da mensagem do cliente mais antiga sem resposta (nulo quando
+  // não há pendência nossa): "nossa" = preenchido; "cliente" = nulo e já houve mensagem nossa.
+  if (q.resposta === "nossa") query = query.not("awaiting_since", "is", null);
+  if (q.resposta === "cliente") query = query.is("awaiting_since", null).not("last_outbound_at", "is", null);
+  if (q.sem_resposta_horas) {
+    const limite = new Date(Date.now() - q.sem_resposta_horas * 3600_000).toISOString();
+    query = query.not("awaiting_since", "is", null).lte("awaiting_since", limite);
+  }
+  if (q.msg_desde) query = query.gte("last_message_at", q.msg_desde);
+  if (q.msg_ate) query = query.lte("last_message_at", q.msg_ate);
   // Canal desativado nunca entra na inbox (quarentena): exclui as conversas
   // dele aqui e nos badges, mantendo o acesso direto por id para auditoria e
   // suporte. Reativou, reaparecem sem reimportar nada.

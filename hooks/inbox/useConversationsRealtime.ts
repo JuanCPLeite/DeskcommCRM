@@ -117,6 +117,11 @@ export interface ConversationsFilters {
    * do `qs.set` faz o seletor mudar de valor e a lista não mudar.
    */
   sector_id?: string;
+  /** De quem é a vez (`nossa`/`cliente`), horas sem resposta nossa e período da última mensagem. */
+  resposta?: "nossa" | "cliente";
+  sem_resposta_horas?: number;
+  msg_desde?: string;
+  msg_ate?: string;
   /**
    * A etiqueta, ou VÁRIAS (#1274).
    *
@@ -205,6 +210,10 @@ export function useConversationsRealtime(
       if (filters.channel_session_id) qs.set("channel_session_id", filters.channel_session_id);
       // A FILA (#3876) — ver o comentário do campo em `ConversationsFilters`.
       if (filters.sector_id) qs.set("sector_id", filters.sector_id);
+      if (filters.resposta) qs.set("resposta", filters.resposta);
+      if (filters.sem_resposta_horas) qs.set("sem_resposta_horas", String(filters.sem_resposta_horas));
+      if (filters.msg_desde) qs.set("msg_desde", filters.msg_desde);
+      if (filters.msg_ate) qs.set("msg_ate", filters.msg_ate);
       // `append`, e não `set` (#1274): o filtro aceita várias etiquetas e cada
       // uma viaja como um `tag` repetido — que é o que a rota lê com `getAll`.
       for (const marcador of marcadoresEscolhidos(

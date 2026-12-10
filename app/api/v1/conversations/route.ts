@@ -140,6 +140,12 @@ async function responderLista(
     // ESTA leitura — esquecer aqui é invisível para todo gate de tipo e a lista
     // volta inteira com o seletor de fila marcado (`rota-le-todo-filtro-do-schema`).
     sector_id: url.searchParams.get("sector_id") ?? undefined,
+    // De quem é a vez, tempo sem resposta e período da última mensagem: a cerca
+    // `rota-le-todo-filtro-do-schema` cobra cada chave.
+    resposta: url.searchParams.get("resposta") ?? undefined,
+    sem_resposta_horas: url.searchParams.get("sem_resposta_horas") ?? undefined,
+    msg_desde: url.searchParams.get("msg_desde") ?? undefined,
+    msg_ate: url.searchParams.get("msg_ate") ?? undefined,
     // A aba "Grupos" (Task 10) — mesma rotura que `tag`/`comando` já tiveram
     // aqui: schema aceita, hook serializa, handler filtra, e esta linha é o
     // único lugar que pode esquecer sem erro nenhum. `rota-le-todo-filtro-do-schema`

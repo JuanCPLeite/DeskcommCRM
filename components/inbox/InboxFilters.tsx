@@ -137,6 +137,13 @@ export interface InboxFiltersValue {
    * seletor que muda a tela sem mudar a lista seria pior que seletor nenhum.
    */
   sector_id?: string;
+  /** De quem é a vez: `nossa` (cliente esperando) ou `cliente` (nós esperando). Ausente = todas. */
+  resposta?: "nossa" | "cliente";
+  /** Cliente esperando resposta nossa há pelo menos N horas. */
+  sem_resposta_horas?: number;
+  /** Período da última mensagem (dia, `YYYY-MM-DD`, no fuso do navegador). */
+  msg_desde?: string;
+  msg_ate?: string;
 }
 
 /**
@@ -886,6 +893,56 @@ export function InboxFilters({ value, onChange, filas: filasDaOrganizacao, abasI
             </Select>
           </div>
         )}
+        <div className="flex flex-wrap items-center gap-2" data-testid="filtros-de-resposta-e-periodo">
+          <Select
+            value={value.resposta ?? "todas"}
+            onValueChange={(v) => onChange({ ...value, resposta: v === "todas" ? undefined : (v as "nossa" | "cliente") })}
+          >
+            <SelectTrigger className={cn("h-8 w-auto gap-1 text-xs", value.resposta != null && "border-accent bg-accent-soft text-accent")} aria-label={t("Filtrar por quem deve resposta")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todas">{t("Qualquer vez")}</SelectItem>
+              <SelectItem value="nossa">{t("Aguardando nossa resposta")}</SelectItem>
+              <SelectItem value="cliente">{t("Aguardando o cliente")}</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            value={value.sem_resposta_horas ? String(value.sem_resposta_horas) : "qualquer"}
+            onValueChange={(v) => onChange({ ...value, sem_resposta_horas: v === "qualquer" ? undefined : Number(v) })}
+          >
+            <SelectTrigger className={cn("h-8 w-auto gap-1 text-xs", value.sem_resposta_horas != null && "border-accent bg-accent-soft text-accent")} aria-label={t("Filtrar por tempo sem resposta")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="qualquer">{t("Qualquer tempo")}</SelectItem>
+              <SelectItem value="1">{t("Sem resposta há 1h+")}</SelectItem>
+              <SelectItem value="4">{t("Sem resposta há 4h+")}</SelectItem>
+              <SelectItem value="24">{t("Sem resposta há 24h+")}</SelectItem>
+              <SelectItem value="72">{t("Sem resposta há 3 dias+")}</SelectItem>
+            </SelectContent>
+          </Select>
+          <label className="flex items-center gap-1 text-xs text-muted-foreground">
+            {t("De")}
+            <input
+              type="date"
+              value={value.msg_desde ?? ""}
+              onChange={(e) => onChange({ ...value, msg_desde: e.target.value || undefined })}
+              aria-label={t("Última mensagem a partir de")}
+              className="h-8 rounded-md border bg-background px-2 text-xs"
+            />
+          </label>
+          <label className="flex items-center gap-1 text-xs text-muted-foreground">
+            {t("até")}
+            <input
+              type="date"
+              value={value.msg_ate ?? ""}
+              onChange={(e) => onChange({ ...value, msg_ate: e.target.value || undefined })}
+              aria-label={t("Última mensagem até")}
+              className="h-8 rounded-md border bg-background px-2 text-xs"
+            />
+          </label>
+        </div>
       </div>
 
       {/* As setas aparecem só quando há abas fora da área visível; a faixa e o

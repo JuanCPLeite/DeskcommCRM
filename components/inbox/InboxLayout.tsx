@@ -519,6 +519,11 @@ export function InboxLayout({
       // lê. Sem esta linha o controle existiria e a lista não mudaria — a
       // rotura silenciosa que o schema e a rota já documentam nas duas pontas.
       sector_id: filterValue.sector_id,
+      resposta: filterValue.resposta,
+      sem_resposta_horas: filterValue.sem_resposta_horas,
+      // O input de data entrega o DIA; a rota pede o instante: início e fim do dia no fuso de quem olha.
+      msg_desde: filterValue.msg_desde ? new Date(`${filterValue.msg_desde}T00:00:00`).toISOString() : undefined,
+      msg_ate: filterValue.msg_ate ? new Date(`${filterValue.msg_ate}T23:59:59.999`).toISOString() : undefined,
       tag: filterValue.tag,
       tagMode: filterValue.tagMode,
       unread: filterValue.onlyUnread || undefined,
@@ -531,6 +536,10 @@ export function InboxLayout({
       filterValue.search,
       filterValue.channel_session_id,
       filterValue.sector_id,
+      filterValue.resposta,
+      filterValue.sem_resposta_horas,
+      filterValue.msg_desde,
+      filterValue.msg_ate,
       filterValue.tag,
       filterValue.tagMode,
       filterValue.onlyUnread,

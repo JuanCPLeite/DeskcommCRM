@@ -492,6 +492,16 @@ export const listConversationsQuerySchema = z.object({
    */
   sector_id: z.string().uuid().optional(),
   /**
+   * DE QUEM É A VEZ: `nossa` = o cliente falou por último e ainda não respondemos (`awaiting_since` preenchido);
+   * `cliente` = já respondemos e esperamos ele (sem pendência nossa, com mensagem nossa enviada).
+   */
+  resposta: z.enum(["nossa", "cliente"]).optional(),
+  /** Esperando resposta NOSSA há pelo menos N horas (`awaiting_since` mais antigo que isso). */
+  sem_resposta_horas: z.coerce.number().int().min(1).max(720).optional(),
+  /** Período da última mensagem (`last_message_at`): início e fim, ISO-8601. */
+  msg_desde: z.string().datetime({ offset: true }).optional(),
+  msg_ate: z.string().datetime({ offset: true }).optional(),
+  /**
    * O MARCADOR, e agora VÁRIOS (#1274).
    *
    * Aceita `string` OU `string[]`, e a repetição na URL (`?tag=vip&tag=orçamento`)
