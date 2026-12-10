@@ -1754,6 +1754,8 @@ export const AUDIT_ACTIONS = [
   "fluxo.activated",
   "fluxo.deactivated",
   "fluxo.imported",
+  "fluxo.duplicated",
+  "fluxo.renamed",
   "fluxo.archived",
   "fluxo.execucao_reiniciada",
   "fluxo.webhook_gerado",

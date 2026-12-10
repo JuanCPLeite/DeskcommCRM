@@ -51,6 +51,8 @@ export async function GET(): Promise<NextResponse> {
           publicado_em: f.publicadoEm,
           atualizado_em: f.updatedAt,
           resumo: resumos[f.id] ?? RESUMO_VAZIO,
+          // Publicado e rascunho diferentes: há edição salva que ainda NÃO está em produção.
+          alteracoes_nao_publicadas: f.publicado !== null && JSON.stringify(f.publicado) !== JSON.stringify(f.rascunho),
         })),
       },
       { requestId, headers },

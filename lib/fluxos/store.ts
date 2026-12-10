@@ -72,6 +72,26 @@ export async function lerFluxoDaOrg(db: SupabaseClient, org: string, id: string)
   return data ? paraLinha(data as Record<string, unknown>) : null;
 }
 
+/**
+ * Duplica um fluxo: a cópia leva o RASCUNHO do original (o que a pessoa vê no canvas) com o nome novo, e nasce
+ * DESLIGADA e SEM publicado — nada dela roda até alguém publicar. Devolve `null` se o original não é desta
+ * organização. O histórico de execuções não é copiado: a cópia começa sem ninguém.
+ */
+export async function duplicarFluxo(db: SupabaseClient, org: string, userId: string | null, id: string, nome: string): Promise<{ id: string } | null> {
+  const original = await lerFluxoDaOrg(db, org, id);
+  if (!original) return null;
+  const base = original.rascunho && typeof original.rascunho === "object" && !Array.isArray(original.rascunho) ? (original.rascunho as Record<string, unknown>) : {};
+  return criarFluxo(db, org, userId, nome, { ...structuredClone(base), nome });
+}
+
+/** Troca o nome do fluxo na coluna e no rascunho (o canvas lê o nome do rascunho). O publicado não muda: nome não é lógica. */
+export async function renomearFluxo(db: SupabaseClient, org: string, id: string, nome: string): Promise<boolean> {
+  const atual = await lerFluxoDaOrg(db, org, id);
+  if (!atual) return false;
+  const base = atual.rascunho && typeof atual.rascunho === "object" && !Array.isArray(atual.rascunho) ? (atual.rascunho as Record<string, unknown>) : {};
+  return salvarRascunho(db, org, id, { ...base, nome }, nome);
+}
+
 /** Grava o que o canvas editou. NÃO toca no publicado nem na versão: o motor segue rodando o que foi publicado. */
 export async function salvarRascunho(db: SupabaseClient, org: string, id: string, rascunho: unknown, nome?: string): Promise<boolean> {
   const { data, error } = await db

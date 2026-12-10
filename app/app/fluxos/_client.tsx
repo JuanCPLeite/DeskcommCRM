@@ -15,15 +15,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { useArquivarFluxo, useAtivarFluxo, useCriarFluxo, useFluxos, useImportarFluxo, type FluxoDaLista } from "@/hooks/fluxos/useFluxos";
+import { useArquivarFluxo, useAtivarFluxo, useCriarFluxo, useDuplicarFluxo, useFluxos, useImportarFluxo, useRenomearFluxo, type FluxoDaLista } from "@/hooks/fluxos/useFluxos";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { ApiError } from "@/lib/api/types";
 import type { ResumoDoFluxo } from "@/lib/fluxos/relatorio";
-import { DownloadSimple, FlowArrow, Plus, Trash, UploadSimple } from "@/lib/ui/icons";
+import { Copy, DotsThree, DownloadSimple, FlowArrow, PencilSimple, Plus, Trash, UploadSimple } from "@/lib/ui/icons";
 
 function problemasDoErro(e: unknown): string[] {
   if (e instanceof ApiError) {
@@ -68,6 +69,11 @@ export function ListaDeFluxos() {
   const importar = useImportarFluxo();
   const ativar = useAtivarFluxo();
   const arquivar = useArquivarFluxo();
+  const duplicar = useDuplicarFluxo();
+  const renomear = useRenomearFluxo();
+  const [paraDuplicar, setParaDuplicar] = useState<FluxoDaLista | null>(null);
+  const [paraRenomear, setParaRenomear] = useState<FluxoDaLista | null>(null);
+  const [nomeDoDialogo, setNomeDoDialogo] = useState("");
   const [novoAberto, setNovoAberto] = useState(false);
   const [nome, setNome] = useState("");
   const [problemas, setProblemas] = useState<string[] | null>(null);
@@ -81,6 +87,30 @@ export function ListaDeFluxos() {
     setNovoAberto(false);
     setNome("");
     router.push(`/app/fluxos/${id}`);
+  }
+
+  function abrirDuplicar(f: FluxoDaLista) {
+    setNomeDoDialogo(`${f.nome} (Copy)`.slice(0, 80));
+    setParaDuplicar(f);
+  }
+
+  function abrirRenomear(f: FluxoDaLista) {
+    setNomeDoDialogo(f.nome);
+    setParaRenomear(f);
+  }
+
+  async function confirmarDuplicar() {
+    const n = nomeDoDialogo.trim();
+    if (!paraDuplicar || !n) return;
+    await duplicar.mutateAsync({ id: paraDuplicar.id, nome: n });
+    setParaDuplicar(null);
+  }
+
+  async function confirmarRenomear() {
+    const n = nomeDoDialogo.trim();
+    if (!paraRenomear || !n) return;
+    await renomear.mutateAsync({ id: paraRenomear.id, nome: n });
+    setParaRenomear(null);
   }
 
   async function lerArquivo(arquivo: File | undefined) {
@@ -165,6 +195,11 @@ export function ListaDeFluxos() {
                     <Badge variant={f.ativo ? "success" : f.publicado ? "neutral" : "warning"}>
                       {f.ativo ? t("No ar") : f.publicado ? t("Desligado") : t("Rascunho")}
                     </Badge>
+                    {f.alteracoes_nao_publicadas && (
+                      <Badge variant="warning" title={t("Há edições salvas que ainda não foram publicadas. O que está no ar é a última versão publicada.")}>
+                        {t("Alterações não publicadas")}
+                      </Badge>
+                    )}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {f.publicado_em
@@ -186,14 +221,34 @@ export function ListaDeFluxos() {
                   <Button variant="outline" size="sm" asChild>
                     <Link href={`/app/fluxos/${f.id}`}>{t("Abrir")}</Link>
                   </Button>
-                  <Button variant="ghost" size="icon" asChild aria-label={t("Exportar")}>
-                    <a href={`/api/v1/fluxos/${f.id}/exportar`}>
-                      <DownloadSimple size={16} aria-hidden />
-                    </a>
-                  </Button>
-                  <Button variant="ghost" size="icon" aria-label={t("Arquivar")} onClick={() => setParaArquivar(f)}>
-                    <Trash size={16} aria-hidden />
-                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" aria-label={t("Mais ações")}>
+                        <DotsThree size={18} weight="bold" aria-hidden />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => abrirRenomear(f)}>
+                        <PencilSimple size={16} aria-hidden />
+                        <span>{t("Renomear")}</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => abrirDuplicar(f)}>
+                        <Copy size={16} aria-hidden />
+                        <span>{t("Duplicar")}</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild>
+                        <a href={`/api/v1/fluxos/${f.id}/exportar`}>
+                          <DownloadSimple size={16} aria-hidden />
+                          <span>{t("Exportar")}</span>
+                        </a>
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem className="text-destructive" onSelect={() => setParaArquivar(f)}>
+                        <Trash size={16} aria-hidden />
+                        <span>{t("Arquivar")}</span>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               </Card>
             </li>
@@ -224,6 +279,62 @@ export function ListaDeFluxos() {
             </Button>
             <Button onClick={() => void criarEAbrir()} disabled={!nome.trim() || criar.isPending}>
               {t("Criar e abrir")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={paraDuplicar !== null} onOpenChange={(o) => !o && setParaDuplicar(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("Duplicar fluxo")}</DialogTitle>
+            <DialogDescription>
+              {t("A cópia nasce desligada e como rascunho. Abra, edite o que quiser e só vai ao ar quando você publicar.")}
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            autoFocus
+            value={nomeDoDialogo}
+            maxLength={80}
+            aria-label={t("Nome do fluxo")}
+            onChange={(e) => setNomeDoDialogo(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void confirmarDuplicar();
+            }}
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setParaDuplicar(null)}>
+              {t("Cancelar")}
+            </Button>
+            <Button onClick={() => void confirmarDuplicar()} disabled={!nomeDoDialogo.trim() || duplicar.isPending}>
+              {t("Duplicar")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={paraRenomear !== null} onOpenChange={(o) => !o && setParaRenomear(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("Renomear fluxo")}</DialogTitle>
+            <DialogDescription>{t("Só o nome muda; o que está no ar segue igual.")}</DialogDescription>
+          </DialogHeader>
+          <Input
+            autoFocus
+            value={nomeDoDialogo}
+            maxLength={80}
+            aria-label={t("Nome do fluxo")}
+            onChange={(e) => setNomeDoDialogo(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void confirmarRenomear();
+            }}
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setParaRenomear(null)}>
+              {t("Cancelar")}
+            </Button>
+            <Button onClick={() => void confirmarRenomear()} disabled={!nomeDoDialogo.trim() || renomear.isPending}>
+              {t("Salvar")}
             </Button>
           </DialogFooter>
         </DialogContent>

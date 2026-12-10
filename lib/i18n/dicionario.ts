@@ -13372,6 +13372,12 @@ export const DICIONARIO: Traducoes = {
   // ─── Fluxos: faixa de resultados ───
   "Entraram": { es: "Entraron" },
   "Continuaram": { es: "Continuaron" },
+  "Alterações não publicadas": { es: "Cambios sin publicar" },
+  "Há edições salvas que ainda não foram publicadas. O que está no ar é a última versão publicada.": { es: "Hay ediciones guardadas que aún no se publicaron. Lo que está en vivo es la última versión publicada." },
+  "Duplicar fluxo": { es: "Duplicar flujo" },
+  "A cópia nasce desligada e como rascunho. Abra, edite o que quiser e só vai ao ar quando você publicar.": { es: "La copia nace apagada y como borrador. Ábrela, edita lo que quieras y solo sale al aire cuando la publiques." },
+  "Só o nome muda; o que está no ar segue igual.": { es: "Solo cambia el nombre; lo que está en vivo sigue igual." },
+  "Dê um nome ao fluxo (até 80 caracteres).": { es: "Ponle un nombre al flujo (hasta 80 caracteres)." },
   "Concluíram": { es: "Completaron" },
   "Das pessoas que chegaram a uma espera (clique, resposta ou prazo), quantas seguiram em frente.": { es: "De las personas que llegaron a una espera (clic, respuesta o plazo), cuántas siguieron adelante." },
   "Sucessos": { es: "Éxitos" },

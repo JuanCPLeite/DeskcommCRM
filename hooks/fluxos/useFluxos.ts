@@ -18,6 +18,7 @@ export interface FluxoDaLista {
   publicado_em: string | null;
   atualizado_em: string | null;
   resumo: ResumoDoFluxo;
+  alteracoes_nao_publicadas: boolean;
 }
 
 export interface FluxoAberto {
@@ -137,6 +138,24 @@ export function useAtivarFluxo() {
   const invalidar = useInvalidar();
   return useMutation({
     mutationFn: async (v: { id: string; ativo: boolean }) => apiClient.post(`/api/v1/fluxos/${v.id}/ativar`, { ativo: v.ativo }),
+    onSuccess: (_d, v) => invalidar(v.id),
+    onError: showApiError,
+  });
+}
+
+export function useDuplicarFluxo() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: async (v: { id: string; nome: string }) => (await apiClient.post<{ data: { id: string } }>(`/api/v1/fluxos/${v.id}/duplicar`, { nome: v.nome })).data.id,
+    onSuccess: () => invalidar(),
+    onError: showApiError,
+  });
+}
+
+export function useRenomearFluxo() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: async (v: { id: string; nome: string }) => apiClient.post(`/api/v1/fluxos/${v.id}/renomear`, { nome: v.nome }),
     onSuccess: (_d, v) => invalidar(v.id),
     onError: showApiError,
   });
