@@ -2,7 +2,7 @@
 import { RotuloDeConexao } from "@/components/channels/RotuloDeConexao";
 import { useT } from "@/hooks/i18n/useT";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CaretDown, CaretLeft, CaretRight, DotsThree, Funnel, MagnifyingGlass } from "@/lib/ui/icons";
+import { Archive, CaretDown, CaretLeft, CaretRight, CheckCircle, Clock, DotsThree, Funnel, Lock, MagnifyingGlass, Robot, Tray, UserCircle } from "@/lib/ui/icons";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
@@ -86,6 +86,17 @@ const INBOX_TABS: { value: InboxTab; label: string }[] = [
   // atravessa as abas de atendimento para chegar nele.
   { value: "pessoal", label: "Pessoal" },
 ];
+
+/** O ícone de cada aba: a faixa mostra ícone + contagem (o nome vai no tooltip e no leitor de tela). */
+const ICONE_DA_ABA: Record<InboxTab, typeof Robot> = {
+  ai: Robot,
+  unassigned: Clock,
+  mine: UserCircle,
+  all: Tray,
+  closed: CheckCircle,
+  archived: Archive,
+  pessoal: Lock,
+};
 
 /**
  * Visões visíveis por papel + escopo (G4-02, acceptance 1). 'Todas' fica oculta
@@ -1089,15 +1100,18 @@ export function InboxFilters({ value, onChange, filas: filasDaOrganizacao, abasI
             {tabs.map((tab) => {
               const meta = INBOX_TABS.find((t) => t.value === tab)!;
               const count = countFor[tab];
+              const IconeDaAba = ICONE_DA_ABA[tab];
               const truncada =
                 (tab === "closed" || tab === "archived") && contagensTruncadas.includes(tab);
               return (
                 <TabsTrigger
                   key={tab}
                   value={tab}
+                  title={t(meta.label)}
                   className="shrink-0 gap-1 rounded-none border-b-2 border-transparent px-0 pb-2 pt-1 text-xs font-medium text-text-muted data-[state=active]:border-accent data-[state=active]:bg-transparent data-[state=active]:text-text data-[state=active]:shadow-none"
                 >
-                  {t(meta.label)}
+                  <IconeDaAba size={16} aria-hidden />
+                  <span className="sr-only">{t(meta.label)}</span>
                   {depoisDeMontar && typeof count === "number" && count > 0 && (
                     <span
                       className="text-[11px] tabular-nums text-text-subtle"
