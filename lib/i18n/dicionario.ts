@@ -13377,6 +13377,7 @@ export const DICIONARIO: Traducoes = {
   "Filtrar por negócio": { es: "Filtrar por negocio" },
   "Duplicar passo": { es: "Duplicar paso" },
   "Ordem da lista": { es: "Orden de la lista" },
+  "Filtrar por etapa do negócio": { es: "Filtrar por etapa del negocio" },
   "Mais recentes primeiro": { es: "Más recientes primero" },
   "Mais antigas primeiro": { es: "Más antiguas primero" },
   "Esperando há mais tempo": { es: "Esperando hace más tiempo" },

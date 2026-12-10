@@ -522,6 +522,7 @@ export function InboxLayout({
       resposta: filterValue.resposta,
       negocio: filterValue.negocio,
       ordem: filterValue.ordem,
+      etapa_id: filterValue.etapa_id,
       agente_ia: filterValue.agente_ia,
       sem_resposta_horas: filterValue.sem_resposta_horas,
       // O input de data entrega o DIA; a rota pede o instante: início e fim do dia no fuso de quem olha.
@@ -542,6 +543,7 @@ export function InboxLayout({
       filterValue.resposta,
       filterValue.negocio,
       filterValue.ordem,
+      filterValue.etapa_id,
       filterValue.agente_ia,
       filterValue.sem_resposta_horas,
       filterValue.msg_desde,

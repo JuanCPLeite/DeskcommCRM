@@ -34,6 +34,7 @@ import {
 import { termoSemAcento } from "@/lib/inbox/termo-de-busca";
 import { useAuth } from "@/hooks/auth/AuthProvider";
 import { SeletorDeAgenteDeIa } from "@/components/inbox/SeletorDeAgenteDeIa";
+import { SeletorDeEtapaDoNegocio } from "@/components/inbox/SeletorDeEtapaDoNegocio";
 import { useContactTagVocabulary } from "@/hooks/contacts/useContactTagVocabulary";
 import { useConversationTagVocabulary } from "@/hooks/inbox/useConversationTags";
 import { useConversationCounts } from "@/hooks/inbox/useConversationCounts";
@@ -163,6 +164,8 @@ export interface InboxFiltersValue {
   ordem?: "recentes" | "antigas" | "espera";
   /** Só as conversas conduzidas por este agente de IA (id). */
   agente_ia?: string;
+  /** Só contatos com negócio aberto nesta etapa do funil (id). */
+  etapa_id?: string;
 }
 
 /**
@@ -642,7 +645,7 @@ export function InboxFilters({ value, onChange, filas: filasDaOrganizacao, abasI
   }, [painelAberto]);
   const tagsAplicadas = value.tag == null ? 0 : typeof value.tag === "string" ? (value.tag === "" ? 0 : 1) : value.tag.length > 0 ? 1 : 0;
   const filtrosAplicados =
-    [value.channel_session_id, value.assigned_to, value.sector_id, value.resposta, value.sem_resposta_horas, value.negocio, value.msg_desde, value.msg_ate, value.agente_ia, value.ordem].filter((x) => x != null && x !== "").length + tagsAplicadas;
+    [value.channel_session_id, value.assigned_to, value.sector_id, value.resposta, value.sem_resposta_horas, value.negocio, value.msg_desde, value.msg_ate, value.agente_ia, value.ordem, value.etapa_id].filter((x) => x != null && x !== "").length + tagsAplicadas;
   const limparFiltros = () =>
     onChange({
       ...value,
@@ -658,6 +661,7 @@ export function InboxFilters({ value, onChange, filas: filasDaOrganizacao, abasI
       msg_ate: undefined,
       agente_ia: undefined,
       ordem: undefined,
+      etapa_id: undefined,
     });
 
   return (
@@ -1042,6 +1046,7 @@ export function InboxFilters({ value, onChange, filas: filasDaOrganizacao, abasI
               <SelectItem value="espera">{t("Esperando há mais tempo")}</SelectItem>
             </SelectContent>
           </Select>
+          {painelJaAbriu && <SeletorDeEtapaDoNegocio value={value.etapa_id} onChange={(id) => onChange({ ...value, etapa_id: id })} />}
           {painelJaAbriu && roleAtLeast(activeOrg?.role, "manager") && <SeletorDeAgenteDeIa value={value.agente_ia} onChange={(id) => onChange({ ...value, agente_ia: id })} />}
           <label className="flex items-center gap-1 text-xs text-muted-foreground">
             {t("De")}
