@@ -1,5 +1,6 @@
 "use client";
 
+import { RotuloDeConexao } from "@/components/channels/RotuloDeConexao";
 import { useT } from "@/hooks/i18n/useT";
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -21,7 +22,7 @@ import {
 } from "@/components/ui/select";
 import { usePipelines, usePipelineStages } from "@/hooks/webhooks/useWebhookSources";
 import { useAgentsList } from "@/hooks/ai/useAgents";
-import { channelLabel, useChannelSessions } from "@/hooks/channels/useChannelSessions";
+import { useChannelSessions } from "@/hooks/channels/useChannelSessions";
 import { useAssignableMembers, type AssignableMember } from "@/hooks/inbox/useAssignableMembers";
 import { useSectors } from "@/hooks/team/useSectors";
 import { useDefaultPipeline } from "@/hooks/pipelines/useDefaultPipeline";
@@ -459,7 +460,7 @@ function SendWhatsappForm({
           <SelectContent>
             {(sessions ?? []).map((s) => (
               <SelectItem key={s.id} value={s.id} disabled={s.status !== "WORKING"}>
-                {channelLabel(s) + (s.status !== "WORKING" ? t(" — desconectado") : "")}
+                <RotuloDeConexao c={s} />{s.status !== "WORKING" ? t(" — desconectado") : ""}
               </SelectItem>
             ))}
           </SelectContent>
@@ -759,7 +760,7 @@ function SendAiMessageForm({
           <SelectContent>
             {(sessions ?? []).map((s) => (
               <SelectItem key={s.id} value={s.id} disabled={s.status !== "WORKING"}>
-                {channelLabel(s) + (s.status !== "WORKING" ? t(" — desconectado") : "")}
+                <RotuloDeConexao c={s} />{s.status !== "WORKING" ? t(" — desconectado") : ""}
               </SelectItem>
             ))}
           </SelectContent>
