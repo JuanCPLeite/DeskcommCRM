@@ -145,6 +145,8 @@ async function responderLista(
     resposta: url.searchParams.get("resposta") ?? undefined,
     sem_resposta_horas: url.searchParams.get("sem_resposta_horas") ?? undefined,
     negocio: url.searchParams.get("negocio") ?? undefined,
+    ordem: url.searchParams.get("ordem") ?? undefined,
+    agente_ia: url.searchParams.get("agente_ia") ?? undefined,
     etapa_id: url.searchParams.get("etapa_id") ?? undefined,
     msg_desde: url.searchParams.get("msg_desde") ?? undefined,
     msg_ate: url.searchParams.get("msg_ate") ?? undefined,

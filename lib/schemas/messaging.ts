@@ -501,6 +501,10 @@ export const listConversationsQuerySchema = z.object({
   /** Período da última mensagem (`last_message_at`): início e fim, ISO-8601. */
   /** Negócio ABERTO do contato: `com` = tem ao menos um; `sem` = nenhum. */
   negocio: z.enum(["com", "sem"]).optional(),
+  /** Ordem da lista: mais recentes (padrão), mais antigas, ou quem espera resposta há mais tempo. */
+  ordem: z.enum(["recentes", "antigas", "espera"]).optional(),
+  /** Só as conversas conduzidas por este agente de IA. */
+  agente_ia: z.string().uuid().optional(),
   /** Só contatos com negócio ABERTO nesta etapa do funil. */
   etapa_id: z.string().uuid().optional(),
   msg_desde: z.string().datetime({ offset: true }).optional(),

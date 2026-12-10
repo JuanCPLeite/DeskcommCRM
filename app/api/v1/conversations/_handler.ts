@@ -240,9 +240,11 @@ export async function listConversationsHandler(
   // cada lugar tinha a sua cópia, trocar uma só fazia a lista ordenar por uma
   // pergunta e a posição responder outra — sem sintoma nenhum, porque as duas
   // telas continuam populadas e plausíveis.
-  const sortCol = isQueue ? ORDEM_DA_ESPERA.coluna : "last_message_at";
-  const ordem = isQueue ? ORDEM_DA_ESPERA.opcoes : ({ ascending: false, nullsFirst: false } as const);
-  const asc = isQueue;
+  // `?ordem=` só vale fora da Fila (a Fila tem a régua dela, acima): "antigas" inverte a última mensagem;
+  // "espera" põe no topo quem aguarda resposta há mais tempo. O cursor acompanha a coluna e a direção.
+  const sortCol = isQueue ? ORDEM_DA_ESPERA.coluna : q.ordem === "espera" ? "awaiting_since" : "last_message_at";
+  const asc = isQueue || q.ordem === "antigas" || q.ordem === "espera";
+  const ordem = isQueue ? ORDEM_DA_ESPERA.opcoes : ({ ascending: asc, nullsFirst: false } as const);
 
   let query = supabase
     .from("conversations")
@@ -338,6 +340,7 @@ export async function listConversationsHandler(
       query = query.in("contact_id", contatos.length > 0 ? contatos : ["00000000-0000-0000-0000-000000000000"]);
     }
   }
+  if (q.agente_ia) query = query.eq("active_ai_agent_id", q.agente_ia);
   if (q.msg_desde) query = query.gte("last_message_at", q.msg_desde);
   if (q.msg_ate) query = query.lte("last_message_at", q.msg_ate);
   // Canal desativado nunca entra na inbox (quarentena): exclui as conversas

@@ -33,6 +33,7 @@ import {
 } from "@/lib/inbox/marcador-da-conversa";
 import { termoSemAcento } from "@/lib/inbox/termo-de-busca";
 import { useAuth } from "@/hooks/auth/AuthProvider";
+import { SeletorDeAgenteDeIa } from "@/components/inbox/SeletorDeAgenteDeIa";
 import { useContactTagVocabulary } from "@/hooks/contacts/useContactTagVocabulary";
 import { useConversationTagVocabulary } from "@/hooks/inbox/useConversationTags";
 import { useConversationCounts } from "@/hooks/inbox/useConversationCounts";
@@ -158,6 +159,10 @@ export interface InboxFiltersValue {
   msg_ate?: string;
   /** O contato tem negócio aberto (`com`) ou não tem nenhum (`sem`). Ausente = todos. */
   negocio?: "com" | "sem";
+  /** Ordem da lista; ausente = mais recentes primeiro. */
+  ordem?: "recentes" | "antigas" | "espera";
+  /** Só as conversas conduzidas por este agente de IA (id). */
+  agente_ia?: string;
 }
 
 /**
@@ -613,6 +618,8 @@ export function InboxFilters({ value, onChange, filas: filasDaOrganizacao, abasI
   // fora (ou Esc). Os controles ficam MONTADOS e só escondidos: o seletor de etiqueta não pode desmontar
   // com o menu aberto, e quem tem filtro ligado não perde o estado ao fechar o painel.
   const [painelAberto, setPainelAberto] = useState(false);
+  // O seletor de agente de IA só monta depois da primeira abertura (não pede a lista de agentes à toa).
+  const [painelJaAbriu, setPainelJaAbriu] = useState(false);
   const painelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!painelAberto) return;
@@ -635,7 +642,7 @@ export function InboxFilters({ value, onChange, filas: filasDaOrganizacao, abasI
   }, [painelAberto]);
   const tagsAplicadas = value.tag == null ? 0 : typeof value.tag === "string" ? (value.tag === "" ? 0 : 1) : value.tag.length > 0 ? 1 : 0;
   const filtrosAplicados =
-    [value.channel_session_id, value.assigned_to, value.sector_id, value.resposta, value.sem_resposta_horas, value.negocio, value.msg_desde, value.msg_ate].filter((x) => x != null && x !== "").length + tagsAplicadas;
+    [value.channel_session_id, value.assigned_to, value.sector_id, value.resposta, value.sem_resposta_horas, value.negocio, value.msg_desde, value.msg_ate, value.agente_ia, value.ordem].filter((x) => x != null && x !== "").length + tagsAplicadas;
   const limparFiltros = () =>
     onChange({
       ...value,
@@ -649,6 +656,8 @@ export function InboxFilters({ value, onChange, filas: filasDaOrganizacao, abasI
       negocio: undefined,
       msg_desde: undefined,
       msg_ate: undefined,
+      agente_ia: undefined,
+      ordem: undefined,
     });
 
   return (
@@ -715,7 +724,10 @@ export function InboxFilters({ value, onChange, filas: filasDaOrganizacao, abasI
             aria-expanded={painelAberto}
             aria-controls="painel-de-filtros-da-inbox"
             data-testid="abrir-filtros-da-inbox"
-            onClick={() => setPainelAberto((a) => !a)}
+            onClick={() => {
+              setPainelJaAbriu(true);
+              setPainelAberto((a) => !a);
+            }}
             className={cn(
               "flex h-9 shrink-0 items-center gap-1 rounded-full border px-3 text-xs font-medium transition-colors",
               "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
@@ -1017,6 +1029,20 @@ export function InboxFilters({ value, onChange, filas: filasDaOrganizacao, abasI
               <SelectItem value="sem">{t("Sem negócio aberto")}</SelectItem>
             </SelectContent>
           </Select>
+          <Select
+            value={value.ordem ?? "recentes"}
+            onValueChange={(v) => onChange({ ...value, ordem: v === "recentes" ? undefined : (v as "antigas" | "espera") })}
+          >
+            <SelectTrigger className={cn("h-8 w-auto gap-1 text-xs", value.ordem != null && "border-accent bg-accent-soft text-accent")} aria-label={t("Ordem da lista")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="recentes">{t("Mais recentes primeiro")}</SelectItem>
+              <SelectItem value="antigas">{t("Mais antigas primeiro")}</SelectItem>
+              <SelectItem value="espera">{t("Esperando há mais tempo")}</SelectItem>
+            </SelectContent>
+          </Select>
+          {painelJaAbriu && roleAtLeast(activeOrg?.role, "manager") && <SeletorDeAgenteDeIa value={value.agente_ia} onChange={(id) => onChange({ ...value, agente_ia: id })} />}
           <label className="flex items-center gap-1 text-xs text-muted-foreground">
             {t("De")}
             <input
