@@ -13,6 +13,8 @@ export interface FluxoDaLista {
   id: string;
   nome: string;
   pasta_id: string | null;
+  gatilhos: { tipo: string; conta: string | null }[];
+  passos: string[];
   ativo: boolean;
   versao: number;
   publicado: boolean;

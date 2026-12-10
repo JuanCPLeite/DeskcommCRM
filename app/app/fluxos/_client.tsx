@@ -20,12 +20,16 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { useApagarPasta, useArquivarFluxo, useAtivarFluxo, useCriarFluxo, useCriarPasta, useDuplicarFluxo, useFluxos, useImportarFluxo, useMoverFluxo, usePastasDeFluxos, useRenomearFluxo, useRenomearPasta, type FluxoDaLista, type PastaDeFluxo } from "@/hooks/fluxos/useFluxos";
+import { GATILHO_VISUAL, VISUAL } from "@/components/fluxos/visual";
+import { useApagarPasta, useArquivarFluxo, useAtivarFluxo, useCriarFluxo, useContasDoFluxo, useCriarPasta, useDuplicarFluxo, useFluxos, useImportarFluxo, useMoverFluxo, usePastasDeFluxos, useRenomearFluxo, useRenomearPasta, type FluxoDaLista, type PastaDeFluxo } from "@/hooks/fluxos/useFluxos";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { ApiError } from "@/lib/api/types";
+import { filtrarFluxos, haFiltroAtivo, SEM_FILTROS, type FiltrosDaLista } from "@/lib/fluxos/busca-da-lista";
+import { CANAIS, ROTULO_DO_CANAL } from "@/lib/fluxos/canais";
+import { TIPOS_DE_GATILHO } from "@/lib/fluxos/schema";
 import type { ResumoDoFluxo } from "@/lib/fluxos/relatorio";
-import { Copy, DotsThree, DownloadSimple, FlowArrow, FolderSimple, FolderSimplePlus, PencilSimple, Plus, Trash, UploadSimple } from "@/lib/ui/icons";
+import { Copy, DotsThree, DownloadSimple, FlowArrow, FolderSimple, FolderSimplePlus, MagnifyingGlass, PencilSimple, Plus, Trash, UploadSimple } from "@/lib/ui/icons";
 
 function problemasDoErro(e: unknown): string[] {
   if (e instanceof ApiError) {
@@ -82,6 +86,8 @@ export function ListaDeFluxos() {
   const arquivar = useArquivarFluxo();
   const duplicar = useDuplicarFluxo();
   const pastasQ = usePastasDeFluxos();
+  const contasQ = useContasDoFluxo();
+  const [filtros, setFiltros] = useState<FiltrosDaLista>(SEM_FILTROS);
   const criarPasta = useCriarPasta();
   const renomearPasta = useRenomearPasta();
   const apagarPasta = useApagarPasta();
@@ -196,7 +202,11 @@ export function ListaDeFluxos() {
   const pastas = pastasQ.data ?? [];
   const contagemPorPasta = new Map<string, number>();
   for (const f of todos) if (f.pasta_id) contagemPorPasta.set(f.pasta_id, (contagemPorPasta.get(f.pasta_id) ?? 0) + 1);
-  const fluxos = todos.filter((f) => (pastaAtual === "todas" ? true : pastaAtual === "sem" ? f.pasta_id === null : f.pasta_id === pastaAtual));
+  const naPasta = todos.filter((f) => (pastaAtual === "todas" ? true : pastaAtual === "sem" ? f.pasta_id === null : f.pasta_id === pastaAtual));
+  const rotulos = { gatilho: (tipo: string) => t((GATILHO_VISUAL as Record<string, { titulo: string }>)[tipo]?.titulo ?? tipo), passo: (tipo: string) => t((VISUAL as Record<string, { rotulo: string }>)[tipo]?.rotulo ?? tipo) };
+  const fluxos = filtrarFluxos(naPasta, filtros, contasQ.data ?? [], rotulos);
+  const filtrando = haFiltroAtivo(filtros);
+  const mudar = (parcial: Partial<FiltrosDaLista>) => setFiltros((f) => ({ ...f, ...parcial }));
 
   return (
     <div className="space-y-4 p-6">
@@ -267,6 +277,81 @@ export function ListaDeFluxos() {
         </nav>
       )}
 
+      {todos.length > 0 && (
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center" data-testid="busca-de-fluxos">
+          <div className="relative min-w-0 flex-1">
+            <MagnifyingGlass size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input
+              value={filtros.texto}
+              onChange={(e) => mudar({ texto: e.target.value })}
+              placeholder={t("Buscar por nome, gatilho, passo, canal ou conta")}
+              aria-label={t("Buscar fluxos")}
+              className="pl-9"
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Select value={filtros.estado} onValueChange={(v) => mudar({ estado: v as FiltrosDaLista["estado"] })}>
+              <SelectTrigger className="w-44" aria-label={t("Filtrar por situação")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">{t("Toda situação")}</SelectItem>
+                <SelectItem value="no_ar">{t("No ar")}</SelectItem>
+                <SelectItem value="desligado">{t("Desligado")}</SelectItem>
+                <SelectItem value="rascunho">{t("Rascunho")}</SelectItem>
+                <SelectItem value="nao_publicado">{t("Alterações não publicadas")}</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={filtros.gatilho} onValueChange={(v) => mudar({ gatilho: v })}>
+              <SelectTrigger className="w-44" aria-label={t("Filtrar por gatilho")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">{t("Todo gatilho")}</SelectItem>
+                {TIPOS_DE_GATILHO.map((tipo) => (
+                  <SelectItem key={tipo} value={tipo}>
+                    {t(GATILHO_VISUAL[tipo].titulo)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={filtros.passo} onValueChange={(v) => mudar({ passo: v })}>
+              <SelectTrigger className="w-44" aria-label={t("Filtrar por passo")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">{t("Todo passo")}</SelectItem>
+                {(Object.keys(VISUAL) as (keyof typeof VISUAL)[])
+                  .filter((tipo) => tipo !== "gatilho")
+                  .map((tipo) => (
+                    <SelectItem key={tipo} value={tipo}>
+                      {t(VISUAL[tipo].rotulo)}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+            <Select value={filtros.canal} onValueChange={(v) => mudar({ canal: v as FiltrosDaLista["canal"] })}>
+              <SelectTrigger className="w-40" aria-label={t("Filtrar por canal")}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">{t("Todo canal")}</SelectItem>
+                {CANAIS.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {ROTULO_DO_CANAL[c]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {filtrando && (
+              <Button variant="ghost" size="sm" onClick={() => setFiltros(SEM_FILTROS)}>
+                {t("Limpar filtros")}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
       {problemas && (
         <Card className="border-destructive/40 p-4" role="alert">
           <p className="font-medium">{t("Esse arquivo não é um fluxo válido.")}</p>
@@ -287,6 +372,8 @@ export function ListaDeFluxos() {
         <Card className="p-4" role="alert">
           {t("Não foi possível carregar os fluxos.")}
         </Card>
+      ) : todos.length > 0 && fluxos.length === 0 && filtrando ? (
+        <Card className="p-6 text-center text-sm text-muted-foreground">{t("Nenhum fluxo bate com a busca e os filtros.")}</Card>
       ) : todos.length > 0 && fluxos.length === 0 ? (
         <Card className="p-6 text-center text-sm text-muted-foreground">{t("Nenhum fluxo nesta pasta ainda. Use \"Mover para pasta\" no menu de um fluxo.")}</Card>
       ) : fluxos.length === 0 ? (

@@ -12,6 +12,7 @@ import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
+import { indiceDoFluxo } from "@/lib/fluxos/busca-da-lista";
 import { RESUMO_VAZIO, type ResumoDoFluxo } from "@/lib/fluxos/relatorio";
 import { criarFluxo, listarFluxos, resumosDosFluxos } from "@/lib/fluxos/store";
 import { traduzir } from "@/lib/i18n/dicionario";
@@ -46,6 +47,8 @@ export async function GET(): Promise<NextResponse> {
           id: f.id,
           nome: f.nome,
           pasta_id: f.pastaId,
+          // O que a busca da lista procura: gatilhos e tipos de passo do RASCUNHO (o que a pessoa vê e edita).
+          ...indiceDoFluxo(f.rascunho),
           ativo: f.ativo,
           versao: f.versao,
           publicado: f.publicado !== null,
