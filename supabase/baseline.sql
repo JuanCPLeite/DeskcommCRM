@@ -90170,3 +90170,49 @@ comment on table public.platform_meta_social_app is
   'Os apps Meta DESTA INSTALAÇÃO para Instagram/Facebook, em até duas vagas (id 1 e 2): ID do app e da configuração do login (públicos), chave secreta que assina o webhook e token de verificação do handshake (cifrados). A vaga 1 é o app em uso; a vaga 2 convive com ela para provar o login novo. Server-side only: RLS ligada sem policies e grants revogados de anon/authenticated.';
 
 notify pgrst, 'reload schema';
+
+-- ─── 9673 · pastas dos Fluxos ───
+--
+-- `fluxo_pastas` + `fluxos.pasta_id`. Idempotente e auto-curativo: nada a deduplicar, a coluna nasce nula.
+create table if not exists public.fluxo_pastas (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations(id) on delete cascade,
+  nome text not null,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint fluxo_pastas_nome_check check (btrim(nome) <> '' and char_length(nome) <= 60)
+);
+
+-- Duas pastas com o mesmo nome na mesma organização só confundem quem move fluxo: o nome é único, sem ligar para caixa.
+create unique index if not exists uq_fluxo_pastas_org_nome
+  on public.fluxo_pastas (organization_id, lower(btrim(nome)));
+
+-- Apagar a pasta NÃO apaga o fluxo: ele volta para "sem pasta".
+alter table public.fluxos
+  add column if not exists pasta_id uuid references public.fluxo_pastas(id) on delete set null;
+
+create index if not exists idx_fluxos_org_pasta
+  on public.fluxos (organization_id, pasta_id)
+  where archived_at is null;
+
+comment on table public.fluxo_pastas is
+  'Pastas para organizar os Fluxos de uma organização (um nível, só nome). O fluxo aponta para a pasta por fluxos.pasta_id; sem pasta = null.';
+
+alter table public.fluxo_pastas enable row level security;
+
+drop policy if exists tenant_isolation_fluxo_pastas_all on public.fluxo_pastas;
+create policy tenant_isolation_fluxo_pastas_all on public.fluxo_pastas
+  for all
+  using (organization_id in (select public.fn_user_org_ids()))
+  with check (organization_id in (select public.fn_user_org_ids()));
+
+revoke all on public.fluxo_pastas from anon;
+grant select, insert, update, delete on public.fluxo_pastas to authenticated, service_role;
+
+drop trigger if exists trg_fluxo_pastas_updated_at on public.fluxo_pastas;
+create trigger trg_fluxo_pastas_updated_at
+  before update on public.fluxo_pastas
+  for each row execute function public.fn_set_updated_at();
+
+notify pgrst, 'reload schema';

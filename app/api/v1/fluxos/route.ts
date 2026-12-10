@@ -45,6 +45,7 @@ export async function GET(): Promise<NextResponse> {
         fluxos: fluxos.map((f) => ({
           id: f.id,
           nome: f.nome,
+          pasta_id: f.pastaId,
           ativo: f.ativo,
           versao: f.versao,
           publicado: f.publicado !== null,

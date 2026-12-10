@@ -9222,6 +9222,49 @@ export type Database = {
           },
         ];
       };
+      fluxo_pastas: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          nome: string;
+          organization_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          nome: string;
+          organization_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          nome?: string;
+          organization_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fluxo_pastas_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fluxo_pastas_organization_id_fkey";
+            columns: ["organization_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       fluxos: {
         Row: {
           archived_at: string | null;
@@ -9231,6 +9274,7 @@ export type Database = {
           id: string;
           nome: string;
           organization_id: string;
+          pasta_id: string | null;
           publicado: Json | null;
           publicado_em: string | null;
           rascunho: Json;
@@ -9246,6 +9290,7 @@ export type Database = {
           id?: string;
           nome: string;
           organization_id: string;
+          pasta_id?: string | null;
           publicado?: Json | null;
           publicado_em?: string | null;
           rascunho?: Json;
@@ -9260,6 +9305,7 @@ export type Database = {
           id?: string;
           nome?: string;
           organization_id?: string;
+          pasta_id?: string | null;
           publicado?: Json | null;
           publicado_em?: string | null;
           rascunho?: Json;
@@ -9272,6 +9318,13 @@ export type Database = {
             columns: ["created_by"];
             isOneToOne: false;
             referencedRelation: "users";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fluxos_pasta_id_fkey";
+            columns: ["pasta_id"];
+            isOneToOne: false;
+            referencedRelation: "fluxo_pastas";
             referencedColumns: ["id"];
           },
           {

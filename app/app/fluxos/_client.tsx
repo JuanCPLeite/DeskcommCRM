@@ -17,14 +17,15 @@ import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { useArquivarFluxo, useAtivarFluxo, useCriarFluxo, useDuplicarFluxo, useFluxos, useImportarFluxo, useRenomearFluxo, type FluxoDaLista } from "@/hooks/fluxos/useFluxos";
+import { useApagarPasta, useArquivarFluxo, useAtivarFluxo, useCriarFluxo, useCriarPasta, useDuplicarFluxo, useFluxos, useImportarFluxo, useMoverFluxo, usePastasDeFluxos, useRenomearFluxo, useRenomearPasta, type FluxoDaLista, type PastaDeFluxo } from "@/hooks/fluxos/useFluxos";
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { ApiError } from "@/lib/api/types";
 import type { ResumoDoFluxo } from "@/lib/fluxos/relatorio";
-import { Copy, DotsThree, DownloadSimple, FlowArrow, PencilSimple, Plus, Trash, UploadSimple } from "@/lib/ui/icons";
+import { Copy, DotsThree, DownloadSimple, FlowArrow, FolderSimple, FolderSimplePlus, PencilSimple, Plus, Trash, UploadSimple } from "@/lib/ui/icons";
 
 function problemasDoErro(e: unknown): string[] {
   if (e instanceof ApiError) {
@@ -60,6 +61,16 @@ function ResumoDoCard({ resumo }: { resumo: ResumoDoFluxo }) {
   );
 }
 
+function ChipDePasta({ ativo, onClick, rotulo, contagem, comIcone }: { ativo: boolean; onClick: () => void; rotulo: string; contagem: number; comIcone?: boolean }) {
+  return (
+    <Button variant={ativo ? "secondary" : "ghost"} size="sm" onClick={onClick} aria-pressed={ativo}>
+      {comIcone && <FolderSimple size={16} aria-hidden />}
+      <span className="max-w-40 truncate">{rotulo}</span>
+      <span className="text-xs tabular-nums text-muted-foreground">{contagem}</span>
+    </Button>
+  );
+}
+
 export function ListaDeFluxos() {
   const t = useT();
   const idioma = useTagDeIdioma();
@@ -70,6 +81,19 @@ export function ListaDeFluxos() {
   const ativar = useAtivarFluxo();
   const arquivar = useArquivarFluxo();
   const duplicar = useDuplicarFluxo();
+  const pastasQ = usePastasDeFluxos();
+  const criarPasta = useCriarPasta();
+  const renomearPasta = useRenomearPasta();
+  const apagarPasta = useApagarPasta();
+  const mover = useMoverFluxo();
+  // "todas" = sem filtro; "sem" = fluxos fora de qualquer pasta; senão, o id da pasta.
+  const [pastaAtual, setPastaAtual] = useState<string>("todas");
+  const [novaPastaAberta, setNovaPastaAberta] = useState(false);
+  const [pastaParaRenomear, setPastaParaRenomear] = useState<PastaDeFluxo | null>(null);
+  const [pastaParaApagar, setPastaParaApagar] = useState<PastaDeFluxo | null>(null);
+  const [paraMover, setParaMover] = useState<FluxoDaLista | null>(null);
+  const [destinoDaMudanca, setDestinoDaMudanca] = useState<string>("sem");
+  const [nomeDaPasta, setNomeDaPasta] = useState("");
   const renomear = useRenomearFluxo();
   const [paraDuplicar, setParaDuplicar] = useState<FluxoDaLista | null>(null);
   const [paraRenomear, setParaRenomear] = useState<FluxoDaLista | null>(null);
@@ -84,9 +108,46 @@ export function ListaDeFluxos() {
     const n = nome.trim();
     if (!n) return;
     const id = await criar.mutateAsync(n);
+    // Criado com uma pasta aberta: o fluxo já nasce nela.
+    if (pastaAtual !== "todas" && pastaAtual !== "sem") await mover.mutateAsync({ id, pasta_id: pastaAtual });
     setNovoAberto(false);
     setNome("");
     router.push(`/app/fluxos/${id}`);
+  }
+
+  async function confirmarNovaPasta() {
+    const n = nomeDaPasta.trim();
+    if (!n) return;
+    const id = await criarPasta.mutateAsync(n);
+    setNovaPastaAberta(false);
+    setNomeDaPasta("");
+    setPastaAtual(id);
+  }
+
+  async function confirmarRenomearPasta() {
+    const n = nomeDaPasta.trim();
+    if (!pastaParaRenomear || !n) return;
+    await renomearPasta.mutateAsync({ id: pastaParaRenomear.id, nome: n });
+    setPastaParaRenomear(null);
+  }
+
+  async function confirmarApagarPasta() {
+    if (!pastaParaApagar) return;
+    const id = pastaParaApagar.id;
+    await apagarPasta.mutateAsync(id);
+    if (pastaAtual === id) setPastaAtual("todas");
+    setPastaParaApagar(null);
+  }
+
+  function abrirMover(f: FluxoDaLista) {
+    setDestinoDaMudanca(f.pasta_id ?? "sem");
+    setParaMover(f);
+  }
+
+  async function confirmarMover() {
+    if (!paraMover) return;
+    await mover.mutateAsync({ id: paraMover.id, pasta_id: destinoDaMudanca === "sem" ? null : destinoDaMudanca });
+    setParaMover(null);
   }
 
   function abrirDuplicar(f: FluxoDaLista) {
@@ -131,7 +192,11 @@ export function ListaDeFluxos() {
     }
   }
 
-  const fluxos = q.data ?? [];
+  const todos = q.data ?? [];
+  const pastas = pastasQ.data ?? [];
+  const contagemPorPasta = new Map<string, number>();
+  for (const f of todos) if (f.pasta_id) contagemPorPasta.set(f.pasta_id, (contagemPorPasta.get(f.pasta_id) ?? 0) + 1);
+  const fluxos = todos.filter((f) => (pastaAtual === "todas" ? true : pastaAtual === "sem" ? f.pasta_id === null : f.pasta_id === pastaAtual));
 
   return (
     <div className="space-y-4 p-6">
@@ -155,6 +220,53 @@ export function ListaDeFluxos() {
         </div>
       </header>
 
+      {(pastas.length > 0 || todos.length > 0) && (
+        <nav className="flex flex-wrap items-center gap-2" aria-label={t("Pastas")} data-testid="pastas-de-fluxos">
+          <ChipDePasta ativo={pastaAtual === "todas"} onClick={() => setPastaAtual("todas")} rotulo={t("Todos")} contagem={todos.length} />
+          {pastas.length > 0 && (
+            <ChipDePasta ativo={pastaAtual === "sem"} onClick={() => setPastaAtual("sem")} rotulo={t("Sem pasta")} contagem={todos.filter((f) => f.pasta_id === null).length} />
+          )}
+          {pastas.map((p) => (
+            <span key={p.id} className="inline-flex items-center">
+              <ChipDePasta ativo={pastaAtual === p.id} onClick={() => setPastaAtual(p.id)} rotulo={p.nome} contagem={contagemPorPasta.get(p.id) ?? 0} comIcone />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={`${t("Ações da pasta")} ${p.nome}`}>
+                    <DotsThree size={16} weight="bold" aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setNomeDaPasta(p.nome);
+                      setPastaParaRenomear(p);
+                    }}
+                  >
+                    <PencilSimple size={16} aria-hidden />
+                    <span>{t("Renomear pasta")}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="text-destructive" onSelect={() => setPastaParaApagar(p)}>
+                    <Trash size={16} aria-hidden />
+                    <span>{t("Apagar pasta")}</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </span>
+          ))}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setNomeDaPasta("");
+              setNovaPastaAberta(true);
+            }}
+          >
+            <FolderSimplePlus size={16} aria-hidden />
+            <span>{t("Nova pasta")}</span>
+          </Button>
+        </nav>
+      )}
+
       {problemas && (
         <Card className="border-destructive/40 p-4" role="alert">
           <p className="font-medium">{t("Esse arquivo não é um fluxo válido.")}</p>
@@ -175,6 +287,8 @@ export function ListaDeFluxos() {
         <Card className="p-4" role="alert">
           {t("Não foi possível carregar os fluxos.")}
         </Card>
+      ) : todos.length > 0 && fluxos.length === 0 ? (
+        <Card className="p-6 text-center text-sm text-muted-foreground">{t("Nenhum fluxo nesta pasta ainda. Use \"Mover para pasta\" no menu de um fluxo.")}</Card>
       ) : fluxos.length === 0 ? (
         <EmptyState
           icon={FlowArrow}
@@ -232,6 +346,10 @@ export function ListaDeFluxos() {
                         <PencilSimple size={16} aria-hidden />
                         <span>{t("Renomear")}</span>
                       </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => abrirMover(f)}>
+                        <FolderSimple size={16} aria-hidden />
+                        <span>{t("Mover para pasta")}</span>
+                      </DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => abrirDuplicar(f)}>
                         <Copy size={16} aria-hidden />
                         <span>{t("Duplicar")}</span>
@@ -280,6 +398,72 @@ export function ListaDeFluxos() {
             <Button onClick={() => void criarEAbrir()} disabled={!nome.trim() || criar.isPending}>
               {t("Criar e abrir")}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={novaPastaAberta} onOpenChange={setNovaPastaAberta}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("Nova pasta")}</DialogTitle>
+            <DialogDescription>{t("Pastas separam seus fluxos por assunto, campanha ou cliente.")}</DialogDescription>
+          </DialogHeader>
+          <Input autoFocus value={nomeDaPasta} maxLength={60} placeholder={t("Ex.: Campanha de Natal")} aria-label={t("Nome da pasta")} onChange={(e) => setNomeDaPasta(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void confirmarNovaPasta(); }} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setNovaPastaAberta(false)}>{t("Cancelar")}</Button>
+            <Button onClick={() => void confirmarNovaPasta()} disabled={!nomeDaPasta.trim() || criarPasta.isPending}>{t("Criar pasta")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={pastaParaRenomear !== null} onOpenChange={(o) => !o && setPastaParaRenomear(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("Renomear pasta")}</DialogTitle>
+          </DialogHeader>
+          <Input autoFocus value={nomeDaPasta} maxLength={60} aria-label={t("Nome da pasta")} onChange={(e) => setNomeDaPasta(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void confirmarRenomearPasta(); }} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPastaParaRenomear(null)}>{t("Cancelar")}</Button>
+            <Button onClick={() => void confirmarRenomearPasta()} disabled={!nomeDaPasta.trim() || renomearPasta.isPending}>{t("Salvar")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={pastaParaApagar !== null} onOpenChange={(o) => !o && setPastaParaApagar(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("Apagar esta pasta?")}</DialogTitle>
+            <DialogDescription>{t("Os fluxos dela não são apagados: voltam para \"Sem pasta\".")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPastaParaApagar(null)}>{t("Cancelar")}</Button>
+            <Button variant="destructive" onClick={() => void confirmarApagarPasta()} disabled={apagarPasta.isPending}>{t("Apagar pasta")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={paraMover !== null} onOpenChange={(o) => !o && setParaMover(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("Mover para pasta")}</DialogTitle>
+            <DialogDescription>{t("O que está no ar não muda: só o lugar do fluxo na lista.")}</DialogDescription>
+          </DialogHeader>
+          <Select value={destinoDaMudanca} onValueChange={setDestinoDaMudanca}>
+            <SelectTrigger aria-label={t("Pasta de destino")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="sem">{t("Sem pasta")}</SelectItem>
+              {pastas.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.nome}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setParaMover(null)}>{t("Cancelar")}</Button>
+            <Button onClick={() => void confirmarMover()} disabled={mover.isPending}>{t("Mover")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

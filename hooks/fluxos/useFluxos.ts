@@ -12,6 +12,7 @@ import type { ResumoDoFluxo } from "@/lib/fluxos/relatorio";
 export interface FluxoDaLista {
   id: string;
   nome: string;
+  pasta_id: string | null;
   ativo: boolean;
   versao: number;
   publicado: boolean;
@@ -156,6 +157,54 @@ export function useRenomearFluxo() {
   const invalidar = useInvalidar();
   return useMutation({
     mutationFn: async (v: { id: string; nome: string }) => apiClient.post(`/api/v1/fluxos/${v.id}/renomear`, { nome: v.nome }),
+    onSuccess: (_d, v) => invalidar(v.id),
+    onError: showApiError,
+  });
+}
+
+export interface PastaDeFluxo {
+  id: string;
+  nome: string;
+}
+
+export function usePastasDeFluxos() {
+  return useQuery({
+    queryKey: ["fluxos", "pastas"],
+    queryFn: async () => (await apiClient.get<{ data: { pastas: PastaDeFluxo[] } }>("/api/v1/fluxos/pastas")).data.pastas,
+  });
+}
+
+export function useCriarPasta() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: async (nome: string) => (await apiClient.post<{ data: { id: string } }>("/api/v1/fluxos/pastas", { nome })).data.id,
+    onSuccess: () => invalidar(),
+    onError: showApiError,
+  });
+}
+
+export function useRenomearPasta() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: async (v: { id: string; nome: string }) => apiClient.patch(`/api/v1/fluxos/pastas/${v.id}`, { nome: v.nome }),
+    onSuccess: () => invalidar(),
+    onError: showApiError,
+  });
+}
+
+export function useApagarPasta() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: async (id: string) => apiClient.delete(`/api/v1/fluxos/pastas/${id}`),
+    onSuccess: () => invalidar(),
+    onError: showApiError,
+  });
+}
+
+export function useMoverFluxo() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: async (v: { id: string; pasta_id: string | null }) => apiClient.post(`/api/v1/fluxos/${v.id}/mover`, { pasta_id: v.pasta_id }),
     onSuccess: (_d, v) => invalidar(v.id),
     onError: showApiError,
   });

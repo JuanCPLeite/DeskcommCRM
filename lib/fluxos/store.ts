@@ -24,9 +24,11 @@ export interface LinhaDeFluxo {
   publicado: unknown | null;
   publicadoEm: string | null;
   updatedAt: string | null;
+  /** A pasta em que o fluxo mora; `null` = sem pasta. */
+  pastaId: string | null;
 }
 
-const COLUNAS = "id, nome, ativo, versao, rascunho, publicado, publicado_em, updated_at";
+const COLUNAS = "id, nome, ativo, versao, rascunho, publicado, publicado_em, updated_at, pasta_id";
 
 function paraLinha(r: Record<string, unknown>): LinhaDeFluxo {
   return {
@@ -38,6 +40,7 @@ function paraLinha(r: Record<string, unknown>): LinhaDeFluxo {
     publicado: r.publicado ?? null,
     publicadoEm: (r.publicado_em as string | null) ?? null,
     updatedAt: (r.updated_at as string | null) ?? null,
+    pastaId: (r.pasta_id as string | null) ?? null,
   };
 }
 
@@ -45,10 +48,10 @@ function falha(contexto: string, e: { code?: string; message?: string }): Error 
   return new Error(`${contexto}: ${e.code ?? e.message ?? "erro"}`);
 }
 
-export async function criarFluxo(db: SupabaseClient, org: string, userId: string | null, nome: string, rascunho: unknown): Promise<{ id: string }> {
+export async function criarFluxo(db: SupabaseClient, org: string, userId: string | null, nome: string, rascunho: unknown, pastaId: string | null = null): Promise<{ id: string }> {
   const { data, error } = await db
     .from("fluxos")
-    .insert({ organization_id: org, nome, rascunho, created_by: userId })
+    .insert({ organization_id: org, nome, rascunho, created_by: userId, pasta_id: pastaId })
     .select("id")
     .single();
   if (error || !data) throw falha("Não foi possível criar o fluxo", error ?? {});
@@ -81,7 +84,8 @@ export async function duplicarFluxo(db: SupabaseClient, org: string, userId: str
   const original = await lerFluxoDaOrg(db, org, id);
   if (!original) return null;
   const base = original.rascunho && typeof original.rascunho === "object" && !Array.isArray(original.rascunho) ? (original.rascunho as Record<string, unknown>) : {};
-  return criarFluxo(db, org, userId, nome, { ...structuredClone(base), nome });
+  // A cópia mora na mesma pasta do original: é onde a pessoa vai procurá-la.
+  return criarFluxo(db, org, userId, nome, { ...structuredClone(base), nome }, original.pastaId);
 }
 
 /** Troca o nome do fluxo na coluna e no rascunho (o canvas lê o nome do rascunho). O publicado não muda: nome não é lógica. */
@@ -635,4 +639,51 @@ export async function resumosDosFluxos(db: SupabaseClient, org: string): Promise
   const resumos: Record<string, ResumoDoFluxo> = {};
   for (const [id, lista] of porFluxo) resumos[id] = resumirExecucoes(lista);
   return { resumos, truncado };
+}
+
+// ─── Pastas ───────────────────────────────────────────────────────────────────
+
+export interface PastaDeFluxo {
+  id: string;
+  nome: string;
+}
+
+export async function listarPastas(db: SupabaseClient, org: string): Promise<PastaDeFluxo[]> {
+  const { data, error } = await db.from("fluxo_pastas").select("id, nome").eq("organization_id", org).order("nome", { ascending: true });
+  if (error) throw falha("Não foi possível listar as pastas", error);
+  return ((data ?? []) as { id: string; nome: string }[]).map((p) => ({ id: p.id, nome: p.nome }));
+}
+
+/** Cria a pasta. `"duplicada"`: já existe uma com este nome (sem ligar para caixa) nesta organização. */
+export async function criarPasta(db: SupabaseClient, org: string, userId: string | null, nome: string): Promise<{ id: string } | "duplicada"> {
+  const { data, error } = await db.from("fluxo_pastas").insert({ organization_id: org, nome, created_by: userId }).select("id").single();
+  if (error?.code === "23505") return "duplicada";
+  if (error || !data) throw falha("Não foi possível criar a pasta", error ?? {});
+  return { id: (data as { id: string }).id };
+}
+
+export async function renomearPasta(db: SupabaseClient, org: string, id: string, nome: string): Promise<"ok" | "nao_encontrada" | "duplicada"> {
+  const { data, error } = await db.from("fluxo_pastas").update({ nome }).eq("organization_id", org).eq("id", id).select("id");
+  if (error?.code === "23505") return "duplicada";
+  if (error) throw falha("Não foi possível renomear a pasta", error);
+  return ((data as unknown[] | null) ?? []).length > 0 ? "ok" : "nao_encontrada";
+}
+
+/** Apaga a pasta; os fluxos dela voltam para "sem pasta" (a FK é `on delete set null`). */
+export async function apagarPasta(db: SupabaseClient, org: string, id: string): Promise<boolean> {
+  const { data, error } = await db.from("fluxo_pastas").delete().eq("organization_id", org).eq("id", id).select("id");
+  if (error) throw falha("Não foi possível apagar a pasta", error);
+  return ((data as unknown[] | null) ?? []).length > 0;
+}
+
+/** Move o fluxo para a pasta (ou para fora de qualquer pasta, com `null`). A pasta precisa ser DESTA organização. */
+export async function moverFluxo(db: SupabaseClient, org: string, id: string, pastaId: string | null): Promise<"ok" | "fluxo_nao_encontrado" | "pasta_nao_encontrada"> {
+  if (pastaId !== null) {
+    const { data, error } = await db.from("fluxo_pastas").select("id").eq("organization_id", org).eq("id", pastaId).maybeSingle();
+    if (error) throw falha("Não foi possível ler a pasta", error);
+    if (!data) return "pasta_nao_encontrada";
+  }
+  const { data, error } = await db.from("fluxos").update({ pasta_id: pastaId }).eq("organization_id", org).eq("id", id).is("archived_at", null).select("id");
+  if (error) throw falha("Não foi possível mover o fluxo", error);
+  return ((data as unknown[] | null) ?? []).length > 0 ? "ok" : "fluxo_nao_encontrado";
 }
