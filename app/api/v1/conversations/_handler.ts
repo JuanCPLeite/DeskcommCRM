@@ -318,6 +318,26 @@ export async function listConversationsHandler(
     const limite = new Date(Date.now() - q.sem_resposta_horas * 3600_000).toISOString();
     query = query.not("awaiting_since", "is", null).lte("awaiting_since", limite);
   }
+  // NEGÓCIO e ETAPA: o contato da conversa tem negócio aberto (nesta etapa)? A resposta vem de `crm_leads`, da
+  // MESMA organização, e entra como lista de contatos — por isso tem TETO: acima dele a rota recusa em vez de
+  // devolver uma lista incompleta calada (refine por etapa, ou use "sem" quando a lista de "com" for grande).
+  if (q.negocio || q.etapa_id) {
+    const TETO_DE_CONTATOS_POR_NEGOCIO = 300;
+    let leads = supabase.from("crm_leads").select("contact_id").eq("organization_id", ctx.organization_id).eq("status", "open").not("contact_id", "is", null);
+    if (q.etapa_id) leads = leads.eq("stage_id", q.etapa_id);
+    const { data: linhasDeLeads, error: erroDeLeads } = await leads.limit(TETO_DE_CONTATOS_POR_NEGOCIO * 4);
+    if (erroDeLeads) throw new ApiError(500, "internal_error", undefined, ctx.requestId, erroDeLeads.message);
+    const contatos = [...new Set(((linhasDeLeads ?? []) as { contact_id: string }[]).map((l) => l.contact_id))];
+    if (contatos.length > TETO_DE_CONTATOS_POR_NEGOCIO) {
+      throw new ApiError(422, "filtro_amplo_demais", undefined, ctx.requestId, "Há contatos demais com negócio aberto para este filtro. Escolha uma etapa, ou use \"sem negócio\".");
+    }
+    if (q.negocio === "sem") {
+      if (contatos.length > 0) query = query.not("contact_id", "in", `(${contatos.join(",")})`);
+    } else {
+      // "com" ou uma etapa: lista vazia de contatos = nenhuma conversa (UUID impossível mantém a consulta válida).
+      query = query.in("contact_id", contatos.length > 0 ? contatos : ["00000000-0000-0000-0000-000000000000"]);
+    }
+  }
   if (q.msg_desde) query = query.gte("last_message_at", q.msg_desde);
   if (q.msg_ate) query = query.lte("last_message_at", q.msg_ate);
   // Canal desativado nunca entra na inbox (quarentena): exclui as conversas

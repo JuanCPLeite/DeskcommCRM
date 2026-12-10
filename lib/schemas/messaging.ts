@@ -499,6 +499,10 @@ export const listConversationsQuerySchema = z.object({
   /** Esperando resposta NOSSA há pelo menos N horas (`awaiting_since` mais antigo que isso). */
   sem_resposta_horas: z.coerce.number().int().min(1).max(720).optional(),
   /** Período da última mensagem (`last_message_at`): início e fim, ISO-8601. */
+  /** Negócio ABERTO do contato: `com` = tem ao menos um; `sem` = nenhum. */
+  negocio: z.enum(["com", "sem"]).optional(),
+  /** Só contatos com negócio ABERTO nesta etapa do funil. */
+  etapa_id: z.string().uuid().optional(),
   msg_desde: z.string().datetime({ offset: true }).optional(),
   msg_ate: z.string().datetime({ offset: true }).optional(),
   /**

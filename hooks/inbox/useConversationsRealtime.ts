@@ -122,6 +122,9 @@ export interface ConversationsFilters {
   sem_resposta_horas?: number;
   msg_desde?: string;
   msg_ate?: string;
+  /** Negócio aberto do contato (`com`/`sem`) e a etapa do funil dele. */
+  negocio?: "com" | "sem";
+  etapa_id?: string;
   /**
    * A etiqueta, ou VÁRIAS (#1274).
    *
@@ -212,6 +215,8 @@ export function useConversationsRealtime(
       if (filters.sector_id) qs.set("sector_id", filters.sector_id);
       if (filters.resposta) qs.set("resposta", filters.resposta);
       if (filters.sem_resposta_horas) qs.set("sem_resposta_horas", String(filters.sem_resposta_horas));
+      if (filters.negocio) qs.set("negocio", filters.negocio);
+      if (filters.etapa_id) qs.set("etapa_id", filters.etapa_id);
       if (filters.msg_desde) qs.set("msg_desde", filters.msg_desde);
       if (filters.msg_ate) qs.set("msg_ate", filters.msg_ate);
       // `append`, e não `set` (#1274): o filtro aceita várias etiquetas e cada

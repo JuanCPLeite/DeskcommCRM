@@ -144,6 +144,8 @@ async function responderLista(
     // `rota-le-todo-filtro-do-schema` cobra cada chave.
     resposta: url.searchParams.get("resposta") ?? undefined,
     sem_resposta_horas: url.searchParams.get("sem_resposta_horas") ?? undefined,
+    negocio: url.searchParams.get("negocio") ?? undefined,
+    etapa_id: url.searchParams.get("etapa_id") ?? undefined,
     msg_desde: url.searchParams.get("msg_desde") ?? undefined,
     msg_ate: url.searchParams.get("msg_ate") ?? undefined,
     // A aba "Grupos" (Task 10) — mesma rotura que `tag`/`comando` já tiveram

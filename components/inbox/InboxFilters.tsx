@@ -144,6 +144,8 @@ export interface InboxFiltersValue {
   /** Período da última mensagem (dia, `YYYY-MM-DD`, no fuso do navegador). */
   msg_desde?: string;
   msg_ate?: string;
+  /** O contato tem negócio aberto (`com`) ou não tem nenhum (`sem`). Ausente = todos. */
+  negocio?: "com" | "sem";
 }
 
 /**
@@ -920,6 +922,19 @@ export function InboxFilters({ value, onChange, filas: filasDaOrganizacao, abasI
               <SelectItem value="4">{t("Sem resposta há 4h+")}</SelectItem>
               <SelectItem value="24">{t("Sem resposta há 24h+")}</SelectItem>
               <SelectItem value="72">{t("Sem resposta há 3 dias+")}</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select
+            value={value.negocio ?? "todos"}
+            onValueChange={(v) => onChange({ ...value, negocio: v === "todos" ? undefined : (v as "com" | "sem") })}
+          >
+            <SelectTrigger className={cn("h-8 w-auto gap-1 text-xs", value.negocio != null && "border-accent bg-accent-soft text-accent")} aria-label={t("Filtrar por negócio")}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">{t("Com ou sem negócio")}</SelectItem>
+              <SelectItem value="com">{t("Com negócio aberto")}</SelectItem>
+              <SelectItem value="sem">{t("Sem negócio aberto")}</SelectItem>
             </SelectContent>
           </Select>
           <label className="flex items-center gap-1 text-xs text-muted-foreground">
