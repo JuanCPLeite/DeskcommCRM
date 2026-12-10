@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { showApiError } from "@/components/feedback/ApiErrorToast";
 import { apiClient } from "@/lib/api/client";
+import type { ResumoDoFluxo } from "@/lib/fluxos/relatorio";
 
 export interface FluxoDaLista {
   id: string;
@@ -16,6 +17,7 @@ export interface FluxoDaLista {
   publicado: boolean;
   publicado_em: string | null;
   atualizado_em: string | null;
+  resumo: ResumoDoFluxo;
 }
 
 export interface FluxoAberto {

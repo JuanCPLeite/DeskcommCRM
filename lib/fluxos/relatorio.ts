@@ -155,3 +155,61 @@ export function variaveisVisiveis(contexto: Record<string, unknown> | null): Rec
   for (const [k, v] of Object.entries(contexto ?? {})) if (!k.startsWith("_")) saida[k] = v;
   return saida;
 }
+
+/**
+ * O RESUMO de um fluxo para a lista: um punhado de números que cabem num card, sobre as execuções dele.
+ *
+ *  - `entraram`: toda passagem de uma pessoa pelo fluxo;
+ *  - `concluidas` / `esperando` / `falhas`: onde cada uma está agora;
+ *  - `aguardaram`: as que chegaram a uma espera (resposta, clique, tempo) — o universo da taxa;
+ *  - `continuaram`: as que, depois da espera, seguiram em frente (clicaram, responderam ou o prazo venceu e o
+ *    fluxo tomou o desvio dele). O histórico não distingue "clicou" de "prazo venceu", então o número não
+ *    promete clique: o detalhe por botão está no canvas (`RelatorioDoNo`).
+ *
+ * `taxa_continuaram` é `continuaram / aguardaram` em 0..1, ou `null` quando ninguém chegou a uma espera
+ * (dividir por zero viraria "0%", que mente: não houve a quem perguntar).
+ */
+export interface ResumoDoFluxo {
+  entraram: number;
+  concluidas: number;
+  esperando: number;
+  falhas: number;
+  aguardaram: number;
+  continuaram: number;
+  taxa_continuaram: number | null;
+}
+
+export const RESUMO_VAZIO: ResumoDoFluxo = { entraram: 0, concluidas: 0, esperando: 0, falhas: 0, aguardaram: 0, continuaram: 0, taxa_continuaram: null };
+
+type ParaResumir = Pick<ExecucaoLida, "estado" | "noAtual" | "historico">;
+
+/** Esta execução passou por uma espera e já saiu dela? */
+function continuouDepoisDeEsperar(e: ParaResumir): { aguardou: boolean; continuou: boolean } {
+  const historico = Array.isArray(e.historico) ? e.historico : [];
+  let ultimaEspera = -1;
+  historico.forEach((p, i) => {
+    if (p.estado === "esperando") ultimaEspera = i;
+  });
+  if (ultimaEspera === -1) return { aguardou: e.estado === "esperando", continuou: false };
+  // Parada agora naquela mesma espera: ainda não saiu.
+  const paradaNela = e.estado === "esperando" && historico[ultimaEspera]!.no === e.noAtual && ultimaEspera === historico.length - 1;
+  if (paradaNela) return { aguardou: true, continuou: false };
+  // Cancelada parada na espera (fluxo republicado sem o nó, por exemplo): não seguiu.
+  if (e.estado === "cancelada" && ultimaEspera === historico.length - 1) return { aguardou: true, continuou: false };
+  return { aguardou: true, continuou: true };
+}
+
+export function resumirExecucoes(execucoes: readonly ParaResumir[]): ResumoDoFluxo {
+  const r: ResumoDoFluxo = { ...RESUMO_VAZIO };
+  for (const e of execucoes) {
+    r.entraram += 1;
+    if (e.estado === "concluida") r.concluidas += 1;
+    else if (e.estado === "esperando") r.esperando += 1;
+    else if (e.estado === "falhou") r.falhas += 1;
+    const { aguardou, continuou } = continuouDepoisDeEsperar(e);
+    if (aguardou) r.aguardaram += 1;
+    if (continuou) r.continuaram += 1;
+  }
+  r.taxa_continuaram = r.aguardaram > 0 ? r.continuaram / r.aguardaram : null;
+  return r;
+}

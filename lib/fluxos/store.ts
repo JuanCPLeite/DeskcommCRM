@@ -12,7 +12,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { lerFluxo, type Fluxo } from "./schema";
 import { validarGrafo } from "./validar";
 import type { PassoDoHistorico } from "./executor";
-import { contarPorNo, type ContadorDoNo, type ExecucaoLida } from "./relatorio";
+import { contarPorNo, resumirExecucoes, type ContadorDoNo, type ExecucaoLida, type ResumoDoFluxo } from "./relatorio";
 import type { ContextoDoFluxo } from "./variaveis";
 
 export interface LinhaDeFluxo {
@@ -574,4 +574,45 @@ export async function cancelarExecucao(db: SupabaseClient, org: string, fluxoId:
     .select("id");
   if (error) throw falha("Não foi possível cancelar a execução", error);
   return ((data as unknown[] | null) ?? []).length > 0;
+}
+
+/** Quantas execuções a lista de fluxos lê no total (as mais novas): acima disto o resumo vira "pelo menos". */
+export const TETO_DE_EXECUCOES_NO_RESUMO = 20_000;
+
+/**
+ * O resumo de CADA fluxo da organização, numa leitura só (a lista não pode fazer uma chamada por card). Lê as
+ * execuções mais novas até o teto; `truncado` avisa que o número é "pelo menos". Fluxo sem execução não aparece
+ * no mapa: quem lê trata como `RESUMO_VAZIO`.
+ */
+export async function resumosDosFluxos(db: SupabaseClient, org: string): Promise<{ resumos: Record<string, ResumoDoFluxo>; truncado: boolean }> {
+  const porFluxo = new Map<string, { estado: string; noAtual: string | null; historico: PassoDoHistorico[] }[]>();
+  let truncado = true;
+  for (let de = 0; de < TETO_DE_EXECUCOES_NO_RESUMO; de += PAGINA_DO_RELATORIO) {
+    const { data, error } = await db
+      .from("fluxo_execucoes")
+      .select("fluxo_id, estado, no_atual, historico")
+      .eq("organization_id", org)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(de, de + PAGINA_DO_RELATORIO - 1);
+    if (error) throw falha("Não foi possível ler as execuções", error);
+    const linhas = (data ?? []) as Record<string, unknown>[];
+    for (const r of linhas) {
+      const id = r.fluxo_id as string;
+      const lista = porFluxo.get(id) ?? [];
+      lista.push({
+        estado: r.estado as string,
+        noAtual: (r.no_atual as string | null) ?? null,
+        historico: Array.isArray(r.historico) ? (r.historico as PassoDoHistorico[]) : [],
+      });
+      porFluxo.set(id, lista);
+    }
+    if (linhas.length < PAGINA_DO_RELATORIO) {
+      truncado = false;
+      break;
+    }
+  }
+  const resumos: Record<string, ResumoDoFluxo> = {};
+  for (const [id, lista] of porFluxo) resumos[id] = resumirExecucoes(lista);
+  return { resumos, truncado };
 }

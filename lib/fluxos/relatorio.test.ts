@@ -97,3 +97,33 @@ describe("variaveisVisiveis", () => {
     expect(variaveisVisiveis(null)).toEqual({});
   });
 });
+
+import { resumirExecucoes } from "./relatorio";
+
+describe("resumirExecucoes: o que a lista de fluxos mostra", () => {
+  it("sem execução: zeros e taxa nula (não 0%)", () => {
+    const r = resumirExecucoes([]);
+    expect(r).toMatchObject({ entraram: 0, aguardaram: 0, continuaram: 0, taxa_continuaram: null });
+  });
+
+  it("conta quem entrou, onde está, e a taxa de quem esperou e seguiu", () => {
+    const r = resumirExecucoes([
+      // esperou e seguiu até o fim
+      exec({ contactId: "a", estado: "concluida", historico: [h("dm", "esperando"), h("tag", "feito")] }),
+      // parada na espera agora
+      exec({ contactId: "b", estado: "esperando", noAtual: "dm", historico: [h("dm", "esperando")] }),
+      // nunca chegou a uma espera
+      exec({ contactId: "c", estado: "concluida", historico: [h("tag", "feito")] }),
+      // esperou, seguiu e falhou depois
+      exec({ contactId: "d", estado: "falhou", noAtual: "x", historico: [h("dm", "esperando"), h("x", "falhou")] }),
+      // cancelada parada na espera: não seguiu
+      exec({ contactId: "e", estado: "cancelada", historico: [h("dm", "esperando")] }),
+    ]);
+    expect(r).toEqual({ entraram: 5, concluidas: 2, esperando: 1, falhas: 1, aguardaram: 4, continuaram: 2, taxa_continuaram: 0.5 });
+  });
+
+  it("espera que terminou sem nó seguinte (concluída com a espera por último) conta como seguiu", () => {
+    const r = resumirExecucoes([exec({ contactId: "a", estado: "concluida", historico: [h("dm", "esperando")] })]);
+    expect(r.continuaram).toBe(1);
+  });
+});

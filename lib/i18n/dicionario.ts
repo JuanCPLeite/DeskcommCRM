@@ -13371,6 +13371,9 @@ export const DICIONARIO: Traducoes = {
   "Só dá para tentar de novo uma execução que falhou.": { es: "Solo se puede intentar de nuevo una ejecución que falló." },
   // ─── Fluxos: faixa de resultados ───
   "Entraram": { es: "Entraron" },
+  "Continuaram": { es: "Continuaron" },
+  "Concluíram": { es: "Completaron" },
+  "Das pessoas que chegaram a uma espera (clique, resposta ou prazo), quantas seguiram em frente.": { es: "De las personas que llegaron a una espera (clic, respuesta o plazo), cuántas siguieron adelante." },
   "Sucessos": { es: "Éxitos" },
   "Erros": { es: "Errores" },
   // ─── A aba Instagram em Conexões (conexão direta com a Meta) ───

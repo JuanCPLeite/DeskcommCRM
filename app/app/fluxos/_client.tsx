@@ -22,6 +22,7 @@ import { useArquivarFluxo, useAtivarFluxo, useCriarFluxo, useFluxos, useImportar
 import { useTagDeIdioma } from "@/hooks/i18n/useLocaleDeData";
 import { useT } from "@/hooks/i18n/useT";
 import { ApiError } from "@/lib/api/types";
+import type { ResumoDoFluxo } from "@/lib/fluxos/relatorio";
 import { DownloadSimple, FlowArrow, Plus, Trash, UploadSimple } from "@/lib/ui/icons";
 
 function problemasDoErro(e: unknown): string[] {
@@ -31,6 +32,31 @@ function problemasDoErro(e: unknown): string[] {
     return [e.message];
   }
   return [e instanceof Error ? e.message : String(e)];
+}
+
+function ResumoDoCard({ resumo }: { resumo: ResumoDoFluxo }) {
+  const t = useT();
+  if (resumo.entraram === 0) {
+    return <p className="mt-2 text-xs text-muted-foreground">{t("Ninguém passou por este fluxo ainda.")}</p>;
+  }
+  const taxa = resumo.taxa_continuaram === null ? "—" : `${Math.round(resumo.taxa_continuaram * 100)}%`;
+  const itens: { rotulo: string; valor: string | number; dica?: string }[] = [
+    { rotulo: t("Entraram"), valor: resumo.entraram },
+    { rotulo: t("Continuaram"), valor: taxa, dica: t("Das pessoas que chegaram a uma espera (clique, resposta ou prazo), quantas seguiram em frente.") },
+    { rotulo: t("Concluíram"), valor: resumo.concluidas },
+    { rotulo: t("Esperando"), valor: resumo.esperando },
+    { rotulo: t("Falharam"), valor: resumo.falhas },
+  ];
+  return (
+    <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs" data-testid="resumo-do-fluxo">
+      {itens.map((i) => (
+        <div key={i.rotulo} className="flex items-baseline gap-1" title={i.dica}>
+          <dd className="font-semibold tabular-nums">{i.valor}</dd>
+          <dt className="text-muted-foreground">{i.rotulo}</dt>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 export function ListaDeFluxos() {
@@ -145,6 +171,7 @@ export function ListaDeFluxos() {
                       ? `${t("Versão")} ${f.versao} · ${t("publicada em")} ${new Date(f.publicado_em).toLocaleString(idioma)}`
                       : t("Ainda não publicado")}
                   </p>
+                  <ResumoDoCard resumo={f.resumo} />
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <label className="flex items-center gap-2 text-sm">

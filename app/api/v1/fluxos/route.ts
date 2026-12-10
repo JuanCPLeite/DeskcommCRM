@@ -12,7 +12,8 @@ import { z } from "zod";
 import { fail, ok } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { requireRole } from "@/lib/auth/require-role";
-import { criarFluxo, listarFluxos } from "@/lib/fluxos/store";
+import { RESUMO_VAZIO, type ResumoDoFluxo } from "@/lib/fluxos/relatorio";
+import { criarFluxo, listarFluxos, resumosDosFluxos } from "@/lib/fluxos/store";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { requireSupportWrite } from "@/lib/impersonate/support";
 import { logger } from "@/lib/logger";
@@ -31,9 +32,16 @@ export async function GET(): Promise<NextResponse> {
   if (!authz.ok) return authz.response;
   const t = (texto: string) => traduzir(texto, authz.user.idioma);
   try {
-    const fluxos = await listarFluxos(createAdminClient(), authz.org.orgId);
+    const db = createAdminClient();
+    const fluxos = await listarFluxos(db, authz.org.orgId);
+    // Os números são um enfeite da lista: se não saírem, a lista sai sem eles em vez de cair.
+    const { resumos, truncado } = await resumosDosFluxos(db, authz.org.orgId).catch((err) => {
+      logger.warn("[fluxos] não deu para resumir", { organization_id: authz.org.orgId, erro: err instanceof Error ? err.message : String(err) });
+      return { resumos: {} as Record<string, ResumoDoFluxo>, truncado: false };
+    });
     return ok(
       {
+        resumo_truncado: truncado,
         fluxos: fluxos.map((f) => ({
           id: f.id,
           nome: f.nome,
@@ -42,6 +50,7 @@ export async function GET(): Promise<NextResponse> {
           publicado: f.publicado !== null,
           publicado_em: f.publicadoEm,
           atualizado_em: f.updatedAt,
+          resumo: resumos[f.id] ?? RESUMO_VAZIO,
         })),
       },
       { requestId, headers },
