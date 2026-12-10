@@ -287,6 +287,16 @@ export function NoDoFluxo({ id, data, selected }: NodeProps<NoDoCanvas>) {
           >
             <Trash size={16} aria-hidden />
           </button>
+          <button
+            type="button"
+            title={t("Duplicar passo")}
+            aria-label={t("Duplicar passo")}
+            data-testid={`duplicar-no-${id}`}
+            onClick={() => ctx.duplicar(id)}
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-popover text-base shadow-md hover:bg-surface-hover"
+          >
+            <span aria-hidden>📑</span>
+          </button>
         </NodeToolbar>
       )}
       {!ehGatilho && <Handle type="target" position={Position.Left} id="entrada" className="!h-3 !w-3 !border-2 !border-surface !bg-text-muted" />}

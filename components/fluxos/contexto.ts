@@ -27,6 +27,7 @@ export interface ContextoDoCanvas {
   verLog(no: string, aba?: AbaDoLog): void;
   /** Exclui o passo (a lixeira que aparece acima do node selecionado). */
   remover(id: string): void;
+  duplicar(id: string): void;
   /** Cria um passo ligado à porta (`de`, `porta`). */
   adicionar(de: string, porta: string, tipo: TipoDeNo): void;
 }

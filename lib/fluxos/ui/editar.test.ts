@@ -7,6 +7,7 @@ import {
   adicionarPasso,
   atualizarNo,
   avisosDoFluxo,
+  duplicarPasso,
   ligar,
   moverNo,
   organizar,
@@ -244,5 +245,20 @@ describe("avisos de comentário e resposta privada", () => {
   it("não avisa quando a mensagem é DM na janela ou o gatilho não é comentário", () => {
     expect(avisosDoFluxo(fluxoCom("dentro_da_janela")).n1).toBeUndefined();
     expect(avisosDoFluxo(fluxoCom("automatico", "dm")).n1).toBeUndefined();
+  });
+});
+
+describe("duplicarPasso", () => {
+  it("copia o passo com outro id, sem ligações, e o fluxo continua válido", () => {
+    const { fluxo, id } = adicionarPasso(base(), base().gatilhos[0]!.id, "saida", "esperar");
+    const d = duplicarPasso(fluxo, id)!;
+    expect(d.id).not.toBe(id);
+    expect(d.fluxo.nos).toHaveLength(fluxo.nos.length + 1);
+    expect(d.fluxo.nos.find((n) => n.id === d.id)?.tipo).toBe("esperar");
+    expect(d.fluxo.ligacoes.filter((l) => l.de === d.id || l.para === d.id)).toHaveLength(0);
+    expect(lerFluxo(d.fluxo).ok).toBe(true);
+  });
+  it("devolve null para id que não existe", () => {
+    expect(duplicarPasso(base(), "nao-existe")).toBeNull();
   });
 });

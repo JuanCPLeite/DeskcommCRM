@@ -45,6 +45,7 @@ import {
   moverNo,
   organizar,
   removerNo,
+  duplicarPasso,
 } from "@/lib/fluxos/ui/editar";
 import { fluxoParaCanvas, type NoDoCanvas } from "@/lib/fluxos/ui/grafo-para-canvas";
 import { ArrowLeft, DownloadSimple, Play, Plus, Trash, TreeStructure } from "@/lib/ui/icons";
@@ -207,6 +208,16 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
     },
     [f],
   );
+  const duplicar = useCallback(
+    (rid: string) => {
+      const r = duplicarPasso(f, rid);
+      if (!r) return;
+      setF(r.fluxo);
+      setSujo(true);
+      setSelecionado(r.id);
+    },
+    [f],
+  );
   const remover = useCallback(
     (rid: string) => {
       mudar((fl) => removerNo(fl, rid));
@@ -221,8 +232,8 @@ function Canvas({ id, fluxoInicial, ativo, versao }: PropsDoCanvas) {
     setSelecionado(null);
   }, []);
   const contexto = useMemo(
-    () => ({ ligacoes: f.ligacoes, avisos, adicionar, contas: mapaDeContas, gatilhos: f.gatilhos, canaisDoFluxo: canaisAtuais, canalDaConta, remover, contadores: contadoresQ.data?.contadores ?? {}, verLog }),
-    [f.ligacoes, avisos, adicionar, mapaDeContas, f.gatilhos, canaisAtuais, canalDaConta, remover, contadoresQ.data?.contadores, verLog],
+    () => ({ ligacoes: f.ligacoes, avisos, adicionar, contas: mapaDeContas, gatilhos: f.gatilhos, canaisDoFluxo: canaisAtuais, canalDaConta, remover, duplicar, contadores: contadoresQ.data?.contadores ?? {}, verLog }),
+    [f.ligacoes, avisos, adicionar, mapaDeContas, f.gatilhos, canaisAtuais, canalDaConta, remover, duplicar, contadoresQ.data?.contadores, verLog],
   );
   const nomesDosNos = useMemo(() => Object.fromEntries(f.nos.map((n) => [n.id, t(VISUAL[n.tipo].rotulo)])), [f.nos, t]);
 

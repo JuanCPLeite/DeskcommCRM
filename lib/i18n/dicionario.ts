@@ -13374,6 +13374,7 @@ export const DICIONARIO: Traducoes = {
   "Continuaram": { es: "Continuaron" },
   "Filtrar por quem deve resposta": { es: "Filtrar por a quién se le debe respuesta" },
   "Filtrar por negócio": { es: "Filtrar por negocio" },
+  "Duplicar passo": { es: "Duplicar paso" },
   "Com ou sem negócio": { es: "Con o sin negocio" },
   "Com negócio aberto": { es: "Con negocio abierto" },
   "Sem negócio aberto": { es: "Sin negocio abierto" },

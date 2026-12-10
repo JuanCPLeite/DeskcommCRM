@@ -1060,9 +1060,8 @@ export interface PropsDoPainel {
   nos?: readonly NoDoFluxo[];
 }
 
-export function PainelDoNo({ alvo, onNo, onGatilho, onAdicionarGatilho, onRemoverGatilho, onRemover, onFechar, podeRemover, contas, fluxoId, nos = [] }: PropsDoPainel) {
+export function PainelDoNo({ alvo, onNo, onGatilho, onAdicionarGatilho, onRemoverGatilho, onFechar, contas, fluxoId, nos = [] }: PropsDoPainel) {
   const t = useT();
-  const [confirmando, setConfirmando] = useState(false);
   const variaveis = useMemo(() => variaveisDoFluxo(nos), [nos]);
   const id = alvo.tipo === "gatilho" ? alvo.gatilhos[0]!.id : alvo.n.id;
   const v = VISUAL[alvo.tipo === "gatilho" ? "gatilho" : alvo.n.tipo];
@@ -1114,25 +1113,6 @@ export function PainelDoNo({ alvo, onNo, onGatilho, onAdicionarGatilho, onRemove
         {alvo.tipo === "no" && alvo.n.tipo === "http" && <PainelDoHttp n={alvo.n} onChange={mudarNo} />}
       </div>
       </ContextoDeVariaveis.Provider>
-      {podeRemover && alvo.tipo === "no" && (
-        <footer className="border-t border-border p-3">
-          {confirmando ? (
-            <div className="flex items-center gap-2">
-              <Button type="button" variant="destructive" size="sm" onClick={() => onRemover(id)}>
-                {t("Confirmar remoção")}
-              </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => setConfirmando(false)}>
-                {t("Cancelar")}
-              </Button>
-            </div>
-          ) : (
-            <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmando(true)}>
-              <Trash size={14} aria-hidden />
-              <span>{t("Remover este passo")}</span>
-            </Button>
-          )}
-        </footer>
-      )}
     </aside>
   );
 }

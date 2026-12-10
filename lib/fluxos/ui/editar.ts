@@ -354,6 +354,20 @@ export function adicionarPassoSolto(f: Fluxo, tipo: TipoDeNo, em: Posicao): { fl
   return { fluxo, id };
 }
 
+/**
+ * Copia um passo (mesmas configurações) para um passo NOVO, ao lado do original e SEM ligações —
+ * quem duplica decide onde plugar a cópia. O gatilho não duplica (um fluxo tem os seus).
+ */
+export function duplicarPasso(f: Fluxo, idOriginal: string): { fluxo: Fluxo; id: string } | null {
+  const original = f.nos.find((n) => n.id === idOriginal);
+  if (!original) return null;
+  const id = proximoId(f, "n");
+  const base = posicoes(f)[idOriginal] ?? f.layout?.[idOriginal] ?? { x: 0, y: 0 };
+  const copia = { ...structuredClone(original), id } as NoDoFluxo;
+  const fluxo: Fluxo = { ...f, nos: [...f.nos, copia], layout: { ...posicoes(f), ...(f.layout ?? {}), [id]: { x: Math.round(base.x + 40), y: Math.round(base.y + 80) } } };
+  return { fluxo, id };
+}
+
 /** Divide 100% em `qtd` partes inteiras e o mais iguais possível (7 caminhos: 15, 15, 14, 14, 14, 14, 14). */
 export function dividirIgual(qtd: number): number[] {
   if (qtd <= 0) return [];
